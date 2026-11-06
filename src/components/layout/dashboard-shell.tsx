@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Menu } from 'lucide-react';
 import { Sidebar } from './sidebar';
 import { NotificationDropdown } from '@/components/notifications/notification-dropdown';
+import { PendingApprovalToaster } from '@/components/notifications/pending-approval-toaster';
 import type { UserRole } from '@/lib/types';
 
 export function DashboardShell({
@@ -59,6 +60,8 @@ export function DashboardShell({
           <div className="px-4 py-6 sm:px-6 sm:py-8">{children}</div>
         </main>
       </div>
+
+      {userRole !== 'student' && <PendingApprovalToaster />}
     </div>
   );
 }
