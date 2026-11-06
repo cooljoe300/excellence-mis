@@ -54,8 +54,8 @@ interface NavItem {
 }
 
 const allNavItems: NavItem[] = [
-  // Admin navigation - GENERAL
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'GENERAL' },
+  // Admin navigation - main items (rendered without a section heading)
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: null },
   // Admin navigation - ACADEMICS
   {
     href: '/dashboard/students',
@@ -70,24 +70,49 @@ const allNavItems: NavItem[] = [
       { href: '/dashboard/students/unit-registration', label: 'Unit Registration', icon: BookOpen, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
     ],
   },
-  { href: '/dashboard/programs', label: 'Programs', icon: GraduationCap, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
-  { href: '/dashboard/curriculum', label: 'Curricula', icon: Library, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
-  { href: '/dashboard/courses', label: 'Courses / Units', icon: BookOpen, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'ACADEMICS' },
-  { href: '/dashboard/intakes', label: 'Intakes', icon: Inbox, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
-  { href: '/dashboard/enrollments', label: 'Enrollments', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'ACADEMICS' },
-  { href: '/dashboard/deregistered-units', label: 'Deregistered Units', icon: Ban, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
+  {
+    href: '/dashboard/programs',
+    label: 'Academic Setup',
+    icon: GraduationCap,
+    roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[],
+    section: 'ACADEMICS',
+    isParent: true,
+    children: [
+      { href: '/dashboard/programs', label: 'Programs', icon: GraduationCap, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
+      { href: '/dashboard/curriculum', label: 'Curricula', icon: Library, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
+      { href: '/dashboard/courses', label: 'Courses / Units', icon: BookOpen, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: null },
+      { href: '/dashboard/intakes', label: 'Intakes', icon: Inbox, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
+      { href: '/dashboard/semesters', label: 'Semesters', icon: CalendarDays, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
+    ],
+  },
+  {
+    href: '/dashboard/enrollments',
+    label: 'Enrollments',
+    icon: ClipboardList,
+    roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[],
+    section: 'ACADEMICS',
+    isParent: true,
+    children: [
+      { href: '/dashboard/enrollments', label: 'Enrollments', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: null },
+      { href: '/dashboard/deregistered-units', label: 'Deregistered Units', icon: Ban, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
+    ],
+  },
   // Admin navigation - TIMETABLE & ATTENDANCE
   { href: '/dashboard/timetable', label: 'Timetable', icon: Calendar, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'TIMETABLE & ATTENDANCE' },
   { href: '/dashboard/timetable/rooms', label: 'Rooms', icon: LayoutDashboard, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'TIMETABLE & ATTENDANCE' },
   { href: '/dashboard/attendance', label: 'Attendance', icon: CalendarCheck, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'TIMETABLE & ATTENDANCE' },
   // Admin navigation - FINANCE
   { href: '/dashboard/fees', label: 'Fees', icon: CreditCard, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'FINANCE' },
+  // Admin navigation - LMS & ONLINE LEARNING
+  { href: '/dashboard/lms/programmes', label: 'LMS Programmes', icon: Library, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'LMS & ONLINE LEARNING' },
+  { href: '/dashboard/lms/online-classes', label: 'Online Classes', icon: Video, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'LMS & ONLINE LEARNING' },
+  { href: 'https://lms.excellenceonlinecollege.com', label: 'Open LMS', icon: ExternalLink, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'LMS & ONLINE LEARNING', external: true },
   // Admin navigation - REPORTING (with submenus)
-  { 
-    href: '/dashboard/reports', 
-    label: 'Reports', 
-    icon: BarChart3, 
-    roles: ['superadmin', 'admin', 'staff'] as UserRole[], 
+  {
+    href: '/dashboard/reports',
+    label: 'Reports',
+    icon: BarChart3,
+    roles: ['superadmin', 'admin', 'staff'] as UserRole[],
     section: 'REPORTING',
     isParent: true,
     children: [
@@ -95,19 +120,13 @@ const allNavItems: NavItem[] = [
       { href: '/dashboard/reports?category=academic-reports', label: 'Academic Reports', icon: BookOpen, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
       { href: '/dashboard/reports?category=finance-reports', label: 'Finance Reports', icon: DollarSign, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
       { href: '/dashboard/reports?category=administrative-reports', label: 'Administrative Reports', icon: Building2, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-    ]
+    ],
   },
-  // Admin navigation - LMS & ONLINE LEARNING
-  { href: '/dashboard/lms/programmes', label: 'LMS Programmes', icon: Library, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'LMS & ONLINE LEARNING' },
-  { href: '/dashboard/lms/online-classes', label: 'Online Classes', icon: Video, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'LMS & ONLINE LEARNING' },
-  { href: 'https://lms.excellenceonlinecollege.com', label: 'Open LMS', icon: ExternalLink, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'LMS & ONLINE LEARNING', external: true },
   // Admin navigation - ADMINISTRATION
   { href: '/dashboard/users', label: 'Users & Roles', icon: Shield, roles: ['superadmin', 'admin'] as UserRole[], section: 'ADMINISTRATION' },
   { href: '/dashboard/audit-logs', label: 'Audit Logs', icon: FileText, roles: ['superadmin', 'admin'] as UserRole[], section: 'ADMINISTRATION' },
   { href: '/dashboard/database', label: 'Database', icon: Database, roles: ['superadmin', 'admin'] as UserRole[], section: 'ADMINISTRATION' },
   { href: '/dashboard/settings', label: 'Settings', icon: Settings, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ADMINISTRATION' },
-  // Admin navigation - legacy semesters (keeping for compatibility)
-  { href: '/dashboard/semesters', label: 'Semesters', icon: CalendarDays, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
   // Student navigation - unchanged
   { href: '/student/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['student'] as UserRole[], section: null },
   { href: '/student/register', label: 'My Details', icon: User, roles: ['student'] as UserRole[], section: 'Personal' },
@@ -142,15 +161,25 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
   const pathname = usePathname();
   const router = useRouter();
   const navItems = getNavItems(userRole);
-  const isAdmin = ['superadmin', 'admin', 'staff', 'teacher'].includes(userRole);
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(
-    isAdmin 
-      ? new Set(['GENERAL', 'ACADEMICS', 'TIMETABLE & ATTENDANCE', 'FINANCE', 'REPORTING', 'LMS & ONLINE LEARNING', 'ADMINISTRATION'])
-      : new Set(['Personal', 'Academic', 'Finance', 'Services'])
-  );
-  const [expandedParents, setExpandedParents] = useState<Set<string>>(
-    new Set(['Reports', 'Students']) // Reports and Students are expanded by default
-  );
+  // Start compact: only the section and submenu containing the current page are open.
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(() => {
+    const sections = new Set<string>();
+    for (const item of navItems) {
+      if (item.section && isSectionItemActive(item)) {
+        sections.add(item.section);
+      }
+    }
+    return sections;
+  });
+  const [expandedParents, setExpandedParents] = useState<Set<string>>(() => {
+    const parents = new Set<string>();
+    for (const item of navItems) {
+      if (item.isParent && isChildItemActive(item)) {
+        parents.add(item.label);
+      }
+    }
+    return parents;
+  });
   const [lockedMessageFor, setLockedMessageFor] = useState<string | null>(null);
 
   const portalLabel =
@@ -216,6 +245,25 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
       return pathname === path;
     }
     return pathname === path || pathname.startsWith(`${path}/`);
+  }
+
+  function getVisibleChildren(item: NavItem) {
+    return (item.children ?? []).filter((child) => child.roles.includes(userRole));
+  }
+
+  function isChildItemActive(item: NavItem) {
+    return getVisibleChildren(item).some(
+      (child) =>
+        isNavChildActive(child.href) ||
+        getVisibleChildren(child).some((grandchild) => isNavChildActive(grandchild.href))
+    );
+  }
+
+  function isSectionItemActive(item: NavItem) {
+    const hasActiveHref =
+      pathname === item.href ||
+      (item.href !== '/dashboard' && pathname.startsWith(item.href));
+    return hasActiveHref || isChildItemActive(item);
   }
 
   function renderLockedItem(item: NavItem, compact = false) {
@@ -322,12 +370,9 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
               
               // Handle parent menu items (like Reports)
               if (item.isParent && item.children) {
+                const visibleChildren = getVisibleChildren(item);
                 const isParentExpanded = expandedParents.has(item.label);
-                const hasActiveChild = item.children.some(
-                  (child) =>
-                    pathname === child.href ||
-                    (child.href !== '/dashboard' && pathname.startsWith(child.href))
-                );
+                const hasActiveChild = isChildItemActive(item);
                 
                 return (
                   <div key={item.href}>
@@ -353,16 +398,15 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
                     </button>
                     {isParentExpanded && (
                       <div className="mt-1 space-y-0.5 pl-4">
-                        {item.children.map((child) => {
+                        {visibleChildren.map((child) => {
                           const isChildActive = isNavChildActive(child.href);
                           
                           // Handle nested submenus
                           if (child.isParent && child.children) {
+                            const visibleGrandchildren = getVisibleChildren(child);
                             const isChildParentExpanded = expandedParents.has(child.label);
-                            const hasActiveGrandchild = child.children.some(
-                              (grandchild) =>
-                                pathname === grandchild.href ||
-                                (grandchild.href !== '/dashboard' && pathname.startsWith(grandchild.href))
+                            const hasActiveGrandchild = visibleGrandchildren.some((grandchild) =>
+                              isNavChildActive(grandchild.href)
                             );
                             
                             return (
@@ -389,10 +433,8 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
                                 </button>
                                 {isChildParentExpanded && (
                                   <div className="mt-1 space-y-0.5 pl-4">
-                                    {child.children.map((grandchild) => {
-                                      const isGrandchildActive =
-                                        pathname === grandchild.href ||
-                                        (grandchild.href !== '/dashboard' && pathname.startsWith(grandchild.href));
+                                    {visibleGrandchildren.map((grandchild) => {
+                                      const isGrandchildActive = isNavChildActive(grandchild.href);
                                       const GrandchildIcon = grandchild.icon;
                                       
                                       return (
@@ -462,21 +504,7 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
           }
 
           const isExpanded = expandedSections.has(section);
-          const hasActiveItem = items.some(
-            (item) =>
-              pathname === item.href ||
-              (item.href !== '/dashboard' && pathname.startsWith(item.href)) ||
-              (item.children && item.children.some(
-                (child) =>
-                  pathname === child.href ||
-                  (child.href !== '/dashboard' && pathname.startsWith(child.href)) ||
-                  (child.children && child.children.some(
-                    (grandchild) =>
-                      pathname === grandchild.href ||
-                      (grandchild.href !== '/dashboard' && pathname.startsWith(grandchild.href))
-                  ))
-              ))
-          );
+          const hasActiveItem = items.some(isSectionItemActive);
 
           return (
             <div key={section}>
@@ -512,17 +540,9 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
 
                     // Handle parent items within sections
                     if (item.isParent && item.children) {
+                      const visibleChildren = getVisibleChildren(item);
                       const isParentExpanded = expandedParents.has(item.label);
-                      const hasActiveChild = item.children.some(
-                        (child) =>
-                          pathname === child.href ||
-                          (child.href !== '/dashboard' && pathname.startsWith(child.href)) ||
-                          (child.children && child.children.some(
-                            (grandchild) =>
-                              pathname === grandchild.href ||
-                              (grandchild.href !== '/dashboard' && pathname.startsWith(grandchild.href))
-                          ))
-                      );
+                      const hasActiveChild = isChildItemActive(item);
                       
                       return (
                         <div key={item.href}>
@@ -548,7 +568,7 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
                           </button>
                           {isParentExpanded && (
                             <div className="mt-1 space-y-0.5 pl-4">
-                              {item.children.map((child) => {
+                              {visibleChildren.map((child) => {
                                 const isChildActive = isNavChildActive(child.href);
                                 const ChildIcon = child.icon;
                                 
