@@ -335,7 +335,8 @@ export async function getOnlineLessonsByCourse(courseId: string) {
     `)
     .eq('course_id', courseId)
     .order('scheduled_date', { ascending: true })
-    .order('start_time', { ascending: true });
+    .order('start_time', { ascending: true })
+    .order('display_order', { ascending: true });
 
   if (error) {
     console.error('Error fetching online lessons:', error);
@@ -450,7 +451,8 @@ export async function getRecordedClassesHierarchy(): Promise<RecordedClassesData
       program:programs(*)
     `)
     .eq('class_type', 'recorded')
-    .order('created_at', { ascending: false });
+    .order('display_order', { ascending: true })
+    .order('created_at', { ascending: true });
 
   if (error) {
     console.error('Error fetching recorded classes:', error);
@@ -645,6 +647,21 @@ export async function createOnlineLesson(formData: FormData) {
     return { success: false, error: 'End time must be after start time' };
   }
 
+  // New recorded classes go to the end of their unit's manual order.
+  let displayOrder = 1;
+  if (classType === 'recorded' && courseId) {
+    const { data: lastOrdered } = await supabase
+      .from('online_lessons')
+      .select('display_order')
+      .eq('class_type', 'recorded')
+      .eq('course_id', courseId)
+      .order('display_order', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    displayOrder = (lastOrdered?.display_order ?? 0) + 1;
+  }
+
   const { data, error } = await supabase
     .from('online_lessons')
     .insert({
@@ -663,6 +680,7 @@ export async function createOnlineLesson(formData: FormData) {
       passcode,
       class_type: classType || 'live',
       is_published: isPublished,
+      display_order: displayOrder,
     })
     .select()
     .single();
@@ -747,6 +765,30 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
     return { success: false, error: 'End time must be after start time' };
   }
 
+  // When a recorded class is moved to a different unit, place it at the end of
+  // that unit's manual order instead of reusing its old position number.
+  let displayOrder: number | undefined;
+  if (classType === 'recorded' && courseId) {
+    const { data: existing } = await supabase
+      .from('online_lessons')
+      .select('course_id')
+      .eq('id', lessonId)
+      .single();
+
+    if (existing && existing.course_id !== courseId) {
+      const { data: lastOrdered } = await supabase
+        .from('online_lessons')
+        .select('display_order')
+        .eq('class_type', 'recorded')
+        .eq('course_id', courseId)
+        .order('display_order', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      displayOrder = (lastOrdered?.display_order ?? 0) + 1;
+    }
+  }
+
   const { data, error } = await supabase
     .from('online_lessons')
     .update({
@@ -765,6 +807,7 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
       passcode,
       class_type: classType,
       is_published: isPublished,
+      ...(displayOrder !== undefined ? { display_order: displayOrder } : {}),
     })
     .eq('id', lessonId)
     .select()
@@ -778,8 +821,104 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
   return { success: true, data };
 }
 
-export async function deleteOnlineLesson(lessonId: string) {
+export type RecordedClassMoveDirection = 'top' | 'up' | 'down';
+
+// Persists a manual reorder for one recorded class within its unit.
+// Positions are rewritten as 1..n for every sibling so gaps from deleted
+// classes never break the ordering.
+export async function moveRecordedLesson(
+  lessonId: string,
+  direction: RecordedClassMoveDirection,
+) {
   const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { success: false, error: 'Unauthorized' };
+  }
+
+  const { data: lesson, error: lessonError } = await supabase
+    .from('online_lessons')
+    .select('id, course_id, program_id, class_type')
+    .eq('id', lessonId)
+    .single();
+
+  if (lessonError || !lesson) {
+    console.error('Error loading recorded class for reorder:', lessonError);
+    return { success: false, error: 'Recorded class not found' };
+  }
+
+  if (lesson.class_type !== 'recorded') {
+    return { success: false, error: 'Only recorded classes can be reordered' };
+  }
+
+  // Siblings are the recorded classes shown together under the same unit.
+  let siblingsQuery = supabase
+    .from('online_lessons')
+    .select('id')
+    .eq('class_type', 'recorded')
+    .order('display_order', { ascending: true })
+    .order('created_at', { ascending: true });
+
+  if (lesson.course_id) {
+    siblingsQuery = siblingsQuery.eq('course_id', lesson.course_id);
+  } else if (lesson.program_id) {
+    siblingsQuery = siblingsQuery.is('course_id', null).eq('program_id', lesson.program_id);
+  } else {
+    siblingsQuery = siblingsQuery.is('course_id', null).is('program_id', null);
+  }
+
+  const { data: siblings, error: siblingsError } = await siblingsQuery;
+
+  if (siblingsError) {
+    console.error('Error loading sibling recorded classes:', siblingsError);
+    return { success: false, error: 'Failed to load recorded classes' };
+  }
+
+  const ids = (siblings ?? []).map(s => s.id);
+  const currentIndex = ids.indexOf(lessonId);
+
+  if (currentIndex === -1) {
+    return { success: false, error: 'Recorded class is not in an ordered list' };
+  }
+
+  const targetIndex =
+    direction === 'top'
+      ? 0
+      : direction === 'up'
+        ? Math.max(0, currentIndex - 1)
+        : Math.min(ids.length - 1, currentIndex + 1);
+
+  if (targetIndex === currentIndex) {
+    return { success: true };
+  }
+
+  const reordered = [...ids];
+  reordered.splice(currentIndex, 1);
+  reordered.splice(targetIndex, 0, lessonId);
+
+  const results = await Promise.all(
+    reordered.map((id, index) =>
+      supabase
+        .from('online_lessons')
+        .update({ display_order: index + 1 })
+        .eq('id', id),
+    ),
+  );
+
+  const failed = results.find(result => result.error);
+  if (failed?.error) {
+    console.error('Error saving recorded class order:', failed.error);
+    return { success: false, error: 'Failed to save the new order' };
+  }
+
+  return { success: true };
+}
+
+export async function deleteOnlineLesson(lessonId: string) {  const supabase = await createClient();
   
   const {
     data: { user },
@@ -942,7 +1081,8 @@ export async function getStudentOnlineLessons() {
     `)
     .eq('is_published', true)
     .order('scheduled_date', { ascending: true })
-    .order('start_time', { ascending: true });
+    .order('start_time', { ascending: true })
+    .order('display_order', { ascending: true });
 
   if (error) {
     console.error('Error fetching student online lessons:', error);
@@ -1001,7 +1141,8 @@ export async function getStudentOnlineLessonsByCourse(courseId: string) {
     .eq('course_id', courseId)
     .eq('is_published', true)
     .order('scheduled_date', { ascending: true })
-    .order('start_time', { ascending: true });
+    .order('start_time', { ascending: true })
+    .order('display_order', { ascending: true });
 
   if (error) {
     console.error('Error fetching student online lessons by course:', error);
@@ -1095,7 +1236,8 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
       .in('course_id', courseIds)
       .eq('is_published', true)
       .order('scheduled_date', { ascending: true, nullsFirst: false })
-      .order('start_time', { ascending: true }),
+      .order('start_time', { ascending: true })
+      .order('display_order', { ascending: true }),
     supabase
       .from('lms_learning_activities')
       .select('*, course:courses(*)')

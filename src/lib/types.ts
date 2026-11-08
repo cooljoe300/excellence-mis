@@ -475,6 +475,7 @@ export interface OnlineLesson {
   class_type: OnlineLessonType;
   is_published: boolean;
   unit_name: string | null;
+  display_order: number;
   created_at: string;
   updated_at: string;
   course?: Course;
