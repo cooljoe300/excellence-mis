@@ -2,57 +2,81 @@
 
 import { createClient } from '@/lib/supabase/server';
 import type { LmsLearningActivity, Course, OnlineLesson } from '@/lib/types';
+import {
+  getRecordingAccessForStudent,
+  recordingAccessDeniedMessage,
+  type RecordingAccessStatus,
+} from '@/lib/recording-access';
 
-// Every confirmed payment path (admin recording, approved submissions, completed
-// M-Pesa/PesaPal transactions) increments fee_payments.amount_paid with status
-// 'paid'/'partial'. Pending, failed, cancelled, rejected and waived records never
-// qualify, so this sum is the source of truth for payment-based Online Classes access.
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
-async function getConfirmedPaymentsTotal(
-  supabase: SupabaseServerClient,
-  studentId: string,
-): Promise<number> {
-  const { data, error } = await supabase
-    .from('fee_payments')
-    .select('amount_paid')
-    .eq('student_id', studentId)
-    .in('status', ['paid', 'partial']);
+const STAFF_ROLES = new Set(['superadmin', 'admin', 'staff', 'teacher']);
 
-  if (error) {
-    console.error('Error checking confirmed payments:', error);
-    return 0;
-  }
+// These admin actions return raw recording URLs, so they must never be callable
+// by a student session (RLS alone would still allow enrolled courses).
+async function isStaffUser(supabase: SupabaseServerClient): Promise<boolean> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return false;
 
-  return (data ?? []).reduce((sum, row) => sum + Number(row.amount_paid ?? 0), 0);
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  return !!profile && STAFF_ROLES.has(profile.role);
 }
 
-export async function hasOnlineClassesAccess(studentId: string): Promise<boolean> {
+export async function hasRecordedClassesAccess(studentId: string): Promise<boolean> {
   const supabase = await createClient();
-  return (await getConfirmedPaymentsTotal(supabase, studentId)) > 0;
+  const access = await getRecordingAccessForStudent(supabase, studentId);
+  return access.allowed;
 }
 
-// Resolves the authenticated student and denies access when they have no confirmed
-// payments. Student-facing LMS actions call this so the lock cannot be bypassed via
-// direct action invocation with someone else's student id.
-async function assertOnlineClassesAccess(
+async function getStudentIdForUser(
   supabase: SupabaseServerClient,
   userId: string,
-): Promise<string> {
-  const { data: student } = await supabase
+): Promise<string | null> {
+  const { data } = await supabase
     .from('students')
     .select('id')
     .eq('profile_id', userId)
     .maybeSingle();
 
-  if (!student) throw new Error('Student record not found.');
+  return data?.id ?? null;
+}
 
-  const total = await getConfirmedPaymentsTotal(supabase, student.id);
-  if (total <= 0) {
-    throw new Error('Online Classes locked: a confirmed payment is required before accessing online classes.');
+// Resolves the authenticated student and enforces the fee-based recording policy
+// on the server. This is called before a recording URL is released or a view is
+// recorded, so the client cannot bypass the lock by calling the action directly.
+async function assertRecordingAccess(
+  supabase: SupabaseServerClient,
+  userId: string,
+): Promise<{ studentId: string; access: RecordingAccessStatus }> {
+  const studentId = await getStudentIdForUser(supabase, userId);
+  if (!studentId) throw new Error('Student record not found.');
+
+  const access = await getRecordingAccessForStudent(supabase, studentId);
+  if (!access.allowed) {
+    throw new Error(recordingAccessDeniedMessage(access));
   }
 
-  return student.id;
+  return { studentId, access };
+}
+
+// Denied students still see the lesson title and progress row, but the actual
+// recording link and passcode never leave the server.
+function applyRecordingAccess(lesson: OnlineLesson, access: RecordingAccessStatus): OnlineLesson {
+  if (lesson.class_type !== 'recorded' || access.allowed) return lesson;
+
+  return {
+    ...lesson,
+    recording_url: null,
+    passcode: null,
+    recording_locked: true,
+  };
 }
 
 export async function getLearningActivitiesByCourse(courseId: string) {
@@ -239,7 +263,8 @@ export async function getStudentLearningActivities() {
     return [];
   }
 
-  const studentId = await assertOnlineClassesAccess(supabase, user.id);
+  const studentId = await getStudentIdForUser(supabase, user.id);
+  if (!studentId) return [];
 
   // Get active enrollments
   const { data: enrollments, error: enrollmentError } = await supabase
@@ -289,7 +314,8 @@ export async function getStudentLearningActivitiesByCourse(courseId: string) {
     return [];
   }
 
-  const studentId = await assertOnlineClassesAccess(supabase, user.id);
+  const studentId = await getStudentIdForUser(supabase, user.id);
+  if (!studentId) return [];
 
   const { data: enrollment, error: enrollmentError } = await supabase
     .from('enrollments')
@@ -326,6 +352,7 @@ export async function getStudentLearningActivitiesByCourse(courseId: string) {
 
 export async function getOnlineLessonsByCourse(courseId: string) {
   const supabase = await createClient();
+  if (!(await isStaffUser(supabase))) return [];
   
   const { data, error } = await supabase
     .from('online_lessons')
@@ -348,6 +375,7 @@ export async function getOnlineLessonsByCourse(courseId: string) {
 
 export async function getOnlineLessonById(lessonId: string) {
   const supabase = await createClient();
+  if (!(await isStaffUser(supabase))) return null;
   
   const { data, error } = await supabase
     .from('online_lessons')
@@ -368,6 +396,7 @@ export async function getOnlineLessonById(lessonId: string) {
 
 export async function getAllOnlineLessons() {
   const supabase = await createClient();
+  if (!(await isStaffUser(supabase))) return [];
   
   const { data, error } = await supabase
     .from('online_lessons')
@@ -442,6 +471,10 @@ export async function getRecordedClassesHierarchy(): Promise<RecordedClassesData
     programCount: 0,
     unitCount: 0,
   };
+
+  if (!(await isStaffUser(supabase))) {
+    return { programs: [], stats: emptyStats };
+  }
 
   const { data: lessons, error } = await supabase
     .from('online_lessons')
@@ -952,7 +985,7 @@ export async function trackRecordedClassView(lessonId: string) {
     return { success: false, error: 'Not authenticated.' };
   }
 
-  const studentId = await assertOnlineClassesAccess(supabase, user.id);
+  const { studentId } = await assertRecordingAccess(supabase, user.id);
   
   const { data, error } = await supabase
     .from('recorded_class_views')
@@ -1070,8 +1103,11 @@ export async function getStudentOnlineLessons() {
     return [];
   }
 
-  const authenticatedStudentId = await assertOnlineClassesAccess(supabase, user.id);
-  
+  const authenticatedStudentId = await getStudentIdForUser(supabase, user.id);
+  if (!authenticatedStudentId) return [];
+
+  const access = await getRecordingAccessForStudent(supabase, authenticatedStudentId);
+
   const { data, error } = await supabase
     .from('online_lessons')
     .select(`
@@ -1101,9 +1137,9 @@ export async function getStudentOnlineLessons() {
   }
 
   const enrolledCourseIds = enrollments.map(e => e.course_id);
-  return (data as OnlineLesson[]).filter(lesson => 
-    enrolledCourseIds.includes(lesson.course_id)
-  );
+  return (data as OnlineLesson[])
+    .filter(lesson => enrolledCourseIds.includes(lesson.course_id))
+    .map(lesson => applyRecordingAccess(lesson, access));
 }
 
 export async function getStudentOnlineLessonsByCourse(courseId: string) {
@@ -1117,7 +1153,10 @@ export async function getStudentOnlineLessonsByCourse(courseId: string) {
     return [];
   }
 
-  const studentId = await assertOnlineClassesAccess(supabase, user.id);
+  const studentId = await getStudentIdForUser(supabase, user.id);
+  if (!studentId) return [];
+
+  const access = await getRecordingAccessForStudent(supabase, studentId);
   
   // Verify enrollment
   const { data: enrollment } = await supabase
@@ -1149,7 +1188,7 @@ export async function getStudentOnlineLessonsByCourse(courseId: string) {
     return [];
   }
 
-  return data as OnlineLesson[];
+  return (data as OnlineLesson[]).map(lesson => applyRecordingAccess(lesson, access));
 }
 
 export interface StudentLearningUnit {
@@ -1182,6 +1221,7 @@ export interface StudentLearningData {
   totalCompletedUnits: number;
   totalRecorded: number;
   totalViewed: number;
+  recordingAccess?: RecordingAccessStatus;
 }
 
 const UNASSIGNED_PROGRAM_KEY = '__unassigned__';
@@ -1197,7 +1237,12 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
     return { programs: [], totalUnits: 0, totalCompletedUnits: 0, totalRecorded: 0, totalViewed: 0 };
   }
 
-  const studentId = await assertOnlineClassesAccess(supabase, user.id);
+  const studentId = await getStudentIdForUser(supabase, user.id);
+  if (!studentId) {
+    return { programs: [], totalUnits: 0, totalCompletedUnits: 0, totalRecorded: 0, totalViewed: 0 };
+  }
+
+  const recordingAccess = await getRecordingAccessForStudent(supabase, studentId);
 
   // 1. Enrollments (completed wins over active when a unit has rows for multiple terms)
   const { data: enrollments, error: enrollmentError } = await supabase
@@ -1208,7 +1253,14 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
 
   if (enrollmentError) {
     console.error('Error fetching enrollments:', enrollmentError);
-    return { programs: [], totalUnits: 0, totalCompletedUnits: 0, totalRecorded: 0, totalViewed: 0 };
+    return {
+      programs: [],
+      totalUnits: 0,
+      totalCompletedUnits: 0,
+      totalRecorded: 0,
+      totalViewed: 0,
+      recordingAccess,
+    };
   }
 
   const unitMap = new Map<string, { course: Course; status: 'active' | 'completed' }>();
@@ -1223,7 +1275,14 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
   }
 
   const courseIds = Array.from(unitMap.keys());
-  const empty: StudentLearningData = { programs: [], totalUnits: 0, totalCompletedUnits: 0, totalRecorded: 0, totalViewed: 0 };
+  const empty: StudentLearningData = {
+    programs: [],
+    totalUnits: 0,
+    totalCompletedUnits: 0,
+    totalRecorded: 0,
+    totalViewed: 0,
+    recordingAccess,
+  };
   if (courseIds.length === 0) return empty;
 
   // 2-4. Lessons, activities, and this student's recorded-class views.
@@ -1258,7 +1317,7 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
   const lessonsByCourse = new Map<string, OnlineLesson[]>();
   for (const lesson of (lessonsRes.data ?? []) as OnlineLesson[]) {
     const list = lessonsByCourse.get(lesson.course_id) ?? [];
-    list.push(lesson);
+    list.push(applyRecordingAccess(lesson, recordingAccess));
     lessonsByCourse.set(lesson.course_id, list);
   }
   const activitiesByCourse = new Map<string, LmsLearningActivity[]>();
@@ -1273,7 +1332,7 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
 
   for (const [courseId, { course, status }] of unitMap) {
     const lessons = lessonsByCourse.get(courseId) ?? [];
-    const recordedLessons = lessons.filter(l => l.class_type === 'recorded' && l.recording_url);
+    const recordedLessons = lessons.filter(l => l.class_type === 'recorded');
     const liveLessons = lessons.filter(l => l.class_type !== 'recorded');
     const materials = activitiesByCourse.get(courseId) ?? [];
     const unitViewed = recordedLessons.filter(l => viewedIds.has(l.id)).length;
@@ -1344,5 +1403,6 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
     totalCompletedUnits: allUnits.filter(u => u.enrollmentStatus === 'completed').length,
     totalRecorded: allUnits.reduce((sum, u) => sum + u.recordedLessons.length, 0),
     totalViewed: allUnits.reduce((sum, u) => sum + u.viewedLessonIds.length, 0),
+    recordingAccess,
   };
 }

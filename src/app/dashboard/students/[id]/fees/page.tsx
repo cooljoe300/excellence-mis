@@ -1,9 +1,12 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getFeePaymentsForStudent } from '@/app/actions/fees';
+import { createClient } from '@/lib/supabase/server';
+import { getRecordingAccessForStudent } from '@/lib/recording-access';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { StudentRecordingAccessCard } from '@/components/fees/student-recording-access-card';
 import { formatCurrency, formatDate, getFeeBalance } from '@/lib/utils';
 import type { FeePayment } from '@/lib/types';
 
@@ -24,6 +27,9 @@ export default async function StudentFeeStatementPage({
   const totalBilled = fees.reduce((sum, f) => sum + Number(f.amount ?? 0), 0);
   const totalPaid = fees.reduce((sum, f) => sum + Number(f.amount_paid ?? 0), 0);
   const totalDue = fees.reduce((sum, f) => sum + getFeeBalance(f), 0);
+
+  const supabase = await createClient();
+  const recordingAccess = await getRecordingAccessForStudent(supabase, id);
 
   return (
     <div className="space-y-6">
@@ -47,6 +53,14 @@ export default async function StudentFeeStatementPage({
           </CardContent>
         </Card>
       </div>
+
+      <StudentRecordingAccessCard
+        studentId={id}
+        override={recordingAccess.override}
+        minAmount={recordingAccess.studentMinAmount}
+        access={recordingAccess}
+        globalMinAmount={recordingAccess.globalMinAmount}
+      />
 
       {fees.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center text-slate-500">

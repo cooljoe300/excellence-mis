@@ -4,7 +4,10 @@ import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import {
   DEFAULT_ADMISSION_NUMBER_FORMAT,
+  DEFAULT_RECORDING_ACCESS_SETTINGS,
+  RECORDING_ACCESS_KEYS,
   type PaymentSettings,
+  type RecordingAccessSettings,
 } from '@/lib/system-settings';
 
 export async function getAdmissionNumberFormat(): Promise<string> {
@@ -116,5 +119,53 @@ export async function getSystemSettings() {
   }
   
   return data || [];
+}
+
+export async function getRecordingAccessSettings(): Promise<RecordingAccessSettings> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('system_settings')
+    .select('key, value')
+    .in('key', Object.values(RECORDING_ACCESS_KEYS));
+
+  const map = new Map((data ?? []).map((row) => [row.key, row.value]));
+  const enabled =
+    (map.get(RECORDING_ACCESS_KEYS.enabled) ?? String(DEFAULT_RECORDING_ACCESS_SETTINGS.enabled)) ===
+    'true';
+  const rawMin = Number(
+    map.get(RECORDING_ACCESS_KEYS.minAmount) ?? DEFAULT_RECORDING_ACCESS_SETTINGS.minAmount,
+  );
+
+  return {
+    enabled,
+    minAmount: Number.isFinite(rawMin) && rawMin > 0 ? rawMin : 0,
+  };
+}
+
+export async function setRecordingAccessSettings(settings: RecordingAccessSettings) {
+  const supabase = await createClient();
+
+  if (!Number.isFinite(settings.minAmount) || settings.minAmount < 0) {
+    return { error: 'Minimum payment must be zero or a positive amount.' };
+  }
+
+  const rows = [
+    {
+      key: RECORDING_ACCESS_KEYS.enabled,
+      value: settings.enabled ? 'true' : 'false',
+    },
+    {
+      key: RECORDING_ACCESS_KEYS.minAmount,
+      value: String(Math.round(settings.minAmount * 100) / 100),
+    },
+  ];
+
+  const { error } = await supabase.from('system_settings').upsert(rows, { onConflict: 'key' });
+  if (error) return { error: error.message };
+
+  revalidatePath('/dashboard/settings');
+  revalidatePath('/student/lms/my-learning');
+  revalidatePath('/student/dashboard');
+  return { success: true };
 }
 

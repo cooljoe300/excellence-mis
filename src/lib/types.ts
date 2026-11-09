@@ -478,6 +478,8 @@ export interface OnlineLesson {
   display_order: number;
   created_at: string;
   updated_at: string;
+  /** Set by student-facing actions when the fee policy hides the link. */
+  recording_locked?: boolean;
   course?: Course;
   program?: Program;
 }

@@ -1,12 +1,13 @@
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getProfile } from '@/app/actions/dashboard';
-import { getAdmissionNumberFormat, getPaymentSettings, getSystemSettings } from '@/app/actions/system-settings';
+import { getAdmissionNumberFormat, getPaymentSettings, getRecordingAccessSettings, getSystemSettings } from '@/app/actions/system-settings';
 import { getPrograms } from '@/app/actions/programs';
 import { isPesapalConfigured, getPesapalMissingConfig } from '@/lib/pesapal';
 import { AdmissionFormatCard } from '@/components/settings/admission-format-card';
 import { PaymentSettingsCard } from '@/components/settings/payment-settings-card';
 import { WhatsAppSettingsCard } from '@/components/settings/whatsapp-settings-card';
+import { RecordingAccessSettingsCard } from '@/components/settings/recording-access-settings-card';
 import { ExternalLink } from 'lucide-react';
 
 export default async function SettingsPage() {
@@ -15,6 +16,7 @@ export default async function SettingsPage() {
   const admissionFormat = isAdmin ? await getAdmissionNumberFormat() : null;
   const programs = isAdmin ? await getPrograms() : [];
   const paymentSettings = isAdmin ? await getPaymentSettings() : null;
+  const recordingAccessSettings = isAdmin ? await getRecordingAccessSettings() : null;
   const systemSettings = isAdmin ? await getSystemSettings() : [];
   const pesapalConfigured = isPesapalConfigured();
   const pesapalMissingConfig = getPesapalMissingConfig();
@@ -73,6 +75,10 @@ export default async function SettingsPage() {
             pesapalConfigured={pesapalConfigured}
             pesapalMissingConfig={pesapalMissingConfig}
           />
+        )}
+
+        {isAdmin && recordingAccessSettings && (
+          <RecordingAccessSettingsCard initialSettings={recordingAccessSettings} />
         )}
 
         {isAdmin && (

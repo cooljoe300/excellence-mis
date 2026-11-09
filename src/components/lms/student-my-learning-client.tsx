@@ -7,11 +7,12 @@ import { Input } from '@/components/ui/input';
 import { getStudentLearningHierarchy, trackRecordedClassView } from '@/app/actions/lms';
 import type { StudentLearningData, StudentLearningUnit } from '@/app/actions/lms';
 import { calculateLessonStatus } from '@/lib/lms-utils';
-import { cn } from '@/lib/utils';
+import { recordingAccessDeniedMessage } from '@/lib/recording-access';
+import { cn, formatCurrency } from '@/lib/utils';
 import type { Student, OnlineLesson, LmsLearningActivity } from '@/lib/types';
 import {
   BookOpen, Video, Loader2, Search, Calendar, Clock, CheckCircle2, ArrowRight, Copy, Phone,
-  Play, FileText, GraduationCap, ChevronDown, ChevronRight, ExternalLink, RotateCcw,
+  Play, FileText, GraduationCap, ChevronDown, ChevronRight, ExternalLink, RotateCcw, Lock,
 } from 'lucide-react';
 
 type TypeFilter = 'all' | 'recorded' | 'live' | 'materials';
@@ -105,6 +106,11 @@ export function StudentMyLearningClient({ student }: { student: Student }) {
       return { kind: 'live-upcoming', ...upcoming[0] };
     }
 
+    // Do not nudge students towards a recording they cannot open.
+    if (!(data.recordingAccess?.allowed ?? true)) {
+      return null;
+    }
+
     const withUnviewed = flatUnits
       .map(({ programId, unit }) => ({
         programId,
@@ -166,6 +172,10 @@ export function StudentMyLearningClient({ student }: { student: Student }) {
 
   function handleJoinClass(lesson: OnlineLesson) {
     const url = lesson.class_type === 'recorded' ? lesson.recording_url : lesson.zoom_url;
+    if (lesson.class_type === 'recorded' && (lesson.recording_locked || !url)) {
+      window.location.assign('/student/fees');
+      return;
+    }
     if (!url) return;
     if (lesson.class_type === 'recorded' && student.id) {
       trackRecordedClassView(lesson.id)
@@ -328,6 +338,35 @@ export function StudentMyLearningClient({ student }: { student: Student }) {
         <h1 className="text-2xl font-bold text-primary">My Learning</h1>
         <p className="text-slate-600 mt-1">Continue your learning across your enrolled programmes.</p>
       </div>
+
+      {data?.recordingAccess && !data.recordingAccess.allowed && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 sm:p-5">
+          <div className="flex flex-col sm:flex-row sm:items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100">
+              <Lock className="h-5 w-5 text-amber-700" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h2 className="font-semibold text-slate-900">Recorded classes are locked</h2>
+              <p className="text-sm text-slate-700 mt-1">
+                {recordingAccessDeniedMessage(data.recordingAccess)}
+              </p>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-xs text-slate-600">
+                <span>Confirmed payments: {formatCurrency(data.recordingAccess.totalPaid)}</span>
+                <span>Outstanding balance: {formatCurrency(data.recordingAccess.balance)}</span>
+                {data.recordingAccess.requiredAmount > 0 && (
+                  <span>Required: {formatCurrency(data.recordingAccess.requiredAmount)}</span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 mt-2">
+                Live classes and learning materials remain available.
+              </p>
+            </div>
+            <a href="/student/fees" className="shrink-0">
+              <Button variant="primary" size="sm">Review Fees</Button>
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Continue Learning */}
       {continueTarget ? (
@@ -638,6 +677,8 @@ export function StudentMyLearningClient({ student }: { student: Student }) {
                                     <div className="space-y-3">
                                       {content.recorded.map(lesson => {
                                         const viewed = unit.viewedLessonIds.includes(lesson.id);
+                                        const locked = lesson.recording_locked === true;
+                                        const unavailable = !locked && !lesson.recording_url;
                                         return (
                                           <div
                                             key={lesson.id}
@@ -679,14 +720,28 @@ export function StudentMyLearningClient({ student }: { student: Student }) {
                                                   )}
                                                 </div>
                                               </div>
-                                              <Button
-                                                onClick={() => handleJoinClass(lesson)}
-                                                variant={viewed ? 'secondary' : undefined}
-                                                className="shrink-0 w-full sm:w-auto"
-                                              >
-                                                <Play className="h-4 w-4 mr-2" />
-                                                {viewed ? 'Watch Again' : 'Watch Recording'}
-                                              </Button>
+                                              {locked ? (
+                                                <a href="/student/fees" className="shrink-0 w-full sm:w-auto">
+                                                  <Button variant="secondary" className="w-full sm:w-auto">
+                                                    <Lock className="h-4 w-4 mr-2" />
+                                                    Pay to Unlock
+                                                  </Button>
+                                                </a>
+                                              ) : (
+                                                <Button
+                                                  onClick={() => handleJoinClass(lesson)}
+                                                  variant={viewed ? 'secondary' : undefined}
+                                                  className="shrink-0 w-full sm:w-auto"
+                                                  disabled={unavailable}
+                                                >
+                                                  <Play className="h-4 w-4 mr-2" />
+                                                  {unavailable
+                                                    ? 'Not available'
+                                                    : viewed
+                                                      ? 'Watch Again'
+                                                      : 'Watch Recording'}
+                                                </Button>
+                                              )}
                                             </div>
                                           </div>
                                         );

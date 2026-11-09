@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { getStudentLearningActivitiesByCourse, getStudentOnlineLessonsByCourse } from '@/app/actions/lms';
 import { calculateLessonStatus } from '@/lib/lms-utils';
 import type { Student, Course, LmsLearningActivity, OnlineLesson } from '@/lib/types';
-import { ArrowLeft, Video, ExternalLink, Loader2, Calendar, Clock, Search, Timer } from 'lucide-react';
+import { ArrowLeft, Video, ExternalLink, Loader2, Calendar, Clock, Search, Timer, Lock } from 'lucide-react';
 
 export function StudentUnitActivitiesClient({ 
   student, 
@@ -136,6 +136,10 @@ export function StudentUnitActivitiesClient({
 
   function handleJoinClass(lesson: OnlineLesson) {
     const url = lesson.class_type === 'recorded' ? lesson.recording_url : lesson.zoom_url;
+    if (lesson.class_type === 'recorded' && (lesson.recording_locked || !url)) {
+      window.location.assign('/student/fees');
+      return;
+    }
     if (url) {
       window.open(url, '_blank', 'noopener,noreferrer');
     }
@@ -276,13 +280,23 @@ export function StudentUnitActivitiesClient({
                     </div>
                     <div className="ml-4 flex gap-2">
                       {isRecorded ? (
-                        <Button
-                          onClick={() => handleJoinClass(lesson)}
-                          variant="secondary"
-                        >
-                          <Video className="h-4 w-4 mr-2" />
-                          Watch Recording
-                        </Button>
+                        lesson.recording_locked ? (
+                          <a href="/student/fees">
+                            <Button variant="secondary">
+                              <Lock className="h-4 w-4 mr-2" />
+                              Pay to Unlock
+                            </Button>
+                          </a>
+                        ) : (
+                          <Button
+                            onClick={() => handleJoinClass(lesson)}
+                            variant="secondary"
+                            disabled={!lesson.recording_url}
+                          >
+                            <Video className="h-4 w-4 mr-2" />
+                            {lesson.recording_url ? 'Watch Recording' : 'Not available'}
+                          </Button>
+                        )
                       ) : status === 'live' ? (
                         <Button
                           onClick={() => handleJoinClass(lesson)}

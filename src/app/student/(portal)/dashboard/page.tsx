@@ -48,12 +48,12 @@ export default async function StudentDashboardPage() {
         enrollments={dashboardData.currentEnrollments}
       />
       
-      <QuickServices onlineClassesLocked={dashboardData.summary.onlineClassesLocked} />
+      <QuickServices />
 
       <LMSAccess
         lmsSynced={dashboardData.summary.lmsSynced}
         lmsUsername={dashboardData.student.lms_username}
-        onlineClassesLocked={dashboardData.summary.onlineClassesLocked}
+        recordingsLocked={dashboardData.summary.recordingsLocked}
       />
       
       <StudentSupport />
