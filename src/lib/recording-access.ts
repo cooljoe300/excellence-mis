@@ -31,86 +31,49 @@ export interface RecordingAccessStatus {
   balance: number;
 }
 
+export interface RecordingAccessInputs {
+  enabled: boolean;
+  globalMinAmount: number;
+  override: RecordingAccessOverride;
+  studentMinAmount: number | null;
+  totalBilled: number;
+  totalPaid: number;
+}
+
 const MONEY_TOLERANCE = 0.01;
+const BULK_CHUNK_SIZE = 100;
 
 function toAmount(value: unknown): number {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-export async function getRecordingAccessForStudent(
-  supabase: SupabaseServerClient,
-  studentId: string,
-): Promise<RecordingAccessStatus> {
-  const [settingsRes, feesRes, overrideRes] = await Promise.all([
-    supabase
-      .from('system_settings')
-      .select('key, value')
-      .in('key', Object.values(RECORDING_ACCESS_KEYS)),
-    supabase
-      .from('fee_payments')
-      .select('amount, amount_paid, status')
-      .eq('student_id', studentId),
-    supabase
-      .from('student_recording_access')
-      .select('override, min_amount')
-      .eq('student_id', studentId)
-      .maybeSingle(),
-  ]);
-
-  if (settingsRes.error) {
-    console.error('Error reading recording access settings:', settingsRes.error);
+function chunk<T>(items: T[], size: number): T[][] {
+  const batches: T[][] = [];
+  for (let index = 0; index < items.length; index += size) {
+    batches.push(items.slice(index, index + size));
   }
-  if (feesRes.error) {
-    console.error('Error reading fee balances for recording access:', feesRes.error);
-  }
-  if (overrideRes.error) {
-    console.error('Error reading student recording access override:', overrideRes.error);
-  }
+  return batches;
+}
 
-  const settingsMap = new Map(
-    (settingsRes.data ?? []).map((row) => [row.key, row.value]),
-  );
-  const enabled =
-    (settingsMap.get(RECORDING_ACCESS_KEYS.enabled) ??
-      String(DEFAULT_RECORDING_ACCESS_SETTINGS.enabled)) === 'true';
-  const globalMinAmount = Math.max(
-    0,
-    toAmount(
-      settingsMap.get(RECORDING_ACCESS_KEYS.minAmount) ??
-        DEFAULT_RECORDING_ACCESS_SETTINGS.minAmount,
-    ),
-  );
-
-  const fees = (feesRes.data ?? []) as Array<{
-    amount: number | string | null;
-    amount_paid: number | string | null;
-    status: string | null;
-  }>;
-
-  const totalBilled = fees.reduce((sum, fee) => sum + toAmount(fee.amount), 0);
-
-  // Only money actually confirmed counts. Pending submissions live in
-  // fee_payment_submissions and are added to amount_paid after approval.
-  const totalPaid = fees
-    .filter((fee) => fee.status === 'paid' || fee.status === 'partial')
-    .reduce((sum, fee) => sum + toAmount(fee.amount_paid), 0);
-
+/**
+ * Pure decision function so the same policy can be applied to a single
+ * student or to a whole list without duplicate queries.
+ */
+export function evaluateRecordingAccess(inputs: RecordingAccessInputs): RecordingAccessStatus {
+  const globalMinAmount = Math.max(0, toAmount(inputs.globalMinAmount));
+  const totalBilled = Math.max(0, toAmount(inputs.totalBilled));
+  const totalPaid = Math.max(0, toAmount(inputs.totalPaid));
   const balance = Math.max(0, totalBilled - totalPaid);
-
-  const overrideRow = overrideRes.data as
-    | { override: RecordingAccessOverride | null; min_amount: number | string | null }
-    | null;
-  const override: RecordingAccessOverride = overrideRow?.override ?? 'inherit';
   const studentMinAmount =
-    overrideRow?.min_amount === null || overrideRow?.min_amount === undefined
+    inputs.studentMinAmount === null || inputs.studentMinAmount === undefined
       ? null
-      : Math.max(0, toAmount(overrideRow.min_amount));
+      : Math.max(0, toAmount(inputs.studentMinAmount));
   const requiredAmount = studentMinAmount ?? globalMinAmount;
 
   const base = {
-    enabled,
-    override,
+    enabled: inputs.enabled,
+    override: inputs.override,
     studentMinAmount,
     requiredAmount,
     globalMinAmount,
@@ -120,13 +83,13 @@ export async function getRecordingAccessForStudent(
   };
 
   // Explicit staff decisions win over the global policy.
-  if (override === 'block') {
+  if (inputs.override === 'block') {
     return { ...base, allowed: false, reason: 'override_block' };
   }
-  if (override === 'allow') {
+  if (inputs.override === 'allow') {
     return { ...base, allowed: true, reason: 'override_allow' };
   }
-  if (!enabled) {
+  if (!inputs.enabled) {
     return { ...base, allowed: true, reason: 'disabled' };
   }
   if (balance <= MONEY_TOLERANCE) {
@@ -137,6 +100,177 @@ export async function getRecordingAccessForStudent(
   }
 
   return { ...base, allowed: false, reason: 'balance_outstanding' };
+}
+
+async function loadRecordingAccessSettings(
+  supabase: SupabaseServerClient,
+): Promise<{ enabled: boolean; globalMinAmount: number }> {
+  const { data, error } = await supabase
+    .from('system_settings')
+    .select('key, value')
+    .in('key', Object.values(RECORDING_ACCESS_KEYS));
+
+  if (error) {
+    console.error('Error reading recording access settings:', error);
+  }
+
+  const settingsMap = new Map(
+    ((data ?? []) as Array<{ key: string; value: string | null }>).map((row) => [
+      row.key,
+      row.value,
+    ]),
+  );
+
+  return {
+    enabled:
+      (settingsMap.get(RECORDING_ACCESS_KEYS.enabled) ??
+        String(DEFAULT_RECORDING_ACCESS_SETTINGS.enabled)) === 'true',
+    globalMinAmount: Math.max(
+      0,
+      toAmount(
+        settingsMap.get(RECORDING_ACCESS_KEYS.minAmount) ??
+          DEFAULT_RECORDING_ACCESS_SETTINGS.minAmount,
+      ),
+    ),
+  };
+}
+
+async function loadFeeTotals(
+  supabase: SupabaseServerClient,
+  studentIds: string[],
+): Promise<Map<string, { billed: number; paid: number }>> {
+  const totals = new Map<string, { billed: number; paid: number }>();
+
+  for (const batch of chunk(studentIds, BULK_CHUNK_SIZE)) {
+    const { data, error } = await supabase
+      .from('fee_payments')
+      .select('student_id, amount, amount_paid, status')
+      .in('student_id', batch);
+
+    if (error) {
+      console.error('Error reading fee balances for recording access:', error);
+      continue;
+    }
+
+    const fees = (data ?? []) as Array<{
+      student_id: string;
+      amount: number | string | null;
+      amount_paid: number | string | null;
+      status: string | null;
+    }>;
+
+    for (const fee of fees) {
+      const entry = totals.get(fee.student_id) ?? { billed: 0, paid: 0 };
+      entry.billed += toAmount(fee.amount);
+      // Only money actually confirmed counts. Pending submissions live in
+      // fee_payment_submissions and are added to amount_paid after approval.
+      if (fee.status === 'paid' || fee.status === 'partial') {
+        entry.paid += toAmount(fee.amount_paid);
+      }
+      totals.set(fee.student_id, entry);
+    }
+  }
+
+  return totals;
+}
+
+async function loadAccessOverrides(
+  supabase: SupabaseServerClient,
+  studentIds: string[],
+): Promise<
+  Map<string, { override: RecordingAccessOverride; studentMinAmount: number | null }>
+> {
+  const overrides = new Map<
+    string,
+    { override: RecordingAccessOverride; studentMinAmount: number | null }
+  >();
+
+  for (const batch of chunk(studentIds, BULK_CHUNK_SIZE)) {
+    const { data, error } = await supabase
+      .from('student_recording_access')
+      .select('student_id, override, min_amount')
+      .in('student_id', batch);
+
+    if (error) {
+      console.error('Error reading student recording access overrides:', error);
+      continue;
+    }
+
+    const rows = (data ?? []) as Array<{
+      student_id: string;
+      override: RecordingAccessOverride | null;
+      min_amount: number | string | null;
+    }>;
+
+    for (const row of rows) {
+      overrides.set(row.student_id, {
+        override: row.override ?? 'inherit',
+        studentMinAmount:
+          row.min_amount === null || row.min_amount === undefined
+            ? null
+            : Math.max(0, toAmount(row.min_amount)),
+      });
+    }
+  }
+
+  return overrides;
+}
+
+export async function getRecordingAccessForStudents(
+  supabase: SupabaseServerClient,
+  studentIds: string[],
+): Promise<Map<string, RecordingAccessStatus>> {
+  const statuses = new Map<string, RecordingAccessStatus>();
+  const ids = Array.from(new Set(studentIds.filter(Boolean)));
+  if (ids.length === 0) return statuses;
+
+  const [settings, feeTotals, overrides] = await Promise.all([
+    loadRecordingAccessSettings(supabase),
+    loadFeeTotals(supabase, ids),
+    loadAccessOverrides(supabase, ids),
+  ]);
+
+  for (const id of ids) {
+    const totals = feeTotals.get(id) ?? { billed: 0, paid: 0 };
+    const overrideRow = overrides.get(id);
+
+    statuses.set(
+      id,
+      evaluateRecordingAccess({
+        enabled: settings.enabled,
+        globalMinAmount: settings.globalMinAmount,
+        override: overrideRow?.override ?? 'inherit',
+        studentMinAmount: overrideRow?.studentMinAmount ?? null,
+        totalBilled: totals.billed,
+        totalPaid: totals.paid,
+      }),
+    );
+  }
+
+  return statuses;
+}
+
+export async function getRecordingAccessForStudent(
+  supabase: SupabaseServerClient,
+  studentId: string,
+): Promise<RecordingAccessStatus> {
+  const statuses = await getRecordingAccessForStudents(supabase, [studentId]);
+  const status = statuses.get(studentId);
+  if (status) return status;
+
+  // No student id was resolvable: fail closed rather than exposing recordings.
+  return {
+    ...evaluateRecordingAccess({
+      enabled: DEFAULT_RECORDING_ACCESS_SETTINGS.enabled,
+      globalMinAmount: DEFAULT_RECORDING_ACCESS_SETTINGS.minAmount,
+      override: 'inherit',
+      studentMinAmount: null,
+      totalBilled: 0,
+      totalPaid: 0,
+    }),
+    allowed: false,
+    reason: 'balance_outstanding',
+  };
 }
 
 export async function hasRecordingAccess(

@@ -12,6 +12,7 @@ import { uploadStudentPassportPhoto } from '@/lib/student-photo';
 import { logAudit } from '@/lib/audit-logger';
 import { getCurrentUserRole } from '@/lib/auth';
 import { resolveCurrentIntakeId } from '@/lib/intake-assignment';
+import { getRecordingAccessForStudents } from '@/lib/recording-access';
 
 function generateTemporaryPassword(length = 12): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*';
@@ -98,7 +99,30 @@ export async function getStudents(search?: string) {
     intakes: resolveStudentIntakes(student, intakesByStudent.get(student.id))
   }));
 
-  return studentsWithIntakes;
+  // Fee balance and recorded-class access are evaluated in bulk so the list
+  // does not fire a query per row.
+  const recordingAccess = await getRecordingAccessForStudents(supabase, studentIds);
+
+  return studentsWithIntakes.map((student) => {
+    const access = recordingAccess.get(student.id);
+    return {
+      ...student,
+      feeSummary: {
+        billed: access?.totalBilled ?? 0,
+        paid: access?.totalPaid ?? 0,
+        balance: access?.balance ?? 0,
+      },
+      recordingAccess: access
+        ? {
+            allowed: access.allowed,
+            reason: access.reason,
+            override: access.override,
+            minAmount: access.studentMinAmount,
+            requiredAmount: access.requiredAmount,
+          }
+        : null,
+    };
+  });
 }
 
 export async function getStudent(id: string) {

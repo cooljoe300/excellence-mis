@@ -8,9 +8,20 @@ import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 import { getStudents, deleteStudentCompletely } from '@/app/actions/students';
 import { generateStudentLoginDetails } from '@/app/actions/students';
-import { formatDate, getAdmissionNumber } from '@/lib/utils';
+import { setStudentRecordingAccess } from '@/app/actions/recording-access';
+import { formatCurrency, formatDate, getAdmissionNumber } from '@/lib/utils';
 import { StudentSearch } from '@/components/students/student-search';
-import { MessageCircle, Copy, CheckCircle2, Trash2, AlertTriangle } from 'lucide-react';
+import type { RecordingAccessOverride, RecordingAccessReason } from '@/lib/recording-access';
+import {
+  MessageCircle,
+  Copy,
+  CheckCircle2,
+  Trash2,
+  AlertTriangle,
+  ShieldCheck,
+  ShieldOff,
+  Loader2,
+} from 'lucide-react';
 
 function getRegistrationSourceLabel(source: string | null): string {
   if (source === 'self_registered') return 'Self Registered';
@@ -30,6 +41,7 @@ export default function StudentsPage() {
   const [deleteTarget, setDeleteTarget] = useState<StudentRow | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [accessUpdating, setAccessUpdating] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadStudents() {
@@ -128,6 +140,60 @@ Excellence Online College`;
     !!deleteTarget &&
     deleteConfirm.trim().toUpperCase() === String(deleteReference).trim().toUpperCase();
 
+  function recomputeAccess(
+    student: StudentRow,
+    override: RecordingAccessOverride,
+  ): { allowed: boolean; reason: RecordingAccessReason } {
+    if (override === 'allow') return { allowed: true, reason: 'override_allow' };
+    if (override === 'block') return { allowed: false, reason: 'override_block' };
+
+    const { paid, balance } = student.feeSummary;
+    const required = student.recordingAccess?.requiredAmount ?? 0;
+    if (balance <= 0.01) return { allowed: true, reason: 'settled' };
+    if (required > 0 && paid + 0.01 >= required) {
+      return { allowed: true, reason: 'threshold_met' };
+    }
+    return { allowed: false, reason: 'balance_outstanding' };
+  }
+
+  async function handleToggleRecordingAccess(student: StudentRow) {
+    if (accessUpdating) return;
+
+    const nextOverride: RecordingAccessOverride =
+      student.recordingAccess?.override === 'block' ? 'inherit' : 'block';
+
+    setAccessUpdating(student.id);
+    const result = await setStudentRecordingAccess({
+      studentId: student.id,
+      override: nextOverride,
+      minAmount: student.recordingAccess?.minAmount ?? null,
+    });
+    setAccessUpdating(null);
+
+    if (result.error) {
+      alert(result.error);
+      return;
+    }
+
+    const status = recomputeAccess(student, nextOverride);
+    setStudents((current) =>
+      current.map((row) =>
+        row.id === student.id
+          ? {
+              ...row,
+              recordingAccess: {
+                allowed: status.allowed,
+                reason: status.reason,
+                override: nextOverride,
+                minAmount: row.recordingAccess?.minAmount ?? null,
+                requiredAmount: row.recordingAccess?.requiredAmount ?? 0,
+              },
+            }
+          : row,
+      ),
+    );
+  }
+
   async function handleDeleteStudent() {
     if (!deleteTarget || !deleteConfirmed) return;
 
@@ -190,6 +256,8 @@ Excellence Online College`;
                 <th className="px-4 py-2 text-left font-medium text-slate-500">Source</th>
                 <th className="px-4 py-2 text-left font-medium text-slate-500">LMS</th>
                 <th className="px-4 py-2 text-left font-medium text-slate-500">Status</th>
+                <th className="px-4 py-2 text-left font-medium text-slate-500">Fees</th>
+                <th className="px-4 py-2 text-left font-medium text-slate-500">Recordings</th>
                 <th className="px-4 py-2 text-left font-medium text-slate-500">Enrolled</th>
                 <th className="px-4 py-2 text-right font-medium text-slate-500">Actions</th>
               </tr>
@@ -245,6 +313,52 @@ Excellence Online College`;
                   </td>
                   <td className="px-4 py-2">
                     <Badge status={student.status}>{student.status}</Badge>
+                  </td>
+                  <td className="px-4 py-2">
+                    <div className="whitespace-nowrap">
+                      {student.feeSummary.balance > 0 ? (
+                        <span className="font-medium text-red-600">
+                          {formatCurrency(student.feeSummary.balance)} due
+                        </span>
+                      ) : (
+                        <span className="font-medium text-emerald-600">Cleared</span>
+                      )}
+                      <span className="block text-xs text-slate-400">
+                        Paid {formatCurrency(student.feeSummary.paid)} of{' '}
+                        {formatCurrency(student.feeSummary.billed)}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-4 py-2">
+                    <div className="flex flex-col items-start gap-1">
+                      {student.recordingAccess?.override === 'block' ? (
+                        <Badge status="withdrawn">Restricted</Badge>
+                      ) : student.recordingAccess?.allowed ? (
+                        <Badge status="active">Allowed</Badge>
+                      ) : (
+                        <Badge status="pending">Fee lock</Badge>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleRecordingAccess(student)}
+                        disabled={accessUpdating === student.id}
+                        title={
+                          student.recordingAccess?.override === 'block'
+                            ? 'Remove the restriction and re-apply the fee policy'
+                            : 'Block recorded classes for this student regardless of fees'
+                        }
+                        className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-red-600 disabled:opacity-50"
+                      >
+                        {accessUpdating === student.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : student.recordingAccess?.override === 'block' ? (
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                        ) : (
+                          <ShieldOff className="h-3.5 w-3.5" />
+                        )}
+                        {student.recordingAccess?.override === 'block' ? 'Unrestrict' : 'Restrict'}
+                      </button>
+                    </div>
                   </td>
                   <td className="px-4 py-2 text-slate-500">{formatDate(student.enrollment_date)}</td>
                   <td className="px-4 py-2 text-right">
