@@ -10,9 +10,9 @@ import {
   Calendar,
   Phone,
   Mail,
-  AlertCircle,
 } from 'lucide-react';
 import type { ReportsBundle } from '@/app/actions/reports';
+import { buildReportsCatalog } from '@/lib/reports/catalog';
 import {
   AvailableReportsGrid,
   ReportCategoryHeader,
@@ -28,11 +28,11 @@ interface StudentReportsDashboardProps {
 export function StudentReportsDashboard({ data }: StudentReportsDashboardProps) {
   const router = useRouter();
 
+  const catalog = buildReportsCatalog(data)['student-reports'];
   const totalStudents = data.stats.totalStudents || data.students.length;
   const activeStudents = data.byStatus.active ?? 0;
   const inactiveStudents = data.byStatus.inactive ?? 0;
   const graduatedStudents = data.byStatus.graduated ?? 0;
-  const withdrawnStudents = data.byStatus.withdrawn ?? 0;
 
   const countWithout = (predicate: (student: ReportsBundle['students'][number]) => boolean) =>
     data.students.filter(predicate).length;
@@ -49,93 +49,13 @@ export function StudentReportsDashboard({ data }: StudentReportsDashboardProps) 
     return acc;
   }, {});
 
-  const studentReports = [
-    {
-      key: 'student-register',
-      title: 'All Students',
-      description: 'Complete list of all students currently recorded in the MIS',
-      count: totalStudents,
-      icon: Users,
-    },
-    {
-      key: 'active-students',
-      title: 'Active Students',
-      description: 'Currently active students and their contact information',
-      count: activeStudents,
-      icon: UserCheck,
-    },
-    {
-      key: 'inactive-students',
-      title: 'Inactive Students',
-      description: 'Inactive student records with phone and email',
-      count: inactiveStudents,
-      icon: UserX,
-    },
-    {
-      key: 'graduated-students',
-      title: 'Graduated Students',
-      description: 'Graduated students with contact details',
-      count: graduatedStudents,
-      icon: GraduationCap,
-    },
-    {
-      key: 'withdrawn-students',
-      title: 'Withdrawn Students',
-      description: 'Withdrawn students with contact details',
-      count: withdrawnStudents,
-      icon: UserX,
-    },
-    {
-      key: 'students-by-program',
-      title: 'Students by Programme',
-      description: 'Student listing filtered by programme',
-      count: totalStudents,
-      icon: Briefcase,
-    },
-    {
-      key: 'students-by-intake',
-      title: 'Students by Intake',
-      description: 'Student listing filtered by intake',
-      count: totalStudents,
-      icon: Calendar,
-    },
-    {
-      key: 'students-by-status',
-      title: 'Student Status',
-      description: 'Students grouped by status with contacts',
-      count: totalStudents,
-      icon: Users,
-    },
-    {
-      key: 'student-contact-list',
-      title: 'Student Contact List',
-      description: 'Phone and email directory from student profiles',
-      count: studentsWithPhone,
-      icon: Phone,
-    },
-    {
-      key: 'incomplete-profiles',
-      title: 'Incomplete Profiles',
-      description: 'Students missing programme, intake, phone or email',
-      count:
-        studentsWithoutPrograms +
-        studentsWithoutIntake +
-        studentsWithoutPhone +
-        studentsWithoutEmail,
-      icon: AlertCircle,
-    },
-  ];
-
   function openReport(reportKey: string) {
     router.push(`/dashboard/reports?category=student-reports&report=${reportKey}`);
   }
 
   return (
     <div className="space-y-6">
-      <ReportCategoryHeader
-        title="Student Reports"
-        description="Student population, admissions, programme, intake, status and profile information."
-      />
+      <ReportCategoryHeader title={catalog.title} description={catalog.description} />
 
       <ReportKpiGrid
         items={[
@@ -206,7 +126,7 @@ export function StudentReportsDashboard({ data }: StudentReportsDashboardProps) 
         />
       </div>
 
-      <AvailableReportsGrid reports={studentReports} accent="blue" onOpen={openReport} />
+      <AvailableReportsGrid reports={catalog.reports} accent="blue" onOpen={openReport} />
     </div>
   );
 }

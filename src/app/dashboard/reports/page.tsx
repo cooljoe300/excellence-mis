@@ -5,9 +5,16 @@ import { CategoryOverview } from '@/components/reports/category-overview';
 import { FinanceReportsDashboard } from '@/components/reports/finance-reports-dashboard';
 import { ReportsClient } from '@/components/reports/reports-client';
 import { ReportsRefreshButton } from '@/components/reports/reports-refresh-button';
+import { ReportsWorkspace } from '@/components/reports/reports-workspace';
 import { StudentReportsDashboard } from '@/components/reports/student-reports-dashboard';
 import { Alert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/ui/page-header';
+import {
+  buildReportsCatalog,
+  categoryKeyForReport,
+  categoryKeyFromName,
+  type ReportCategoryKey,
+} from '@/lib/reports/catalog';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,8 +76,16 @@ export default async function ReportsPage({
     return <ReportsError />;
   }
 
+  const catalog = buildReportsCatalog(data);
+  const activeCategoryKey: ReportCategoryKey | null =
+    categoryKeyFromName(category) ?? categoryKeyForReport(report);
+
   // A specific report was requested: show the filterable, printable report view.
   if (report) {
+    const reportView = (
+      <ReportsClient key={report} data={data} initialReport={report} initialCategory={category} />
+    );
+
     return (
       <div>
         <div className="no-print">
@@ -79,15 +94,30 @@ export default async function ReportsPage({
             description="Generate, view, filter and export Excellence Online College reports."
           />
         </div>
-        <ReportsClient key={report} data={data} initialReport={report} initialCategory={category} />
+        {activeCategoryKey ? (
+          <ReportsWorkspace
+            category={catalog[activeCategoryKey]}
+            activeReport={report}
+          >
+            {reportView}
+          </ReportsWorkspace>
+        ) : (
+          reportView
+        )}
       </div>
     );
   }
 
   // A category was requested: show its dashboard, otherwise the category overview.
+  const dashboard = <CategoryDashboard data={data} category={category ?? ''} />;
+
+  if (!activeCategoryKey) {
+    return <div>{dashboard}</div>;
+  }
+
   return (
     <div>
-      <CategoryDashboard data={data} category={category ?? ''} />
+      <ReportsWorkspace category={catalog[activeCategoryKey]}>{dashboard}</ReportsWorkspace>
     </div>
   );
 }

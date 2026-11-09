@@ -22,7 +22,7 @@ export function StatCard({ title, value, subtitle, icon: Icon, trend, className,
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-sm font-medium text-muted">{title}</p>
-          <p className={cn('mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900', valueClassName)}>{value}</p>
+          <p className={cn('mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 break-words', valueClassName)}>{value}</p>
           {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
           {trend && <p className="mt-2 text-xs font-medium text-emerald-600">{trend}</p>}
         </div>

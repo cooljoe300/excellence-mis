@@ -3,8 +3,9 @@
 import type { ReportsBundle } from '@/app/actions/reports';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { buildReportsCatalog, type ReportCategoryKey } from '@/lib/reports/catalog';
 import { cn } from '@/lib/utils';
-import { ArrowRight, Banknote, BookOpen, ClipboardList, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import type { ReportAccent } from './report-blocks';
 
@@ -37,53 +38,22 @@ interface CategoryOverviewProps {
 
 export function CategoryOverview({ data }: CategoryOverviewProps) {
   const router = useRouter();
+  const catalog = buildReportsCatalog(data);
 
-  const categories: {
-    key: string;
-    title: string;
-    description: string;
-    icon: LucideIcon;
-    accent: ReportAccent;
-    count: number;
-    statLabel: string;
-  }[] = [
-    {
-      key: 'student-reports',
-      title: 'Student Reports',
-      description: 'Student population, admissions, programme, intake, status and profile information',
-      icon: Users,
-      accent: 'blue',
+  const countByCategory: Record<ReportCategoryKey, { count: number; statLabel: string }> = {
+    'student-reports': {
       count: data.stats.totalStudents || data.students.length,
       statLabel: 'Total Students',
     },
-    {
-      key: 'academic-reports',
-      title: 'Academic Reports',
-      description: 'Enrollments, programme enrollment, unit enrollment, academic records and attendance',
-      icon: BookOpen,
-      accent: 'green',
-      count: data.enrollments.length,
-      statLabel: 'Total Enrollments',
-    },
-    {
-      key: 'finance-reports',
-      title: 'Finance Reports',
-      description: 'Fee payments, payment history, outstanding fees, collections and payment analysis',
-      icon: Banknote,
-      accent: 'purple',
-      count: data.fees.length,
-      statLabel: 'Fee Records',
-    },
-    {
-      key: 'administrative-reports',
-      title: 'Administrative Reports',
-      description: 'Executive summary, admission statistics, programme statistics and data quality reports',
-      icon: ClipboardList,
-      accent: 'orange',
-      count: data.programs.length,
-      statLabel: 'Programmes',
-    },
-  ];
+    'academic-reports': { count: data.enrollments.length, statLabel: 'Total Enrollments' },
+    'finance-reports': { count: data.fees.length, statLabel: 'Fee Records' },
+    'administrative-reports': { count: data.programs.length, statLabel: 'Programmes' },
+  };
+
+  const categories = (Object.keys(catalog) as ReportCategoryKey[]).map((key) => ({
+    ...catalog[key],
+    ...countByCategory[key],
+  }));
 
   return (
     <div className="space-y-6">

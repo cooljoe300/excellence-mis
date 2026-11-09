@@ -3,9 +3,10 @@ import { ArrowLeft, ArrowRight, FileText, type LucideIcon } from 'lucide-react';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import type { ReportAccent } from '@/lib/reports/catalog';
 import { cn } from '@/lib/utils';
 
-export type ReportAccent = 'blue' | 'green' | 'purple' | 'orange';
+export type { ReportAccent };
 
 const TILE_ACCENTS: Record<ReportAccent, string> = {
   blue: 'bg-blue-50 text-blue-600',

@@ -1,20 +1,19 @@
 'use client';
 
 import type { ReportsBundle } from '@/app/actions/reports';
+import { buildReportsCatalog } from '@/lib/reports/catalog';
 import {
   AlertTriangle,
-  BarChart3,
   BookOpen,
   Briefcase,
   Calendar,
   GraduationCap,
   Mail,
   Phone,
-  TrendingUp,
   Users,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import type { AvailableReport, ReportKpi } from './report-blocks';
+import type { ReportKpi } from './report-blocks';
 import {
   AvailableReportsGrid,
   REPORT_BAR_COLORS,
@@ -30,11 +29,11 @@ interface AdministrativeReportsDashboardProps {
 export function AdministrativeReportsDashboard({ data }: AdministrativeReportsDashboardProps) {
   const router = useRouter();
 
+  const catalog = buildReportsCatalog(data)['administrative-reports'];
   const totalStudents = data.stats.totalStudents || data.students.length;
   const totalPrograms = data.programs.length;
   const totalCourses = data.courses.length;
   const graduatedStudents = data.byStatus.graduated ?? 0;
-  const withdrawnStudents = data.byStatus.withdrawn ?? 0;
 
   // Data quality metrics
   const studentsWithoutPrograms = data.students.filter((student) => !student.program_id).length;
@@ -47,86 +46,6 @@ export function AdministrativeReportsDashboard({ data }: AdministrativeReportsDa
     acc[name] = (acc[name] ?? 0) + 1;
     return acc;
   }, {});
-
-  const administrativeReports: AvailableReport[] = [
-    {
-      key: 'executive-summary',
-      title: 'Executive Summary',
-      description: 'College-wide snapshot of students, programmes and finance',
-      count: totalStudents,
-      icon: BarChart3,
-    },
-    {
-      key: 'admission-statistics',
-      title: 'Admission Statistics',
-      description: 'Admission counts by programme and status',
-      count: totalStudents,
-      icon: TrendingUp,
-    },
-    {
-      key: 'intake-statistics',
-      title: 'Intake Statistics',
-      description: 'Student counts by intake',
-      count: Object.keys(studentsByIntake).length,
-      icon: Calendar,
-    },
-    {
-      key: 'programs',
-      title: 'Programme Statistics',
-      description: 'Programme register and tuition',
-      count: totalPrograms,
-      icon: Briefcase,
-    },
-    {
-      key: 'courses',
-      title: 'Unit Register',
-      description: 'Units and fees by programme',
-      count: totalCourses,
-      icon: BookOpen,
-    },
-    {
-      key: 'graduated-students',
-      title: 'Graduated Students',
-      description: 'Graduated students with contact details',
-      count: graduatedStudents,
-      icon: GraduationCap,
-    },
-    {
-      key: 'withdrawn-students',
-      title: 'Withdrawn Students',
-      description: 'Withdrawn students with contact details',
-      count: withdrawnStudents,
-      icon: Users,
-    },
-    {
-      key: 'data-quality-students-without-programs',
-      title: 'Students Without Programmes',
-      description: 'Data quality: missing programme assignment',
-      count: studentsWithoutPrograms,
-      icon: AlertTriangle,
-    },
-    {
-      key: 'data-quality-students-without-intake',
-      title: 'Students Without Intake',
-      description: 'Data quality: missing intake assignment',
-      count: studentsWithoutIntake,
-      icon: AlertTriangle,
-    },
-    {
-      key: 'data-quality-students-without-phone',
-      title: 'Students Without Phone',
-      description: 'Data quality: missing phone on student profile',
-      count: studentsWithoutPhone,
-      icon: Phone,
-    },
-    {
-      key: 'data-quality-students-without-email',
-      title: 'Students Without Email',
-      description: 'Data quality: missing email on student profile',
-      count: studentsWithoutEmail,
-      icon: Mail,
-    },
-  ];
 
   const overviewKpis: ReportKpi[] = [
     { title: 'Total Students', value: totalStudents, icon: Users },
@@ -168,10 +87,7 @@ export function AdministrativeReportsDashboard({ data }: AdministrativeReportsDa
 
   return (
     <div className="space-y-6">
-      <ReportCategoryHeader
-        title="Administrative Reports"
-        description="Executive summary, admission statistics, programme statistics and data quality reports."
-      />
+      <ReportCategoryHeader title={catalog.title} description={catalog.description} />
 
       <ReportKpiGrid items={overviewKpis} />
       <ReportKpiGrid items={qualityKpis} />
@@ -203,7 +119,7 @@ export function AdministrativeReportsDashboard({ data }: AdministrativeReportsDa
       />
 
       <AvailableReportsGrid
-        reports={administrativeReports}
+        reports={catalog.reports}
         accent="orange"
         onOpen={(reportKey) =>
           router.push(`/dashboard/reports?category=administrative-reports&report=${reportKey}`)

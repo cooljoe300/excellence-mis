@@ -7,9 +7,9 @@ import {
   Briefcase,
   Users,
   CalendarCheck,
-  GraduationCap,
 } from 'lucide-react';
 import type { ReportsBundle } from '@/app/actions/reports';
+import { buildReportsCatalog } from '@/lib/reports/catalog';
 import {
   AvailableReportsGrid,
   ReportCategoryHeader,
@@ -25,6 +25,7 @@ interface AcademicReportsDashboardProps {
 export function AcademicReportsDashboard({ data }: AcademicReportsDashboardProps) {
   const router = useRouter();
 
+  const catalog = buildReportsCatalog(data)['academic-reports'];
   const totalEnrollments = data.enrollments.length;
   const activeEnrollments = data.enrollments.filter((enrollment) => enrollment.status === 'active').length;
   const totalPrograms = data.programs.length;
@@ -38,54 +39,13 @@ export function AcademicReportsDashboard({ data }: AcademicReportsDashboardProps
     return acc;
   }, {});
 
-  const academicReports = [
-    {
-      key: 'enrollments',
-      title: 'Enrollments',
-      description: 'Student unit enrollments with contact details',
-      count: totalEnrollments,
-      icon: ClipboardList,
-    },
-    {
-      key: 'program-enrollment',
-      title: 'Programme Enrollment',
-      description: 'Active and total students by programme',
-      count: totalPrograms,
-      icon: Briefcase,
-    },
-    {
-      key: 'unit-enrollments',
-      title: 'Unit / Subject Enrollment',
-      description: 'Every unit enrollment with student contacts',
-      count: totalEnrollments,
-      icon: BookOpen,
-    },
-    {
-      key: 'student-academic-records',
-      title: 'Student Academic Records',
-      description: 'Enrollment and grade records with student contacts',
-      count: totalEnrollments,
-      icon: GraduationCap,
-    },
-    {
-      key: 'attendance',
-      title: 'Attendance',
-      description: 'Attendance register with student phone and email',
-      count: totalAttendance,
-      icon: CalendarCheck,
-    },
-  ];
-
   function openReport(reportKey: string) {
     router.push(`/dashboard/reports?category=academic-reports&report=${reportKey}`);
   }
 
   return (
     <div className="space-y-6">
-      <ReportCategoryHeader
-        title="Academic Reports"
-        description="Enrollments, programme enrollment, unit enrollment, academic records and attendance."
-      />
+      <ReportCategoryHeader title={catalog.title} description={catalog.description} />
 
       <ReportKpiGrid
         items={[
@@ -117,7 +77,7 @@ export function AcademicReportsDashboard({ data }: AcademicReportsDashboardProps
         entries={Object.entries(enrollmentsByProgram).map(([label, value]) => ({ label, value }))}
       />
 
-      <AvailableReportsGrid reports={academicReports} accent="green" onOpen={openReport} />
+      <AvailableReportsGrid reports={catalog.reports} accent="green" onOpen={openReport} />
     </div>
   );
 }

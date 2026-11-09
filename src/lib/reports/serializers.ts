@@ -7,7 +7,7 @@ import type {
   Student,
 } from '@/lib/types';
 import type { DashboardStats } from '@/lib/types';
-import { formatCurrency, getAdmissionNumber, getFeeBalance } from '@/lib/utils';
+import { getAdmissionNumber, getFeeBalance } from '@/lib/utils';
 
 function programName(student: Student) {
   return (student.program as { name?: string } | null)?.name ?? '';

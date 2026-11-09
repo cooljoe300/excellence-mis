@@ -45,7 +45,8 @@ export function ReportsClient({
   initialCategory?: string;
 }) {
   const router = useRouter();
-  const reportKey = (initialReport as ReportKey) || 'student-register';
+  const requestedReport = REPORT_OPTIONS.find((option) => option.key === initialReport)?.key;
+  const reportKey: ReportKey = requestedReport ?? 'student-register';
   const [draftFilters, setDraftFilters] = useState<ReportFilters>(DEFAULT_REPORT_FILTERS);
   const [filters, setFilters] = useState<ReportFilters>(DEFAULT_REPORT_FILTERS);
   const [viewingId, setViewingId] = useState<string | null>(null);

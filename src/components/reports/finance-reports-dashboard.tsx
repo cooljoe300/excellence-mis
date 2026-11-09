@@ -2,11 +2,9 @@
 
 import type { ReportsBundle } from '@/app/actions/reports';
 import { formatCurrency } from '@/lib/utils';
-import { invoicePaid, summarizeFeeTotals, summarizeFeesByStudent } from '@/lib/fee-money';
+import { invoicePaid, summarizeFeeTotals } from '@/lib/fee-money';
+import { buildReportsCatalog } from '@/lib/reports/catalog';
 import {
-  Banknote,
-  Briefcase,
-  Calendar,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -17,7 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import type { AvailableReport, ReportKpi } from './report-blocks';
+import type { ReportKpi } from './report-blocks';
 import {
   AvailableReportsGrid,
   REPORT_BAR_COLORS,
@@ -33,8 +31,8 @@ interface FinanceReportsDashboardProps {
 export function FinanceReportsDashboard({ data }: FinanceReportsDashboardProps) {
   const router = useRouter();
 
+  const catalog = buildReportsCatalog(data)['finance-reports'];
   const totals = summarizeFeeTotals(data.fees);
-  const summaries = summarizeFeesByStudent(data.fees);
 
   // Collections by payment method, per invoice (not per student).
   const collectionsByMethod = data.fees.reduce(
@@ -46,79 +44,6 @@ export function FinanceReportsDashboard({ data }: FinanceReportsDashboardProps) 
     },
     {} as Record<string, number>
   );
-
-  const financeReports: AvailableReport[] = [
-    {
-      key: 'fee-summary',
-      title: 'Fee Payments',
-      description: 'Billed, collected, outstanding and credit totals',
-      count: totals.invoiceCount,
-      icon: CreditCard,
-    },
-    {
-      key: 'fee-ledger',
-      title: 'Payment History',
-      description: 'Every invoice with student contact details',
-      count: summaries.length,
-      icon: FileText,
-    },
-    {
-      key: 'outstanding-fees',
-      title: 'Outstanding Fees',
-      description: 'Students whose combined invoices still have a balance',
-      count: totals.studentsWithBalance,
-      icon: DollarSign,
-    },
-    {
-      key: 'fully-paid-students',
-      title: 'Fully Paid Students',
-      description: 'Students whose combined invoices are fully settled',
-      count: totals.settledStudents,
-      icon: Wallet,
-    },
-    {
-      key: 'students-with-balances',
-      title: 'Students with Balances',
-      description: 'Students whose combined invoices still have a balance',
-      count: totals.studentsWithBalance,
-      icon: DollarSign,
-    },
-    {
-      key: 'zero-payment-students',
-      title: 'Zero Payment',
-      description: 'Students with billed invoices and no payment recorded',
-      count: totals.unpaidStudents,
-      icon: CreditCard,
-    },
-    {
-      key: 'partially-paid-students',
-      title: 'Partially Paid',
-      description: 'Students who have paid part of their balance',
-      count: totals.partialStudents,
-      icon: Clock,
-    },
-    {
-      key: 'collection-by-date',
-      title: 'Collection by Date',
-      description: 'Money received grouped by payment date',
-      count: totals.invoiceCount,
-      icon: Calendar,
-    },
-    {
-      key: 'collection-by-program',
-      title: 'Collection by Programme',
-      description: 'Fee collection performance by programme',
-      count: totals.invoiceCount,
-      icon: Briefcase,
-    },
-    {
-      key: 'collection-by-method',
-      title: 'Collection by Method',
-      description: 'Fee collection grouped by payment method',
-      count: Object.keys(collectionsByMethod).length,
-      icon: Banknote,
-    },
-  ];
 
   const moneyKpis: ReportKpi[] = [
     {
@@ -183,10 +108,7 @@ export function FinanceReportsDashboard({ data }: FinanceReportsDashboardProps) 
 
   return (
     <div className="space-y-6">
-      <ReportCategoryHeader
-        title="Finance Reports"
-        description="Fee payments, payment history, outstanding fees, collections and payment analysis."
-      />
+      <ReportCategoryHeader title={catalog.title} description={catalog.description} />
 
       <ReportKpiGrid items={moneyKpis} />
       <ReportKpiGrid items={studentKpis} />
@@ -200,7 +122,7 @@ export function FinanceReportsDashboard({ data }: FinanceReportsDashboardProps) 
         emptyMessage="No payments have been recorded against a payment method yet."
       />
 
-      <AvailableReportsGrid reports={financeReports} accent="purple" onOpen={(reportKey) => router.push(`/dashboard/reports?category=finance-reports&report=${reportKey}`)} />
+      <AvailableReportsGrid reports={catalog.reports} accent="purple" onOpen={(reportKey) => router.push(`/dashboard/reports?category=finance-reports&report=${reportKey}`)} />
     </div>
   );
 }
