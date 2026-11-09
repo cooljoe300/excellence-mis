@@ -55,19 +55,9 @@ const allNavItems: NavItem[] = [
   // Admin navigation - main items (rendered without a section heading)
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: null },
   // Admin navigation - ACADEMICS
-  {
-    href: '/dashboard/students',
-    label: 'Students',
-    icon: Users,
-    roles: ['superadmin', 'admin', 'staff'] as UserRole[],
-    section: 'ACADEMICS',
-    isParent: true,
-    children: [
-      { href: '/dashboard/students', label: 'Student List', icon: Users, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-      { href: '/dashboard/students/programme-enrollment', label: 'Programme Enrollment', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-      { href: '/dashboard/students/unit-registration', label: 'Unit Registration', icon: BookOpen, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-    ],
-  },
+  { href: '/dashboard/students', label: 'Student List', icon: Users, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
+  { href: '/dashboard/students/programme-enrollment', label: 'Programme Enrollment', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
+  { href: '/dashboard/students/unit-registration', label: 'Unit Registration', icon: BookOpen, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
   {
     href: '/dashboard/programs',
     label: 'Academic Setup',
@@ -83,18 +73,8 @@ const allNavItems: NavItem[] = [
       { href: '/dashboard/semesters', label: 'Semesters', icon: CalendarDays, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
     ],
   },
-  {
-    href: '/dashboard/enrollments',
-    label: 'Enrollments',
-    icon: ClipboardList,
-    roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[],
-    section: 'ACADEMICS',
-    isParent: true,
-    children: [
-      { href: '/dashboard/enrollments', label: 'Enrollments', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: null },
-      { href: '/dashboard/deregistered-units', label: 'Deregistered Units', icon: Ban, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-    ],
-  },
+  { href: '/dashboard/enrollments', label: 'Enrollments', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'ACADEMICS' },
+  { href: '/dashboard/deregistered-units', label: 'Deregistered Units', icon: Ban, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
   // Admin navigation - TIMETABLE & ATTENDANCE
   { href: '/dashboard/timetable', label: 'Timetable', icon: Calendar, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'TIMETABLE & ATTENDANCE' },
   { href: '/dashboard/timetable/rooms', label: 'Rooms', icon: LayoutDashboard, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'TIMETABLE & ATTENDANCE' },
@@ -132,6 +112,9 @@ const allNavItems: NavItem[] = [
   { href: '/teacher', label: 'Dashboard', icon: LayoutDashboard, roles: ['teacher'] as UserRole[], section: null },
   { href: '/teacher/timetable', label: 'My Timetable', icon: Calendar, roles: ['teacher'] as UserRole[], section: null },
 ];
+
+// Sections that render their links directly, without a collapsible heading.
+const headerlessSections = new Set(['FINANCE', 'ADMINISTRATION']);
 
 function getNavItems(role: UserRole) {
   return allNavItems.filter((item) => item.roles.includes(role));
@@ -258,13 +241,10 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
   }
 
   function isNavItemActive(item: NavItem) {
-    if (item.href.includes('?')) {
-      return isNavChildActive(item.href);
+    if (item.href === '/dashboard') {
+      return pathname === '/dashboard';
     }
-    return (
-      pathname === item.href ||
-      (item.href !== '/dashboard' && pathname.startsWith(item.href))
-    );
+    return isNavChildActive(item.href);
   }
 
   function isSectionItemActive(item: NavItem) {
@@ -504,6 +484,34 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
                 </Link>
               );
             });
+          }
+
+          // These sections are flattened: their links appear directly in the menu
+          // without a redundant collapsible heading.
+          if (headerlessSections.has(section)) {
+            return (
+              <div key={section} className="space-y-0.5">
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={handleNavClick}
+                      className={cn(
+                        'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150',
+                        isNavItemActive(item)
+                          ? 'bg-accent text-white shadow-sm'
+                          : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                      )}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            );
           }
 
           const isExpanded = expandedSections.has(section);
