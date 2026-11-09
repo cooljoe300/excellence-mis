@@ -13,7 +13,6 @@ import {
   CalendarCheck,
   CalendarDays,
   CreditCard,
-  BarChart3,
   Settings,
   Shield,
   LogOut,
@@ -106,21 +105,11 @@ const allNavItems: NavItem[] = [
   { href: '/dashboard/lms/programmes', label: 'LMS Programmes', icon: Library, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'LMS & ONLINE LEARNING' },
   { href: '/dashboard/lms/online-classes', label: 'Online Classes', icon: Video, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'LMS & ONLINE LEARNING' },
   { href: 'https://lms.excellenceonlinecollege.com', label: 'Open LMS', icon: ExternalLink, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'LMS & ONLINE LEARNING', external: true },
-  // Admin navigation - REPORTING (with submenus)
-  {
-    href: '/dashboard/reports',
-    label: 'Reports',
-    icon: BarChart3,
-    roles: ['superadmin', 'admin', 'staff'] as UserRole[],
-    section: 'REPORTING',
-    isParent: true,
-    children: [
-      { href: '/dashboard/reports?category=student-reports', label: 'Student Reports', icon: Users, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-      { href: '/dashboard/reports?category=academic-reports', label: 'Academic Reports', icon: BookOpen, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-      { href: '/dashboard/reports?category=finance-reports', label: 'Finance Reports', icon: DollarSign, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-      { href: '/dashboard/reports?category=administrative-reports', label: 'Administrative Reports', icon: Building2, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-    ],
-  },
+  // Admin navigation - REPORTING
+  { href: '/dashboard/reports?category=student-reports', label: 'Student Reports', icon: Users, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'REPORTING' },
+  { href: '/dashboard/reports?category=academic-reports', label: 'Academic Reports', icon: BookOpen, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'REPORTING' },
+  { href: '/dashboard/reports?category=finance-reports', label: 'Finance Reports', icon: DollarSign, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'REPORTING' },
+  { href: '/dashboard/reports?category=administrative-reports', label: 'Administrative Reports', icon: Building2, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'REPORTING' },
   // Admin navigation - ADMINISTRATION
   { href: '/dashboard/users', label: 'Users & Roles', icon: Shield, roles: ['superadmin', 'admin'] as UserRole[], section: 'ADMINISTRATION' },
   { href: '/dashboard/audit-logs', label: 'Audit Logs', icon: FileText, roles: ['superadmin', 'admin'] as UserRole[], section: 'ADMINISTRATION' },
@@ -268,11 +257,18 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
     );
   }
 
-  function isSectionItemActive(item: NavItem) {
-    const hasActiveHref =
+  function isNavItemActive(item: NavItem) {
+    if (item.href.includes('?')) {
+      return isNavChildActive(item.href);
+    }
+    return (
       pathname === item.href ||
-      (item.href !== '/dashboard' && pathname.startsWith(item.href));
-    return hasActiveHref || isChildItemActive(item);
+      (item.href !== '/dashboard' && pathname.startsWith(item.href))
+    );
+  }
+
+  function isSectionItemActive(item: NavItem) {
+    return isNavItemActive(item) || isChildItemActive(item);
   }
 
   function renderLockedItem(item: NavItem, compact = false) {
@@ -347,9 +343,7 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
         {Object.entries(groupedNavItems).map(([section, items]) => {
           if (section === 'main') {
             return items.map((item) => {
-              const isActive =
-                pathname === item.href ||
-                (item.href !== '/dashboard' && pathname.startsWith(item.href));
+              const isActive = isNavItemActive(item);
               const Icon = item.icon;
               const isExternal = item.external;
 
@@ -537,9 +531,7 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
               {isExpanded && (
                 <div className="mt-1 space-y-0.5 pl-4">
                   {items.map((item) => {
-                    const isActive =
-                      pathname === item.href ||
-                      (item.href !== '/dashboard' && pathname.startsWith(item.href));
+                    const isActive = isNavItemActive(item);
                     const Icon = item.icon;
                     const isExternal = item.external;
 
