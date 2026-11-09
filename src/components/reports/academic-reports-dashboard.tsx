@@ -1,10 +1,22 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ClipboardList, BookOpen, Briefcase, Users, CalendarCheck, GraduationCap, FileText, ArrowRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import {
+  ClipboardList,
+  BookOpen,
+  Briefcase,
+  Users,
+  CalendarCheck,
+  GraduationCap,
+} from 'lucide-react';
 import type { ReportsBundle } from '@/app/actions/reports';
+import {
+  AvailableReportsGrid,
+  ReportCategoryHeader,
+  ReportDistributionCard,
+  ReportKpiGrid,
+  REPORT_BAR_COLORS,
+} from '@/components/reports/report-blocks';
 
 interface AcademicReportsDashboardProps {
   data: ReportsBundle;
@@ -13,22 +25,18 @@ interface AcademicReportsDashboardProps {
 export function AcademicReportsDashboard({ data }: AcademicReportsDashboardProps) {
   const router = useRouter();
 
-  // Calculate KPIs
   const totalEnrollments = data.enrollments.length;
-  const activeEnrollments = data.enrollments.filter(e => e.status === 'active').length;
+  const activeEnrollments = data.enrollments.filter((enrollment) => enrollment.status === 'active').length;
   const totalPrograms = data.programs.length;
   const totalCourses = data.courses.length;
   const totalAttendance = data.attendance.length;
-  const studentsWithEnrollments = new Set(data.enrollments.map(e => e.student_id)).size;
+  const studentsWithEnrollments = new Set(data.enrollments.map((enrollment) => enrollment.student_id)).size;
 
-  // Calculate enrollments by programme
-  const enrollmentsByProgram = data.enrollments.reduce((acc, enrollment) => {
-    if (enrollment.student && enrollment.student.program) {
-      const programName = enrollment.student.program.name || 'Unknown';
-      acc[programName] = (acc[programName] || 0) + 1;
-    }
+  const enrollmentsByProgram = data.enrollments.reduce<Record<string, number>>((acc, enrollment) => {
+    const name = enrollment.student?.program?.name ?? 'Unassigned';
+    acc[name] = (acc[name] ?? 0) + 1;
     return acc;
-  }, {} as Record<string, number>);
+  }, {});
 
   const academicReports = [
     {
@@ -68,137 +76,48 @@ export function AcademicReportsDashboard({ data }: AcademicReportsDashboardProps
     },
   ];
 
-  const navigateToReport = (reportKey: string) => {
+  function openReport(reportKey: string) {
     router.push(`/dashboard/reports?category=academic-reports&report=${reportKey}`);
-  };
+  }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Academic Reports</h1>
-        <p className="text-slate-600">Enrollments, programme enrollment, unit enrollment, academic records and attendance</p>
-      </div>
+      <ReportCategoryHeader
+        title="Academic Reports"
+        description="Enrollments, programme enrollment, unit enrollment, academic records and attendance."
+      />
 
-      {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Total Enrollments</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-slate-900">{totalEnrollments}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Active Enrollments</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-green-600">{activeEnrollments}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Programmes</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-blue-600">{totalPrograms}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Units/Courses</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-purple-600">{totalCourses}</div>
-          </CardContent>
-        </Card>
-      </div>
+      <ReportKpiGrid
+        items={[
+          { title: 'Total Enrollments', value: totalEnrollments, icon: ClipboardList },
+          {
+            title: 'Active Enrollments',
+            value: activeEnrollments,
+            icon: Users,
+            valueClassName: 'text-emerald-600',
+          },
+          { title: 'Programmes', value: totalPrograms, icon: Briefcase },
+          { title: 'Units / Courses', value: totalCourses, icon: BookOpen },
+        ]}
+      />
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Students With Enrollments</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-slate-900">{studentsWithEnrollments}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Attendance Records</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-slate-900">{totalAttendance}</div>
-          </CardContent>
-        </Card>
-      </div>
+      <ReportKpiGrid
+        className="lg:grid-cols-2"
+        items={[
+          { title: 'Students With Enrollments', value: studentsWithEnrollments, icon: Users },
+          { title: 'Attendance Records', value: totalAttendance, icon: CalendarCheck },
+        ]}
+      />
 
-      {/* Enrollments by Programme */}
-      {Object.keys(enrollmentsByProgram).length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Enrollments by Programme</CardTitle>
-            <CardDescription>Distribution of enrollments across programmes</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {Object.entries(enrollmentsByProgram).map(([program, count]) => (
-                <div key={program} className="flex items-center justify-between">
-                  <span className="text-sm text-slate-700">{program}</span>
-                  <div className="flex items-center gap-3">
-                    <div className="w-48 h-2 bg-slate-200 rounded-full overflow-hidden">
-                      <div 
-                        className="h-full bg-green-600 rounded-full" 
-                        style={{ width: `${(count / totalEnrollments) * 100}%` }}
-                      />
-                    </div>
-                    <span className="text-sm font-medium text-slate-900 w-16 text-right">{count}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      <ReportDistributionCard
+        title="Enrollments by Programme"
+        description="Distribution of enrollments across programmes"
+        total={totalEnrollments}
+        barClassName={REPORT_BAR_COLORS.green}
+        entries={Object.entries(enrollmentsByProgram).map(([label, value]) => ({ label, value }))}
+      />
 
-      {/* Academic Reports List */}
-      <div>
-        <h2 className="text-lg font-semibold text-slate-900 mb-4">Available Reports</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {academicReports.map((report) => {
-            const Icon = report.icon;
-            return (
-              <Card key={report.key} className="hover:shadow-md transition-shadow">
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between">
-                    <div className="p-2 rounded-lg bg-green-50 text-green-600">
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                      {report.count}
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <CardTitle className="text-base">{report.title}</CardTitle>
-                  <CardDescription className="mb-4 text-sm">{report.description}</CardDescription>
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() => navigateToReport(report.key)}
-                      className="flex-1"
-                    >
-                      <FileText className="h-4 w-4 mr-2" />
-                      View Report
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      </div>
+      <AvailableReportsGrid reports={academicReports} accent="green" onOpen={openReport} />
     </div>
   );
 }

@@ -36,10 +36,9 @@ export function ReportResultsTable({
   const [page, setPage] = useState(0);
 
   const sorted = useMemo(() => {
-    const indexed = table.rows.map((row, index) => ({ 
-      row, 
-      index,
-      studentId: table.rowStudentIds?.[index] ?? null 
+    const indexed = table.rows.map((row, index) => ({
+      row,
+      studentId: table.rowStudentIds?.[index] ?? null,
     }));
     if (sortIndex === null) return indexed;
     return [...indexed].sort((a, b) => {
@@ -102,10 +101,10 @@ export function ReportResultsTable({
             </tr>
           </thead>
           <tbody>
-            {pageRows.map(({ row, index: sortedIndex, studentId }) => {
-              const serialNumber = currentPage * PAGE_SIZE + sortedIndex + 1;
+            {pageRows.map(({ row, studentId }, rowPosition) => {
+              const serialNumber = currentPage * PAGE_SIZE + rowPosition + 1;
               return (
-                <tr key={`${sortedIndex}-${studentId || ''}`} className="border-b border-slate-100 hover:bg-slate-50">
+                <tr key={`${currentPage}-${rowPosition}-${studentId || ''}`} className="border-b border-slate-100 hover:bg-slate-50">
                   <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">{serialNumber}</td>
                   {row.map((cell, cellIndex) => {
                     const header = table.headers[cellIndex] ?? '';

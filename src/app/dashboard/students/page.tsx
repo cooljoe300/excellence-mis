@@ -30,12 +30,20 @@ function getRegistrationSourceLabel(source: string | null): string {
 }
 
 type StudentRow = Awaited<ReturnType<typeof getStudents>>[number];
+type StudentLoginDetails = {
+  admissionNumber: string | null;
+  email: string | null;
+  temporaryPassword: string;
+  phone: string | null;
+  firstName: string | null;
+  lastName: string | null;
+};
 
 export default function StudentsPage() {
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [whatsappModalOpen, setWhatsappModalOpen] = useState(false);
-  const [loginDetails, setLoginDetails] = useState<any | null>(null);
+  const [loginDetails, setLoginDetails] = useState<StudentLoginDetails | null>(null);
   const [copied, setCopied] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<StudentRow | null>(null);
@@ -57,8 +65,8 @@ export default function StudentsPage() {
     const result = await generateStudentLoginDetails(studentId);
     setGenerating(false);
 
-    if (result.error) {
-      alert(result.error);
+    if (!result.success) {
+      alert(result.error ?? 'Unable to generate login details.');
       return;
     }
 
@@ -88,7 +96,7 @@ export default function StudentsPage() {
   function sendWhatsApp() {
     if (!loginDetails) return;
     
-    const formattedPhone = formatPhoneForWhatsApp(loginDetails.phone);
+    const formattedPhone = formatPhoneForWhatsApp(loginDetails.phone ?? '');
     if (!formattedPhone) {
       alert('No phone number available for this student.');
       return;
@@ -277,7 +285,7 @@ Excellence Online College`;
                   <td className="px-4 py-2 text-slate-600">
                     {student.intakes && Array.isArray(student.intakes) && student.intakes.length > 0 ? (
                       <div className="flex flex-wrap gap-1">
-                        {student.intakes.map((intake: any) => (
+                        {student.intakes.map((intake: { id: string; name: string }) => (
                           <Badge key={intake.id} status="pending" variant="outline">
                             {intake.name}
                           </Badge>

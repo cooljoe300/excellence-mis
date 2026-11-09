@@ -1,10 +1,27 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { BarChart3, Briefcase, Users, GraduationCap, BookOpen, AlertTriangle, FileText, ArrowRight, TrendingUp, Calendar } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import type { ReportsBundle } from '@/app/actions/reports';
+import {
+  AlertTriangle,
+  BarChart3,
+  BookOpen,
+  Briefcase,
+  Calendar,
+  GraduationCap,
+  Mail,
+  Phone,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import type { AvailableReport, ReportKpi } from './report-blocks';
+import {
+  AvailableReportsGrid,
+  REPORT_BAR_COLORS,
+  ReportCategoryHeader,
+  ReportDistributionCard,
+  ReportKpiGrid,
+} from './report-blocks';
 
 interface AdministrativeReportsDashboardProps {
   data: ReportsBundle;
@@ -13,45 +30,25 @@ interface AdministrativeReportsDashboardProps {
 export function AdministrativeReportsDashboard({ data }: AdministrativeReportsDashboardProps) {
   const router = useRouter();
 
-  // Calculate KPIs
+  const totalStudents = data.stats.totalStudents || data.students.length;
   const totalPrograms = data.programs.length;
   const totalCourses = data.courses.length;
-  const totalStudents = data.students.length;
-  const graduatedStudents = data.students.filter(s => s.status === 'graduated').length;
-  const withdrawnStudents = data.students.filter(s => s.status === 'withdrawn').length;
-  
+  const graduatedStudents = data.byStatus.graduated ?? 0;
+  const withdrawnStudents = data.byStatus.withdrawn ?? 0;
+
   // Data quality metrics
-  const studentsWithoutPrograms = data.students.filter(s => !s.program_id).length;
-  const studentsWithoutIntake = data.students.filter(s => !s.intake_id).length;
-  const studentsWithoutPhone = data.students.filter(s => !s.phone).length;
-  const studentsWithoutEmail = data.students.filter(s => !s.email).length;
+  const studentsWithoutPrograms = data.students.filter((student) => !student.program_id).length;
+  const studentsWithoutIntake = data.students.filter((student) => !student.intake_id).length;
+  const studentsWithoutPhone = data.students.filter((student) => !student.phone).length;
+  const studentsWithoutEmail = data.students.filter((student) => !student.email).length;
 
-  // Calculate students by programme
-  const studentsByProgram = data.students.reduce((acc, student) => {
-    if (student.program) {
-      const programName = student.program.name || 'Unknown';
-      acc[programName] = (acc[programName] || 0) + 1;
-    }
+  const studentsByIntake = data.students.reduce<Record<string, number>>((acc, student) => {
+    const name = student.intake?.name ?? 'Unassigned';
+    acc[name] = (acc[name] ?? 0) + 1;
     return acc;
-  }, {} as Record<string, number>);
+  }, {});
 
-  // Calculate students by intake
-  const studentsByIntake = data.students.reduce((acc, student) => {
-    if (student.intake) {
-      const intakeName = student.intake.name || 'Unknown';
-      acc[intakeName] = (acc[intakeName] || 0) + 1;
-    }
-    return acc;
-  }, {} as Record<string, number>);
-
-  // Calculate students by status
-  const studentsByStatus = data.students.reduce((acc, student) => {
-    const status = student.status || 'unknown';
-    acc[status] = (acc[status] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
-
-  const administrativeReports = [
+  const administrativeReports: AvailableReport[] = [
     {
       key: 'executive-summary',
       title: 'Executive Summary',
@@ -120,219 +117,98 @@ export function AdministrativeReportsDashboard({ data }: AdministrativeReportsDa
       title: 'Students Without Phone',
       description: 'Data quality: missing phone on student profile',
       count: studentsWithoutPhone,
-      icon: AlertTriangle,
+      icon: Phone,
     },
     {
       key: 'data-quality-students-without-email',
       title: 'Students Without Email',
       description: 'Data quality: missing email on student profile',
       count: studentsWithoutEmail,
-      icon: AlertTriangle,
+      icon: Mail,
     },
   ];
 
-  const navigateToReport = (reportKey: string) => {
-    router.push(`/dashboard/reports?category=administrative-reports&report=${reportKey}`);
-  };
+  const overviewKpis: ReportKpi[] = [
+    { title: 'Total Students', value: totalStudents, icon: Users },
+    { title: 'Programmes', value: totalPrograms, icon: Briefcase, valueClassName: 'text-blue-600' },
+    { title: 'Units / Courses', value: totalCourses, icon: BookOpen, valueClassName: 'text-emerald-600' },
+    { title: 'Graduated', value: graduatedStudents, icon: GraduationCap, valueClassName: 'text-purple-600' },
+  ];
+
+  const qualityKpis: ReportKpi[] = [
+    {
+      title: 'Without Programmes',
+      value: studentsWithoutPrograms,
+      icon: AlertTriangle,
+      subtitle: `${totalStudents - studentsWithoutPrograms} assigned`,
+      valueClassName: 'text-red-600',
+    },
+    {
+      title: 'Without Intake',
+      value: studentsWithoutIntake,
+      icon: Calendar,
+      subtitle: `${totalStudents - studentsWithoutIntake} assigned`,
+      valueClassName: 'text-red-600',
+    },
+    {
+      title: 'Without Phone',
+      value: studentsWithoutPhone,
+      icon: Phone,
+      subtitle: `${totalStudents - studentsWithoutPhone} with phone`,
+      valueClassName: 'text-red-600',
+    },
+    {
+      title: 'Without Email',
+      value: studentsWithoutEmail,
+      icon: Mail,
+      subtitle: `${totalStudents - studentsWithoutEmail} with email`,
+      valueClassName: 'text-red-600',
+    },
+  ];
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Administrative Reports</h1>
-        <p className="text-slate-600">Executive summary, admission statistics, programme statistics and data quality reports</p>
+      <ReportCategoryHeader
+        title="Administrative Reports"
+        description="Executive summary, admission statistics, programme statistics and data quality reports."
+      />
+
+      <ReportKpiGrid items={overviewKpis} />
+      <ReportKpiGrid items={qualityKpis} />
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ReportDistributionCard
+          title="Programme Distribution"
+          description="Student distribution across programmes"
+          total={totalStudents}
+          barClassName={REPORT_BAR_COLORS.blue}
+          entries={Object.entries(data.byProgram).map(([label, value]) => ({ label, value }))}
+        />
+        <ReportDistributionCard
+          title="Intake Distribution"
+          description="Student distribution across intakes"
+          total={totalStudents}
+          barClassName={REPORT_BAR_COLORS.orange}
+          entries={Object.entries(studentsByIntake).map(([label, value]) => ({ label, value }))}
+        />
       </div>
 
-      {/* Overview KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Total Students</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-slate-900">{totalStudents}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Programmes</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-blue-600">{totalPrograms}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Units/Courses</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-green-600">{totalCourses}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Graduated</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-purple-600">{graduatedStudents}</div>
-          </CardContent>
-        </Card>
-      </div>
+      <ReportDistributionCard
+        title="Student Status Distribution"
+        description="Current status of all students"
+        total={totalStudents}
+        barClassName={REPORT_BAR_COLORS.purple}
+        entries={Object.entries(data.byStatus).map(([label, value]) => ({ label, value }))}
+        emptyMessage="No student records yet."
+      />
 
-      {/* Data Quality KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Without Programmes</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-red-600">{studentsWithoutPrograms}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Without Intake</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-red-600">{studentsWithoutIntake}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Without Phone</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-red-600">{studentsWithoutPhone}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-slate-600">Without Email</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-red-600">{studentsWithoutEmail}</div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Programme Distribution */}
-      {Object.keys(studentsByProgram).length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Programme Distribution</CardTitle>
-            <CardDescription>Student distribution across programmes</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {Object.entries(studentsByProgram).map(([program, count]) => (
-                <div key={program} className="flex items-center justify-between">
-                  <span className="text-sm text-slate-700">{program}</span>
-                  <div className="flex items-center gap-3">
-                    <div className="w-48 h-2 bg-slate-200 rounded-full overflow-hidden">
-                      <div 
-                        className="h-full bg-blue-600 rounded-full" 
-                        style={{ width: `${(count / totalStudents) * 100}%` }}
-                      />
-                    </div>
-                    <span className="text-sm font-medium text-slate-900 w-16 text-right">{count}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Intake Distribution */}
-      {Object.keys(studentsByIntake).length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Intake Distribution</CardTitle>
-            <CardDescription>Student distribution across intakes</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {Object.entries(studentsByIntake).map(([intake, count]) => (
-                <div key={intake} className="flex items-center justify-between">
-                  <span className="text-sm text-slate-700">{intake}</span>
-                  <div className="flex items-center gap-3">
-                    <div className="w-48 h-2 bg-slate-200 rounded-full overflow-hidden">
-                      <div 
-                        className="h-full bg-orange-600 rounded-full" 
-                        style={{ width: `${(count / totalStudents) * 100}%` }}
-                      />
-                    </div>
-                    <span className="text-sm font-medium text-slate-900 w-16 text-right">{count}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Student Status Distribution */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Student Status Distribution</CardTitle>
-          <CardDescription>Current status of all students</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {Object.entries(studentsByStatus).map(([status, count]) => (
-              <div key={status} className="flex items-center justify-between">
-                <span className="text-sm text-slate-700 capitalize">{status}</span>
-                <div className="flex items-center gap-3">
-                  <div className="w-48 h-2 bg-slate-200 rounded-full overflow-hidden">
-                    <div 
-                      className="h-full bg-purple-600 rounded-full" 
-                      style={{ width: `${(count / totalStudents) * 100}%` }}
-                    />
-                  </div>
-                  <span className="text-sm font-medium text-slate-900 w-16 text-right">{count}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Administrative Reports List */}
-      <div>
-        <h2 className="text-lg font-semibold text-slate-900 mb-4">Available Reports</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {administrativeReports.map((report) => {
-            const Icon = report.icon;
-            return (
-              <Card key={report.key} className="hover:shadow-md transition-shadow">
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between">
-                    <div className="p-2 rounded-lg bg-orange-50 text-orange-600">
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                      {report.count}
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <CardTitle className="text-base">{report.title}</CardTitle>
-                  <CardDescription className="mb-4 text-sm">{report.description}</CardDescription>
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() => navigateToReport(report.key)}
-                      className="flex-1"
-                    >
-                      <FileText className="h-4 w-4 mr-2" />
-                      View Report
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      </div>
+      <AvailableReportsGrid
+        reports={administrativeReports}
+        accent="orange"
+        onOpen={(reportKey) =>
+          router.push(`/dashboard/reports?category=administrative-reports&report=${reportKey}`)
+        }
+      />
     </div>
   );
 }

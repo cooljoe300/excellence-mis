@@ -1,13 +1,53 @@
-import { PageHeader } from '@/components/ui/page-header';
-import { Alert } from '@/components/ui/alert';
+import { getReportsBundle, type ReportsBundle } from '@/app/actions/reports';
+import { AcademicReportsDashboard } from '@/components/reports/academic-reports-dashboard';
+import { AdministrativeReportsDashboard } from '@/components/reports/administrative-reports-dashboard';
+import { CategoryOverview } from '@/components/reports/category-overview';
+import { FinanceReportsDashboard } from '@/components/reports/finance-reports-dashboard';
 import { ReportsClient } from '@/components/reports/reports-client';
 import { ReportsRefreshButton } from '@/components/reports/reports-refresh-button';
-import { CategoryOverview } from '@/components/reports/category-overview';
 import { StudentReportsDashboard } from '@/components/reports/student-reports-dashboard';
-import { AcademicReportsDashboard } from '@/components/reports/academic-reports-dashboard';
-import { FinanceReportsDashboard } from '@/components/reports/finance-reports-dashboard';
-import { AdministrativeReportsDashboard } from '@/components/reports/administrative-reports-dashboard';
-import { getReportsBundle } from '@/app/actions/reports';
+import { Alert } from '@/components/ui/alert';
+import { PageHeader } from '@/components/ui/page-header';
+
+export const dynamic = 'force-dynamic';
+
+function ReportsError() {
+  return (
+    <div>
+      <PageHeader
+        title="Reports & Analytics"
+        description="Generate, view, filter and export Excellence Online College reports."
+      />
+      <Alert variant="error">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p>Unable to load reports right now. Please try again.</p>
+          <ReportsRefreshButton />
+        </div>
+      </Alert>
+    </div>
+  );
+}
+
+function CategoryDashboard({
+  data,
+  category,
+}: {
+  data: ReportsBundle;
+  category: string;
+}) {
+  switch (category) {
+    case 'student-reports':
+      return <StudentReportsDashboard data={data} />;
+    case 'academic-reports':
+      return <AcademicReportsDashboard data={data} />;
+    case 'finance-reports':
+      return <FinanceReportsDashboard data={data} />;
+    case 'administrative-reports':
+      return <AdministrativeReportsDashboard data={data} />;
+    default:
+      return <CategoryOverview data={data} />;
+  }
+}
 
 export default async function ReportsPage({
   searchParams,
@@ -18,80 +58,36 @@ export default async function ReportsPage({
   const report = typeof params.report === 'string' ? params.report : undefined;
   const category = typeof params.category === 'string' ? params.category : undefined;
 
+  let data: ReportsBundle | null = null;
   try {
-    const data = await getReportsBundle();
-
-    // If a specific report is requested, show the detailed report
-    if (report) {
-      return (
-        <div>
-          <div className="no-print">
-            <PageHeader
-              title="Reports & Analytics"
-              description="Generate, view, filter and export Excellence Online College reports."
-            />
-          </div>
-          <ReportsClient data={data} initialReport={report} initialCategory={category} />
-        </div>
-      );
-    }
-
-    // If a category is requested, show the category-specific dashboard
-    if (category) {
-      switch (category) {
-        case 'student-reports':
-          return (
-            <div>
-              <StudentReportsDashboard data={data} />
-            </div>
-          );
-        case 'academic-reports':
-          return (
-            <div>
-              <AcademicReportsDashboard data={data} />
-            </div>
-          );
-        case 'finance-reports':
-          return (
-            <div>
-              <FinanceReportsDashboard data={data} />
-            </div>
-          );
-        case 'administrative-reports':
-          return (
-            <div>
-              <AdministrativeReportsDashboard data={data} />
-            </div>
-          );
-        default:
-          return (
-            <div>
-              <CategoryOverview data={data} />
-            </div>
-          );
-      }
-    }
-
-    // Default: show category overview
-    return (
-      <div>
-        <CategoryOverview data={data} />
-      </div>
-    );
+    data = await getReportsBundle();
   } catch {
+    data = null;
+  }
+
+  if (!data) {
+    return <ReportsError />;
+  }
+
+  // A specific report was requested: show the filterable, printable report view.
+  if (report) {
     return (
       <div>
-        <PageHeader
-          title="Reports & Analytics"
-          description="Generate, view, filter and export Excellence Online College reports."
-        />
-        <Alert variant="error">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p>Unable to load reports right now. Please try again.</p>
-            <ReportsRefreshButton />
-          </div>
-        </Alert>
+        <div className="no-print">
+          <PageHeader
+            title="Reports & Analytics"
+            description="Generate, view, filter and export Excellence Online College reports."
+          />
+        </div>
+        <ReportsClient key={report} data={data} initialReport={report} initialCategory={category} />
       </div>
     );
   }
+
+  // A category was requested: show its dashboard, otherwise the category overview.
+  return (
+    <div>
+      <CategoryDashboard data={data} category={category ?? ''} />
+    </div>
+  );
 }

@@ -1,94 +1,24 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { StatCard } from '@/components/dashboard/stat-card';
-import { Button } from '@/components/ui/button';
+import type { ReportsBundle } from '@/app/actions/reports';
 import { PrintDocumentButton } from '@/components/documents/print-document-button';
-import { ReportPrintDocument } from '@/components/reports/report-print-document';
 import { ReportFilterPanel } from '@/components/reports/report-filter-panel';
+import { ReportPrintDocument } from '@/components/reports/report-print-document';
 import { ReportResultsTable } from '@/components/reports/report-results-table';
 import { StudentReportQuickView } from '@/components/reports/student-report-quick-view';
-import { downloadCsv, reportFilename } from '@/lib/reports/csv';
+import { StatCard } from '@/components/dashboard/stat-card';
+import { Button } from '@/components/ui/button';
 import {
   DEFAULT_REPORT_FILTERS,
-  REPORT_CATEGORIES,
   REPORT_OPTIONS,
   buildReportTable,
-  filterStudents,
-  filterFees,
-  filterEnrollments,
   type ReportFilters,
   type ReportKey,
 } from '@/lib/reports/build-report-table';
-import { summarizeFeesByStudent, classifyStudentFees } from '@/lib/fee-money';
-import type { ReportsBundle } from '@/app/actions/reports';
-import {
-  Banknote,
-  BookOpen,
-  ClipboardList,
-  Download,
-  FileText,
-  RefreshCw,
-  Users,
-} from 'lucide-react';
-
-const CATEGORY_ICONS = {
-  'Student Reports': Users,
-  'Academic Reports': BookOpen,
-  'Finance Reports': Banknote,
-  'Administrative Reports': ClipboardList,
-};
-
-function reportCount(key: ReportKey, data: ReportsBundle, filters: ReportFilters = DEFAULT_REPORT_FILTERS) {
-  // Use filtered data for accurate counts
-  const students = filterStudents(data.students, filters);
-  const fees = filterFees(data.fees, filters);
-  const enrollments = filterEnrollments(data.enrollments, filters);
-  
-  switch (key) {
-    case 'student-register':
-    case 'student-contact-list':
-    case 'students-by-status':
-    case 'students-by-program':
-    case 'students-by-intake':
-      return students.length;
-    case 'active-students':
-      return students.filter((s) => s.status === 'active').length;
-    case 'inactive-students':
-      return students.filter((s) => s.status === 'inactive').length;
-    case 'graduated-students':
-      return students.filter((s) => s.status === 'graduated').length;
-    case 'withdrawn-students':
-      return students.filter((s) => s.status === 'withdrawn').length;
-    case 'enrollments':
-    case 'unit-enrollments':
-    case 'student-academic-records':
-      return enrollments.length;
-    case 'attendance':
-      return data.attendance.length;
-    case 'fee-ledger':
-      // Unique students with fee records
-      return summarizeFeesByStudent(fees).length;
-    case 'fee-summary':
-      return fees.length;
-    case 'outstanding-fees':
-    case 'students-with-balances':
-      return summarizeFeesByStudent(fees).filter((summary) => summary.balance > 0).length;
-    case 'zero-payment-students':
-      return summarizeFeesByStudent(fees).filter((summary) => summary.billed > 0 && summary.paid === 0).length;
-    case 'partially-paid-students':
-      return summarizeFeesByStudent(fees).filter((summary) => summary.paid > 0 && summary.balance > 0).length;
-    case 'fully-paid-students':
-      return summarizeFeesByStudent(fees).filter((summary) => classifyStudentFees(summary) === 'settled').length;
-    case 'programs':
-      return data.programs.length;
-    case 'courses':
-      return data.courses.length;
-    default:
-      return students.length;
-  }
-}
+import { downloadCsv, reportFilename } from '@/lib/reports/csv';
+import { ArrowLeft, Download, FileText, RefreshCw } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
 
 function exportTableCsv(key: ReportKey, table: ReturnType<typeof buildReportTable>) {
   downloadCsv(reportFilename(key), [
@@ -101,25 +31,30 @@ function exportTableCsv(key: ReportKey, table: ReturnType<typeof buildReportTabl
   ]);
 }
 
-export function ReportsClient({ data, initialReport, initialCategory }: { data: ReportsBundle; initialReport?: string; initialCategory?: string }) {
+function categorySlug(category: string) {
+  return category.toLowerCase().replace(/\s+/g, '-');
+}
+
+export function ReportsClient({
+  data,
+  initialReport,
+  initialCategory,
+}: {
+  data: ReportsBundle;
+  initialReport?: string;
+  initialCategory?: string;
+}) {
   const router = useRouter();
-  const [reportKey, setReportKey] = useState<ReportKey>((initialReport as ReportKey) || 'student-register');
+  const reportKey = (initialReport as ReportKey) || 'student-register';
   const [draftFilters, setDraftFilters] = useState<ReportFilters>(DEFAULT_REPORT_FILTERS);
   const [filters, setFilters] = useState<ReportFilters>(DEFAULT_REPORT_FILTERS);
   const [viewingId, setViewingId] = useState<string | null>(null);
-
-  // Update report key when initialReport changes
-  useEffect(() => {
-    if (initialReport) {
-      setReportKey(initialReport as ReportKey);
-    }
-  }, [initialReport]);
 
   const table = useMemo(() => buildReportTable(reportKey, data, filters), [reportKey, data, filters]);
   const viewingStudent = data.students.find((student) => student.id === viewingId) ?? null;
 
   // Get category for the current report
-  const currentReport = REPORT_OPTIONS.find(opt => opt.key === reportKey);
+  const currentReport = REPORT_OPTIONS.find((option) => option.key === reportKey);
   const currentCategory = currentReport?.category;
 
   useEffect(() => {
@@ -135,8 +70,7 @@ export function ReportsClient({ data, initialReport, initialCategory }: { data: 
     if (initialCategory) {
       router.push(`/dashboard/reports?category=${initialCategory}`);
     } else if (currentCategory) {
-      const categorySlug = currentCategory.toLowerCase().replace(' ', '-');
-      router.push(`/dashboard/reports?category=${categorySlug}`);
+      router.push(`/dashboard/reports?category=${categorySlug(currentCategory)}`);
     } else {
       router.push('/dashboard/reports');
     }
@@ -157,7 +91,8 @@ export function ReportsClient({ data, initialReport, initialCategory }: { data: 
         <div className="flex items-center gap-3">
           {initialCategory && (
             <Button type="button" variant="ghost" onClick={goBackToCategory}>
-              ← Back to {currentCategory || 'Reports'}
+              <ArrowLeft className="h-4 w-4" />
+              Back to {currentCategory || 'Reports'}
             </Button>
           )}
           <div>
@@ -197,7 +132,12 @@ export function ReportsClient({ data, initialReport, initialCategory }: { data: 
         )}
 
         <div className="no-print">
-          <ReportResultsTable key={`${reportKey}-${table.rows.length}-${table.summary}`} table={table} onViewStudent={setViewingId} onClearFilters={clearFilters} />
+          <ReportResultsTable
+            key={`${reportKey}-${table.rows.length}-${table.summary}`}
+            table={table}
+            onViewStudent={setViewingId}
+            onClearFilters={clearFilters}
+          />
         </div>
 
         <div className="report-print-container">
