@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   Inbox,
   LayoutDashboard,
@@ -38,7 +38,6 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
-import { useRouter } from 'next/navigation';
 import { Logo } from '@/components/ui/logo';
 import type { UserRole } from '@/lib/types';
 
@@ -159,6 +158,8 @@ interface SidebarProps {
 
 export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedOnlineClasses = false }: SidebarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const activeCategory = searchParams.get('category');
   const router = useRouter();
   const navItems = getNavItems(userRole);
   // Start compact: only the section and submenu containing the current page are open.
@@ -240,7 +241,15 @@ export function Sidebar({ userName, userRole, mobileOpen, onMobileClose, lockedO
   }
 
   function isNavChildActive(href: string) {
-    const [path] = href.split('?');
+    const [path, query] = href.split('?');
+    if (path === '/dashboard/reports') {
+      // Report categories share the same path, so match the category query too.
+      const targetCategory = new URLSearchParams(query ?? '').get('category');
+      if (targetCategory) {
+        return pathname === path && activeCategory === targetCategory;
+      }
+      return pathname === path && !activeCategory;
+    }
     if (path === '/dashboard/students') {
       return pathname === path;
     }
