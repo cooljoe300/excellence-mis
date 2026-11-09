@@ -808,6 +808,63 @@ export function buildReportTable(
     case 'enrollments':
     case 'unit-enrollments':
     case 'student-academic-records': {
+      // One record per student: a student enrolled in several units must not appear
+      // multiple times. Units, terms, grades and statuses are combined per student.
+      const groups = new Map<
+        string,
+        { studentId: string | null; enrollments: Enrollment[] }
+      >();
+
+      for (const enrollment of enrollments) {
+        const studentId = enrollment.student_id ?? enrollment.student?.id ?? null;
+        const key =
+          studentId ??
+          `${studentDisplayName(enrollment.student)}|${admissionNo(enrollment.student)}`;
+        const existing = groups.get(key);
+        if (existing) {
+          existing.enrollments.push(enrollment);
+        } else {
+          groups.set(key, { studentId, enrollments: [enrollment] });
+        }
+      }
+
+      const joinUnique = (values: Array<string | null | undefined>) => {
+        const unique = [
+          ...new Set(
+            values.map((value) => displayValue(value)).filter((value) => value !== 'N/A')
+          ),
+        ];
+        return unique.length > 0 ? unique.join('; ') : 'N/A';
+      };
+
+      const bulletList = (values: Array<string | null | undefined>) => {
+        const unique = [
+          ...new Set(
+            values.map((value) => displayValue(value)).filter((value) => value !== 'N/A')
+          ),
+        ];
+        return unique.length > 0 ? unique.map((value) => `• ${value}`).join('\n') : 'N/A';
+      };
+
+      const rows = [...groups.values()].map((group) => {
+        const student = group.enrollments.find((entry) => entry.student)?.student;
+        const units = group.enrollments.map((entry) =>
+          entry.course ? `${entry.course.code} — ${entry.course.name}` : 'N/A'
+        );
+        return [
+          studentDisplayName(student),
+          admissionNo(student),
+          programName(student),
+          intakeName(student),
+          studentPhone(student),
+          studentEmail(student),
+          bulletList(units),
+          joinUnique(group.enrollments.map((entry) => entry.term?.name)),
+          joinUnique(group.enrollments.map((entry) => entry.grade)),
+          joinUnique(group.enrollments.map((entry) => entry.status)),
+        ];
+      });
+
       return {
         title: key === 'student-academic-records' ? 'Student Academic Records' : 'Unit Enrollment',
         headers: [
@@ -817,32 +874,20 @@ export function buildReportTable(
           'Intake',
           'Phone',
           'Email',
-          'Unit',
-          'Term',
+          'Units',
+          'Terms',
           'Grade',
           'Status',
         ],
-        rows: enrollments.map((e) => {
-          const student = e.student;
-          const course = e.course;
-          return [
-            studentDisplayName(student),
-            admissionNo(student),
-            programName(student),
-            intakeName(student),
-            studentPhone(student),
-            studentEmail(student),
-            course ? `${course.code} — ${course.name}` : 'N/A',
-            displayValue(e.term?.name),
-            displayValue(e.grade),
-            displayValue(e.status),
-          ];
-        }),
-        rowStudentIds: enrollments.map((e) => e.student_id ?? null),
-        summary: `${enrollments.length} records · Generated ${generated}`,
+        rows,
+        rowStudentIds: [...groups.values()].map((group) => group.studentId),
+        summary: `${groups.size} students · ${enrollments.length} unit enrollments · Generated ${generated}`,
         appliedFilters: applied,
         landscape: true,
-        stats: [{ label: 'Enrollments', value: String(enrollments.length) }],
+        stats: [
+          { label: 'Students', value: String(groups.size) },
+          { label: 'Unit Enrollments', value: String(enrollments.length) },
+        ],
       };
     }
 

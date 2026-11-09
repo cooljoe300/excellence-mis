@@ -40,7 +40,7 @@ export function ReportPrintDocument({ table }: { table: ReportTable }) {
                 <tr key={rowIndex} className="border-b border-slate-200">
                   <td className="px-2 py-1.5 text-[11px] text-slate-600">{rowIndex + 1}</td>
                   {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className="px-2 py-1.5 text-[11px] text-slate-800">
+                    <td key={cellIndex} className="whitespace-pre-line px-2 py-1.5 align-top text-[11px] text-slate-800">
                       {cell}
                     </td>
                   ))}
