@@ -254,6 +254,7 @@ export function FeesClient({
   const [approveError, setApproveError] = useState<string | null>(null);
   const [approveSuccess, setApproveSuccess] = useState<string | null>(null);
   const [whatsappStatus, setWhatsappStatus] = useState<{ notified: boolean; error?: string } | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const totalOutstanding = fees.reduce((sum, f) => sum + getFeeBalance(f), 0);
   const totalPaid = fees.reduce((sum, f) => sum + Number(f.amount_paid ?? 0), 0);
@@ -266,6 +267,16 @@ export function FeesClient({
     list.push(item);
     pendingByFeeId.set(feeId, list);
   }
+
+  const query = searchQuery.trim().toLowerCase();
+  const filteredFees = query
+    ? fees.filter((fee) => {
+        const student = fee.student as Student | undefined;
+        const name = `${student?.first_name ?? ''} ${student?.last_name ?? ''}`.toLowerCase();
+        const admission = (student?.admission_number ?? '').toLowerCase();
+        return name.includes(query) || admission.includes(query);
+      })
+    : fees;
 
   async function handleApprove(submissionId: string) {
     setApprovingId(submissionId);
@@ -433,13 +444,29 @@ export function FeesClient({
           No fee records yet.
         </div>
       ) : (
-        <DataTable>
-          <table className="w-full text-sm">
-            <thead className="border-b border-slate-100 bg-slate-50">
-              <tr>
-                <th className="px-6 py-3 text-left font-medium text-slate-500 w-12">S/N</th>
-                <th className="px-6 py-3 text-left font-medium text-slate-500">Student</th>
-                <th className="px-6 py-3 text-left font-medium text-slate-500">Intake(s)</th>
+        <>
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <Input
+              type="search"
+              placeholder="Search by student name or admission no..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="max-w-sm"
+            />
+            {query && (
+              <span className="text-sm text-slate-500">
+                {filteredFees.length} of {fees.length} records
+              </span>
+            )}
+          </div>
+          <DataTable>
+            <table className="w-full text-sm">
+              <thead className="border-b border-slate-100 bg-slate-50">
+                <tr>
+                  <th className="px-6 py-3 text-left font-medium text-slate-500 w-12">S/N</th>
+                  <th className="px-6 py-3 text-left font-medium text-slate-500">Student</th>
+                  <th className="px-6 py-3 text-left font-medium text-slate-500">Admission No.</th>
+                  <th className="px-6 py-3 text-left font-medium text-slate-500">Intake(s)</th>
                 <th className="px-6 py-3 text-left font-medium text-slate-500">Description</th>
                 <th className="px-6 py-3 text-left font-medium text-slate-500">Amount</th>
                 <th className="px-6 py-3 text-left font-medium text-slate-500">Paid</th>
@@ -450,7 +477,14 @@ export function FeesClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {fees.map((fee, index) => {
+              {filteredFees.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="px-6 py-12 text-center text-slate-500">
+                    No records match &quot;{searchQuery}&quot;.
+                  </td>
+                </tr>
+              ) : (
+              filteredFees.map((fee, index) => {
                 const balance = getFeeBalance(fee);
                 const pendingSubmissions = pendingByFeeId.get(fee.id) ?? [];
                 const submissions = [...((fee.submissions ?? []) as FeePaymentSubmission[])].sort(
@@ -483,6 +517,9 @@ export function FeesClient({
                     <td className="px-6 py-4 text-slate-600">{index + 1}</td>
                     <td className="px-6 py-4 font-medium">
                       {(fee.student as Student)?.first_name} {(fee.student as Student)?.last_name}
+                    </td>
+                    <td className="px-6 py-4 font-mono text-xs text-slate-600">
+                      {(fee.student as Student)?.admission_number || '—'}
                     </td>
                     <td className="px-6 py-4 text-slate-600">
                       {((fee.student as any)?.intakes) && Array.isArray(((fee.student as any).intakes)) && ((fee.student as any).intakes).length > 0 ? (
@@ -645,10 +682,12 @@ export function FeesClient({
                     </td>
                   </tr>
                 );
-              })}
+              })
+              )}
             </tbody>
           </table>
         </DataTable>
+        </>
       )}
 
       {showForm && (
