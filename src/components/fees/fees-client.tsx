@@ -22,13 +22,24 @@ import {
   getOriginalFeeAmount,
   getDiscountAmount,
 } from '@/lib/utils';
-import { CheckCircle2, XCircle, MessageCircle, Bell, Percent } from 'lucide-react';
+import { CheckCircle2, XCircle, MessageCircle, Bell, Percent, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 
 type PendingApproval = {
   submission: FeePaymentSubmission;
   fee: FeePayment;
   student: Student;
 };
+
+type SortKey =
+  | 'admission'
+  | 'student'
+  | 'intakes'
+  | 'description'
+  | 'amount'
+  | 'paid'
+  | 'balance'
+  | 'status'
+  | 'paymentRef';
 
 function FeeFormModal({
   students,
@@ -255,6 +266,8 @@ export function FeesClient({
   const [approveSuccess, setApproveSuccess] = useState<string | null>(null);
   const [whatsappStatus, setWhatsappStatus] = useState<{ notified: boolean; error?: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
   const totalOutstanding = fees.reduce((sum, f) => sum + getFeeBalance(f), 0);
   const totalPaid = fees.reduce((sum, f) => sum + Number(f.amount_paid ?? 0), 0);
@@ -268,6 +281,41 @@ export function FeesClient({
     pendingByFeeId.set(feeId, list);
   }
 
+  function getSortValue(fee: FeePayment, key: SortKey): string | number {
+    const student = fee.student as Student | undefined;
+    switch (key) {
+      case 'admission':
+        return student?.admission_number ?? '';
+      case 'student':
+        return `${student?.first_name ?? ''} ${student?.last_name ?? ''}`;
+      case 'intakes': {
+        const intakes = (student as any)?.intakes;
+        return Array.isArray(intakes) && intakes.length > 0
+          ? intakes.map((i: any) => i.name).join(', ')
+          : '';
+      }
+      case 'description':
+        return fee.description ?? '';
+      case 'amount':
+        return Number(fee.amount);
+      case 'paid':
+        return Number(fee.amount_paid ?? 0);
+      case 'balance':
+        return getFeeBalance(fee);
+      case 'status': {
+        const pending = (pendingByFeeId.get(fee.id) ?? []).reduce(
+          (sum, { submission }) => sum + Number(submission.amount),
+          0
+        );
+        return pending > 0 ? 'pending approval' : getStudentFeeDisplayStatus(fee);
+      }
+      case 'paymentRef': {
+        const subs = (fee.submissions ?? []) as FeePaymentSubmission[];
+        return fee.reference_number ?? subs[0]?.reference_number ?? '';
+      }
+    }
+  }
+
   const query = searchQuery.trim().toLowerCase();
   const filteredFees = query
     ? fees.filter((fee) => {
@@ -277,6 +325,49 @@ export function FeesClient({
         return name.includes(query) || admission.includes(query);
       })
     : fees;
+
+  const sortedFees = sortKey
+    ? [...filteredFees].sort((a, b) => {
+        const av = getSortValue(a, sortKey);
+        const bv = getSortValue(b, sortKey);
+        const cmp =
+          typeof av === 'number' && typeof bv === 'number'
+            ? av - bv
+            : String(av).toLowerCase().localeCompare(String(bv).toLowerCase());
+        return sortDir === 'asc' ? cmp : -cmp;
+      })
+    : filteredFees;
+
+  function SortableTh({ label, sortId, className }: { label: string; sortId: SortKey; className?: string }) {
+    const active = sortKey === sortId;
+    return (
+      <th className={`px-6 py-3 text-left font-medium text-slate-500 ${className ?? ''}`}>
+        <button
+          type="button"
+          onClick={() => {
+            if (active) {
+              setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+            } else {
+              setSortKey(sortId);
+              setSortDir('asc');
+            }
+          }}
+          className={`inline-flex items-center gap-1 ${active ? 'text-slate-900' : 'hover:text-slate-700'}`}
+        >
+          {label}
+          {active ? (
+            sortDir === 'asc' ? (
+              <ArrowUp className="h-3.5 w-3.5" />
+            ) : (
+              <ArrowDown className="h-3.5 w-3.5" />
+            )
+          ) : (
+            <ArrowUpDown className="h-3.5 w-3.5 opacity-40" />
+          )}
+        </button>
+      </th>
+    );
+  }
 
   async function handleApprove(submissionId: string) {
     setApprovingId(submissionId);
@@ -464,27 +555,27 @@ export function FeesClient({
               <thead className="border-b border-slate-100 bg-slate-50">
                 <tr>
                   <th className="px-6 py-3 text-left font-medium text-slate-500 w-12">S/N</th>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">Student</th>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">Admission No.</th>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">Intake(s)</th>
-                <th className="px-6 py-3 text-left font-medium text-slate-500">Description</th>
-                <th className="px-6 py-3 text-left font-medium text-slate-500">Amount</th>
-                <th className="px-6 py-3 text-left font-medium text-slate-500">Paid</th>
-                <th className="px-6 py-3 text-left font-medium text-slate-500">Balance</th>
-                <th className="px-6 py-3 text-left font-medium text-slate-500">Status</th>
-                <th className="px-6 py-3 text-left font-medium text-slate-500">Payment ref</th>
-                <th className="px-6 py-3 text-left font-medium text-slate-500">Actions</th>
+                  <SortableTh label="Student" sortId="student" />
+                  <SortableTh label="Admission No." sortId="admission" />
+                  <SortableTh label="Intake(s)" sortId="intakes" />
+                  <SortableTh label="Description" sortId="description" />
+                  <SortableTh label="Amount" sortId="amount" />
+                  <SortableTh label="Paid" sortId="paid" />
+                  <SortableTh label="Balance" sortId="balance" />
+                  <SortableTh label="Status" sortId="status" />
+                  <SortableTh label="Payment ref" sortId="paymentRef" />
+                  <th className="px-6 py-3 text-left font-medium text-slate-500">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredFees.length === 0 ? (
+              {sortedFees.length === 0 ? (
                 <tr>
                   <td colSpan={11} className="px-6 py-12 text-center text-slate-500">
                     No records match &quot;{searchQuery}&quot;.
                   </td>
                 </tr>
               ) : (
-              filteredFees.map((fee, index) => {
+              sortedFees.map((fee, index) => {
                 const balance = getFeeBalance(fee);
                 const pendingSubmissions = pendingByFeeId.get(fee.id) ?? [];
                 const submissions = [...((fee.submissions ?? []) as FeePaymentSubmission[])].sort(
