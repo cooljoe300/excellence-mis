@@ -499,6 +499,12 @@ export function FeesClient({
                 
                 // Get unit details from fee_payment_items if available
                 const feeItems = (fee as any).items || [];
+                // When unit items are listed below, the auto-generated
+                // "Unit registration: ..." prefix in the description is redundant —
+                // strip it but keep any trailing note like "[Units deregistered — balance adjusted]"
+                const unitRegMatch = (fee.description ?? '').match(/^(?:Unit registration: .+?)( \[.+\])?$/);
+                const displayDescription =
+                  feeItems.length > 0 && unitRegMatch ? unitRegMatch[1] ?? '' : fee.description ?? '';
                 const unitDetails = feeItems.length > 0 ? (
                   <div className="mt-2 space-y-1">
                     {feeItems.map((item: any) => (
@@ -535,7 +541,7 @@ export function FeesClient({
                       )}
                     </td>
                     <td className="px-6 py-4 text-slate-600">
-                      <p>{fee.description ?? '—'}</p>
+                      {displayDescription ? <p>{displayDescription}</p> : null}
                       <p className="mt-1 text-xs text-slate-500">{formatDate(fee.created_at)}</p>
                       {fee.discount_amount > 0 && (
                         <p className="mt-1 text-xs font-medium text-emerald-700">
