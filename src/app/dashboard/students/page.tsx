@@ -70,7 +70,7 @@ export default function StudentsPage() {
   const [accessUpdating, setAccessUpdating] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
-  const [lastSeen, setLastSeen] = useState<{ available: boolean; entries: Record<string, string | null> } | null>(null);
+  const [lastSeen, setLastSeen] = useState<{ available: boolean; entries: Record<string, string | null>; error?: string } | null>(null);
   const [neverOnly, setNeverOnly] = useState(false);
 
   function getLastSeenValue(student: StudentRow): string | null | undefined {
@@ -80,6 +80,11 @@ export default function StudentsPage() {
     const email = student.email?.toLowerCase();
     if (email && email in lastSeen.entries) return lastSeen.entries[email];
     return null;
+  }
+
+  function formatLastSeen(value: string): string {
+    const time = new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return `${formatDate(value)} · ${time}`;
   }
 
   function getSortValue(student: StudentRow, key: SortKey): string | number {
@@ -358,6 +363,13 @@ Excellence Online College`;
         <StudentSearch />
       </div>
 
+      {lastSeen && !lastSeen.available && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Login history could not be loaded
+          {lastSeen.error ? `: ${lastSeen.error}` : '.'}
+        </div>
+      )}
+
       {lastSeen?.available && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
@@ -507,7 +519,7 @@ Excellence Online College`;
                     {!lastSeen?.available ? (
                       '—'
                     ) : getLastSeenValue(student) ? (
-                      formatDate(getLastSeenValue(student) as string)
+                      <span className="whitespace-nowrap">{formatLastSeen(getLastSeenValue(student) as string)}</span>
                     ) : (
                       <span className="font-medium text-amber-600">Never</span>
                     )}

@@ -60,6 +60,7 @@ function resolveStudentIntakes(student: any, junctionIntakes: any[] | undefined)
 export async function getStudentLastSeen(): Promise<{
   available: boolean;
   entries: Record<string, string | null>;
+  error?: string;
 }> {
   const entries: Record<string, string | null> = {};
   try {
@@ -67,7 +68,7 @@ export async function getStudentLastSeen(): Promise<{
     const perPage = 1000;
     for (let page = 1; page <= 200; page += 1) {
       const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
-      if (error) return { available: false, entries };
+      if (error) return { available: false, entries, error: error.message };
       const batch = data?.users ?? [];
       for (const user of batch) {
         entries[user.id] = user.last_sign_in_at ?? null;
@@ -76,8 +77,12 @@ export async function getStudentLastSeen(): Promise<{
       if (batch.length < perPage) break;
     }
     return { available: true, entries };
-  } catch {
-    return { available: false, entries };
+  } catch (e) {
+    return {
+      available: false,
+      entries,
+      error: e instanceof Error ? e.message : 'Unable to read auth users',
+    };
   }
 }
 
