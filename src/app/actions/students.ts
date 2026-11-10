@@ -750,6 +750,100 @@ export async function deleteStudentCompletely(id: string, confirmation: string) 
   };
 }
 
+/**
+ * Permanently removes several students in one request.
+ *
+ * Each student goes through the same cleanup as deleteStudentCompletely, so a
+ * failure on one record does not stop the rest. The caller must type DELETE to
+ * confirm, because individual admission numbers cannot be entered for a batch.
+ */
+export async function deleteStudentsCompletely(ids: string[], confirmation: string) {
+  const role = await getCurrentUserRole();
+  if (role !== 'superadmin' && role !== 'admin' && role !== 'staff') {
+    return { error: 'Only staff or administrators can permanently delete students.' };
+  }
+
+  const uniqueIds = Array.from(
+    new Set(
+      (Array.isArray(ids) ? ids : []).filter(
+        (id): id is string => typeof id === 'string' && id.trim().length > 0,
+      ),
+    ),
+  );
+
+  if (uniqueIds.length === 0) {
+    return { error: 'Select at least one student to delete.' };
+  }
+  if (uniqueIds.length > 200) {
+    return { error: 'You can delete at most 200 students at a time.' };
+  }
+  if (confirmation.trim().toUpperCase() !== 'DELETE') {
+    return { error: 'Type DELETE to confirm the bulk deletion.' };
+  }
+
+  let admin: ReturnType<typeof createAdminClient>;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return { error: 'Permanent deletion is not configured on the server (service role key missing).' };
+  }
+
+  const { data: students, error: studentsError } = await admin
+    .from('students')
+    .select('id, first_name, last_name, admission_number, student_number')
+    .in('id', uniqueIds);
+
+  if (studentsError) return { error: studentsError.message };
+
+  const found = new Map(
+    (students ?? []).map((student) => [student.id, student] as const),
+  );
+
+  const failed: Array<{ id: string; name: string; error: string }> = [];
+  let deleted = 0;
+  let warnings = 0;
+
+  for (const id of uniqueIds) {
+    const student = found.get(id);
+    if (!student) {
+      failed.push({ id, name: id, error: 'Student not found. They may already have been deleted.' });
+      continue;
+    }
+
+    const name =
+      `${student.first_name ?? ''} ${student.last_name ?? ''}`.trim() || id;
+    const reference = String(student.admission_number || student.student_number || '').trim();
+
+    if (!reference) {
+      failed.push({ id, name, error: 'This student has no admission number, so deletion cannot be confirmed.' });
+      continue;
+    }
+
+    try {
+      const result = await deleteStudentCompletely(id, reference);
+      if ('error' in result && result.error) {
+        failed.push({ id, name, error: result.error });
+        continue;
+      }
+      deleted += 1;
+      if ('warning' in result && result.warning) warnings += 1;
+    } catch (error) {
+      failed.push({
+        id,
+        name,
+        error: error instanceof Error ? error.message : 'Unexpected error while deleting.',
+      });
+    }
+  }
+
+  return {
+    success: true as const,
+    deleted,
+    failed,
+    warnings,
+  };
+}
+
 export async function generateStudentLoginDetails(studentId: string) {
   const supabase = await createClient();
   const admin = createAdminClient();

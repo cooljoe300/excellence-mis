@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { PageHeader, DataTable } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
-import { getStudents, deleteStudentCompletely } from '@/app/actions/students';
+import { getStudents, deleteStudentCompletely, deleteStudentsCompletely } from '@/app/actions/students';
 import { generateStudentLoginDetails } from '@/app/actions/students';
 import { getStudentLastSeen } from '@/app/actions/students';
 import { setStudentRecordingAccess } from '@/app/actions/recording-access';
@@ -72,6 +72,11 @@ export default function StudentsPage() {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [lastSeen, setLastSeen] = useState<{ available: boolean; entries: Record<string, string | null>; error?: string } | null>(null);
   const [neverOnly, setNeverOnly] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkConfirm, setBulkConfirm] = useState('');
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   function getLastSeenValue(student: StudentRow): string | null | undefined {
     if (!lastSeen?.available) return undefined;
@@ -138,6 +143,40 @@ export default function StudentsPage() {
         return sortDir === 'asc' ? cmp : -cmp;
       })
     : visibleStudents;
+
+  const allVisibleSelected =
+    sortedStudents.length > 0 && sortedStudents.every((student) => selectedIds.has(student.id));
+  const someVisibleSelected = sortedStudents.some((student) => selectedIds.has(student.id));
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someVisibleSelected && !allVisibleSelected;
+    }
+  }, [someVisibleSelected, allVisibleSelected]);
+
+  function toggleSelected(id: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (allVisibleSelected) {
+        sortedStudents.forEach((student) => next.delete(student.id));
+      } else {
+        sortedStudents.forEach((student) => next.add(student.id));
+      }
+      return next;
+    });
+  }
 
   function SortableTh({ label, sortId, align }: { label: string; sortId: SortKey; align?: 'right' }) {
     const active = sortKey === sortId;
@@ -335,11 +374,61 @@ Excellence Online College`;
     }
 
     setStudents((current) => current.filter((student) => student.id !== deleteTarget.id));
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      next.delete(deleteTarget.id);
+      return next;
+    });
     setDeleteTarget(null);
     setDeleteConfirm('');
 
     if (result.warning) {
       alert(result.warning);
+    }
+  }
+
+  const bulkConfirmed = bulkConfirm.trim().toUpperCase() === 'DELETE';
+
+  function openBulkDeleteModal() {
+    if (selectedIds.size === 0) return;
+    setBulkConfirm('');
+    setBulkDeleteOpen(true);
+  }
+
+  function closeBulkDeleteModal() {
+    if (bulkDeleting) return;
+    setBulkDeleteOpen(false);
+    setBulkConfirm('');
+  }
+
+  async function handleBulkDelete() {
+    if (selectedIds.size === 0 || !bulkConfirmed) return;
+
+    const ids = Array.from(selectedIds);
+    setBulkDeleting(true);
+    const result = await deleteStudentsCompletely(ids, bulkConfirm);
+    setBulkDeleting(false);
+
+    if ('error' in result) {
+      alert(result.error);
+      return;
+    }
+
+    const deletedIds = new Set(ids.filter((id) => !result.failed.some((item) => item.id === id)));
+    setStudents((current) => current.filter((student) => !deletedIds.has(student.id)));
+    setSelectedIds(new Set());
+    setBulkDeleteOpen(false);
+    setBulkConfirm('');
+
+    if (result.failed.length > 0) {
+      alert(
+        `${result.deleted} student(s) deleted. ${result.failed.length} could not be deleted:\n\n` +
+          result.failed.map((item) => `• ${item.name}: ${item.error}`).join('\n'),
+      );
+    } else if (result.warnings > 0) {
+      alert(
+        `${result.deleted} student(s) deleted, but ${result.warnings} portal login(s) could not be removed. Review them in Users & Roles.`,
+      );
     }
   }
 
@@ -376,7 +465,10 @@ Excellence Online College`;
             <input
               type="checkbox"
               checked={neverOnly}
-              onChange={(e) => setNeverOnly(e.target.checked)}
+              onChange={(e) => {
+                setNeverOnly(e.target.checked);
+                setSelectedIds(new Set());
+              }}
               className="h-4 w-4 rounded border-slate-300 accent-[#1e3a8a]"
             />
             Only students who never signed in
@@ -386,6 +478,23 @@ Excellence Online College`;
               {neverSignedIn.length} of {students.length} students
             </span>
           )}
+        </div>
+      )}
+
+      {selectedIds.size > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
+          <span className="text-sm text-slate-600">
+            {selectedIds.size} student{selectedIds.size === 1 ? '' : 's'} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}>
+              Clear selection
+            </Button>
+            <Button variant="danger" size="sm" onClick={openBulkDeleteModal}>
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete selected ({selectedIds.size})
+            </Button>
+          </div>
         </div>
       )}
 
@@ -401,6 +510,18 @@ Excellence Online College`;
           <table className="w-full text-sm">
             <thead className="border-b border-slate-100 bg-slate-50">
               <tr>
+                <th className="w-10 px-4 py-2 text-left font-medium text-slate-500">
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAll}
+                    disabled={sortedStudents.length === 0}
+                    aria-label="Select all students"
+                    title="Select all students in this view"
+                    className="h-4 w-4 rounded border-slate-300 accent-[#1e3a8a]"
+                  />
+                </th>
                 <th className="px-4 py-2 text-left font-medium text-slate-500 w-16">S/N</th>
                 <SortableTh label="Admission #" sortId="admission" />
                 <SortableTh label="Name" sortId="name" />
@@ -419,7 +540,19 @@ Excellence Online College`;
             </thead>
             <tbody className="divide-y divide-slate-100">
               {sortedStudents.map((student, index) => (
-                <tr key={student.id} className="hover:bg-slate-50">
+                <tr
+                  key={student.id}
+                  className={`hover:bg-slate-50 ${selectedIds.has(student.id) ? 'bg-blue-50/60' : ''}`}
+                >
+                  <td className="px-4 py-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(student.id)}
+                      onChange={() => toggleSelected(student.id)}
+                      aria-label={`Select ${student.first_name} ${student.last_name}`}
+                      className="h-4 w-4 rounded border-slate-300 accent-[#1e3a8a]"
+                    />
+                  </td>
                   <td className="px-4 py-2 text-slate-600">{index + 1}</td>
                   <td className="px-4 py-2 font-mono text-xs">{getAdmissionNumber(student)}</td>
                   <td className="px-4 py-2 font-medium text-slate-900">
@@ -676,6 +809,88 @@ Excellence Online College`;
             </div>
           </div>
         )}
+      </Modal>
+      {/* Bulk delete modal */}
+      <Modal
+        open={bulkDeleteOpen}
+        onClose={closeBulkDeleteModal}
+        title="Delete selected students permanently"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="flex gap-3 rounded-lg border border-red-200 bg-red-50 p-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+            <div className="text-sm text-red-800">
+              <p className="font-semibold">This action cannot be undone.</p>
+              <p className="mt-1">
+                You are about to permanently delete{' '}
+                <strong>
+                  {selectedIds.size} student{selectedIds.size === 1 ? '' : 's'}
+                </strong>
+                . Their portal logins, enrollments, attendance, invoices, payment history,
+                discounts, intakes and payment requests will also be deleted.
+              </p>
+              <p className="mt-2">
+                If you only want to stop students from studying, set their status to{' '}
+                <strong>Withdrawn</strong> instead so their records are kept.
+              </p>
+            </div>
+          </div>
+
+          <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+            <ul className="space-y-1">
+              {students
+                .filter((student) => selectedIds.has(student.id))
+                .map((student) => (
+                  <li key={student.id} className="flex justify-between gap-3">
+                    <span>
+                      {student.first_name} {student.last_name}
+                    </span>
+                    <span className="font-mono text-xs text-slate-500">
+                      {getAdmissionNumber(student)}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          </div>
+
+          <div>
+            <label htmlFor="bulk-delete-confirmation" className="block text-sm font-medium text-slate-700">
+              Type <span className="font-mono font-semibold text-slate-900">DELETE</span> to confirm
+            </label>
+            <input
+              id="bulk-delete-confirmation"
+              type="text"
+              value={bulkConfirm}
+              onChange={(event) => setBulkConfirm(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && bulkConfirmed && !bulkDeleting) {
+                  void handleBulkDelete();
+                }
+              }}
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="DELETE"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={closeBulkDeleteModal} disabled={bulkDeleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={handleBulkDelete}
+              disabled={!bulkConfirmed || bulkDeleting}
+            >
+              {bulkDeleting
+                ? 'Deleting...'
+                : `Delete ${selectedIds.size} student${selectedIds.size === 1 ? '' : 's'}`}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );
