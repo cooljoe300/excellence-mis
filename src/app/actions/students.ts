@@ -57,6 +57,30 @@ function resolveStudentIntakes(student: any, junctionIntakes: any[] | undefined)
   return legacyIntake ? [legacyIntake] : [];
 }
 
+export async function getStudentLastSeen(): Promise<{
+  available: boolean;
+  entries: Record<string, string | null>;
+}> {
+  const entries: Record<string, string | null> = {};
+  try {
+    const admin = createAdminClient();
+    const perPage = 1000;
+    for (let page = 1; page <= 200; page += 1) {
+      const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+      if (error) return { available: false, entries };
+      const batch = data?.users ?? [];
+      for (const user of batch) {
+        entries[user.id] = user.last_sign_in_at ?? null;
+        if (user.email) entries[user.email.toLowerCase()] = user.last_sign_in_at ?? null;
+      }
+      if (batch.length < perPage) break;
+    }
+    return { available: true, entries };
+  } catch {
+    return { available: false, entries };
+  }
+}
+
 export async function getStudents(search?: string) {
   const supabase = await createClient();
   

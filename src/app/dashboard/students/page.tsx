@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 import { getStudents, deleteStudentCompletely } from '@/app/actions/students';
 import { generateStudentLoginDetails } from '@/app/actions/students';
+import { getStudentLastSeen } from '@/app/actions/students';
 import { setStudentRecordingAccess } from '@/app/actions/recording-access';
 import { formatCurrency, formatDate, getAdmissionNumber } from '@/lib/utils';
 import { StudentSearch } from '@/components/students/student-search';
@@ -53,6 +54,7 @@ type SortKey =
   | 'status'
   | 'fees'
   | 'recordings'
+  | 'lastSeen'
   | 'enrolled';
 
 export default function StudentsPage() {
@@ -68,6 +70,17 @@ export default function StudentsPage() {
   const [accessUpdating, setAccessUpdating] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [lastSeen, setLastSeen] = useState<{ available: boolean; entries: Record<string, string | null> } | null>(null);
+  const [neverOnly, setNeverOnly] = useState(false);
+
+  function getLastSeenValue(student: StudentRow): string | null | undefined {
+    if (!lastSeen?.available) return undefined;
+    const byProfile = student.profile_id ? lastSeen.entries[student.profile_id] : undefined;
+    if (byProfile !== undefined) return byProfile;
+    const email = student.email?.toLowerCase();
+    if (email && email in lastSeen.entries) return lastSeen.entries[email];
+    return null;
+  }
 
   function getSortValue(student: StudentRow, key: SortKey): string | number {
     switch (key) {
@@ -99,13 +112,18 @@ export default function StudentsPage() {
           : student.recordingAccess?.allowed
             ? 'Allowed'
             : 'Fee lock';
+      case 'lastSeen':
+        return getLastSeenValue(student) ?? '';
       case 'enrolled':
         return student.enrollment_date ?? '';
     }
   }
 
+  const neverSignedIn = students.filter((s) => getLastSeenValue(s) === null);
+  const visibleStudents = neverOnly ? neverSignedIn : students;
+
   const sortedStudents = sortKey
-    ? [...students].sort((a, b) => {
+    ? [...visibleStudents].sort((a, b) => {
         const av = getSortValue(a, sortKey);
         const bv = getSortValue(b, sortKey);
         const cmp =
@@ -114,7 +132,7 @@ export default function StudentsPage() {
             : String(av).trim().toLowerCase().localeCompare(String(bv).trim().toLowerCase());
         return sortDir === 'asc' ? cmp : -cmp;
       })
-    : students;
+    : visibleStudents;
 
   function SortableTh({ label, sortId, align }: { label: string; sortId: SortKey; align?: 'right' }) {
     const active = sortKey === sortId;
@@ -149,8 +167,9 @@ export default function StudentsPage() {
 
   useEffect(() => {
     async function loadStudents() {
-      const data = await getStudents();
+      const [data, seen] = await Promise.all([getStudents(), getStudentLastSeen()]);
       setStudents(data);
+      setLastSeen(seen);
       setLoading(false);
     }
     loadStudents();
@@ -339,6 +358,25 @@ Excellence Online College`;
         <StudentSearch />
       </div>
 
+      {lastSeen?.available && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+            <input
+              type="checkbox"
+              checked={neverOnly}
+              onChange={(e) => setNeverOnly(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 accent-[#1e3a8a]"
+            />
+            Only students who never signed in
+          </label>
+          {neverOnly && (
+            <span className="text-sm text-slate-500">
+              {neverSignedIn.length} of {students.length} students
+            </span>
+          )}
+        </div>
+      )}
+
       {students.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-white py-16 text-center">
           <p className="text-slate-500">No students found.</p>
@@ -362,6 +400,7 @@ Excellence Online College`;
                 <SortableTh label="Status" sortId="status" />
                 <SortableTh label="Fees" sortId="fees" />
                 <SortableTh label="Recordings" sortId="recordings" />
+                <SortableTh label="Last Seen" sortId="lastSeen" />
                 <SortableTh label="Enrolled" sortId="enrolled" />
                 <th className="px-4 py-2 text-right font-medium text-slate-500">Actions</th>
               </tr>
@@ -463,6 +502,15 @@ Excellence Online College`;
                         {student.recordingAccess?.override === 'block' ? 'Unrestrict' : 'Restrict'}
                       </button>
                     </div>
+                  </td>
+                  <td className="px-4 py-2 text-slate-600">
+                    {!lastSeen?.available ? (
+                      '—'
+                    ) : getLastSeenValue(student) ? (
+                      formatDate(getLastSeenValue(student) as string)
+                    ) : (
+                      <span className="font-medium text-amber-600">Never</span>
+                    )}
                   </td>
                   <td className="px-4 py-2 text-slate-500">{formatDate(student.enrollment_date)}</td>
                   <td className="px-4 py-2 text-right">
