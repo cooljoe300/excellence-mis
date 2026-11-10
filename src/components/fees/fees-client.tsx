@@ -266,6 +266,7 @@ export function FeesClient({
   const [approveSuccess, setApproveSuccess] = useState<string | null>(null);
   const [whatsappStatus, setWhatsappStatus] = useState<{ notified: boolean; error?: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [programmeFilter, setProgrammeFilter] = useState('');
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
@@ -317,14 +318,27 @@ export function FeesClient({
   }
 
   const query = searchQuery.trim().toLowerCase();
-  const filteredFees = query
-    ? fees.filter((fee) => {
-        const student = fee.student as Student | undefined;
-        const name = `${student?.first_name ?? ''} ${student?.last_name ?? ''}`.toLowerCase();
-        const admission = (student?.admission_number ?? '').toLowerCase();
-        return name.includes(query) || admission.includes(query);
-      })
-    : fees;
+  const programmeOptions = [
+    ...new Map(
+      fees
+        .map((fee) => (fee.student as Student | undefined)?.program)
+        .filter((p): p is NonNullable<typeof p> => !!p)
+        .map((p) => [p.id, p.name] as [string, string])
+    ).entries(),
+  ]
+    .sort((a, b) => a[1].localeCompare(b[1]))
+    .map(([id, name]) => ({ value: id, label: name }));
+
+  const filteredFees = fees.filter((fee) => {
+    if (programmeFilter && (fee.student as Student | undefined)?.program?.id !== programmeFilter) {
+      return false;
+    }
+    if (!query) return true;
+    const student = fee.student as Student | undefined;
+    const name = `${student?.first_name ?? ''} ${student?.last_name ?? ''}`.toLowerCase();
+    const admission = (student?.admission_number ?? '').toLowerCase();
+    return name.includes(query) || admission.includes(query);
+  });
 
   const sortedFees = sortKey
     ? [...filteredFees].sort((a, b) => {
@@ -536,7 +550,7 @@ export function FeesClient({
         </div>
       ) : (
         <>
-          <div className="mb-4 flex items-center justify-between gap-4">
+          <div className="mb-4 flex flex-wrap items-end gap-4">
             <Input
               type="search"
               placeholder="Search by student name or admission no..."
@@ -544,8 +558,20 @@ export function FeesClient({
               onChange={(e) => setSearchQuery(e.target.value)}
               className="max-w-sm"
             />
-            {query && (
-              <span className="text-sm text-slate-500">
+            {programmeOptions.length > 0 && (
+              <Select
+                label="Programme"
+                options={[
+                  { value: '', label: 'All programmes' },
+                  ...programmeOptions,
+                ]}
+                value={programmeFilter}
+                onChange={setProgrammeFilter}
+                className="w-64"
+              />
+            )}
+            {(query || programmeFilter) && (
+              <span className="pb-2.5 text-sm text-slate-500">
                 {filteredFees.length} of {fees.length} records
               </span>
             )}
