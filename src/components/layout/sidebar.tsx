@@ -53,27 +53,18 @@ interface NavItem {
 const allNavItems: NavItem[] = [
   // Admin navigation - main items (rendered without a section heading)
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: null },
-  // Admin navigation - ACADEMICS
-  { href: '/dashboard/students', label: 'Student List', icon: Users, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
-  { href: '/dashboard/students/programme-enrollment', label: 'Programme Enrollment', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
-  { href: '/dashboard/students/unit-registration', label: 'Unit Registration', icon: BookOpen, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
-  {
-    href: '/dashboard/programs',
-    label: 'Academic Setup',
-    icon: GraduationCap,
-    roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[],
-    section: 'ACADEMICS',
-    isParent: true,
-    children: [
-      { href: '/dashboard/programs', label: 'Programs', icon: GraduationCap, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-      { href: '/dashboard/curriculum', label: 'Curricula', icon: Library, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-      { href: '/dashboard/courses', label: 'Courses / Units', icon: BookOpen, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: null },
-      { href: '/dashboard/intakes', label: 'Intakes', icon: Inbox, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-      { href: '/dashboard/semesters', label: 'Semesters', icon: CalendarDays, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: null },
-    ],
-  },
-  { href: '/dashboard/enrollments', label: 'Enrollments', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'ACADEMICS' },
-  { href: '/dashboard/deregistered-units', label: 'Deregistered Units', icon: Ban, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMICS' },
+  // Admin navigation - STUDENT
+  { href: '/dashboard/students', label: 'Student List', icon: Users, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'STUDENT' },
+  { href: '/dashboard/students/programme-enrollment', label: 'Programme Enrollment', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'STUDENT' },
+  { href: '/dashboard/students/unit-registration', label: 'Unit Registration', icon: BookOpen, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'STUDENT' },
+  { href: '/dashboard/enrollments', label: 'Enrollments', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'STUDENT' },
+  { href: '/dashboard/deregistered-units', label: 'Deregistered Units', icon: Ban, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'STUDENT' },
+  // Admin navigation - ACADEMIC SETUP
+  { href: '/dashboard/programs', label: 'Programs', icon: GraduationCap, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMIC SETUP' },
+  { href: '/dashboard/curriculum', label: 'Curricula', icon: Library, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMIC SETUP' },
+  { href: '/dashboard/courses', label: 'Courses / Units', icon: BookOpen, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'ACADEMIC SETUP' },
+  { href: '/dashboard/intakes', label: 'Intakes', icon: Inbox, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMIC SETUP' },
+  { href: '/dashboard/semesters', label: 'Semesters', icon: CalendarDays, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ACADEMIC SETUP' },
   // Admin navigation - TIMETABLE
   { href: '/dashboard/timetable', label: 'Timetable', icon: Calendar, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'TIMETABLE' },
   { href: '/dashboard/timetable/rooms', label: 'Rooms', icon: LayoutDashboard, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'TIMETABLE' },
