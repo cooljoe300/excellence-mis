@@ -21,6 +21,9 @@ import {
   ShieldCheck,
   ShieldOff,
   Loader2,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
 } from 'lucide-react';
 
 function getRegistrationSourceLabel(source: string | null): string {
@@ -39,6 +42,19 @@ type StudentLoginDetails = {
   lastName: string | null;
 };
 
+type SortKey =
+  | 'admission'
+  | 'name'
+  | 'email'
+  | 'program'
+  | 'intakes'
+  | 'source'
+  | 'lms'
+  | 'status'
+  | 'fees'
+  | 'recordings'
+  | 'enrolled';
+
 export default function StudentsPage() {
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,6 +66,86 @@ export default function StudentsPage() {
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [accessUpdating, setAccessUpdating] = useState<string | null>(null);
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+  function getSortValue(student: StudentRow, key: SortKey): string | number {
+    switch (key) {
+      case 'admission':
+        return getAdmissionNumber(student) ?? '';
+      case 'name':
+        return `${student.first_name} ${student.last_name}`;
+      case 'email':
+        return student.email ?? '';
+      case 'program':
+        return student.program && typeof student.program === 'object' && 'name' in student.program
+          ? (student.program as { name: string }).name
+          : '';
+      case 'intakes':
+        return student.intakes && Array.isArray(student.intakes)
+          ? student.intakes.map((i: { name: string }) => i.name).join(', ')
+          : '';
+      case 'source':
+        return getRegistrationSourceLabel(student.registration_source);
+      case 'lms':
+        return student.lms_sync_status ?? '';
+      case 'status':
+        return student.status;
+      case 'fees':
+        return student.feeSummary.balance;
+      case 'recordings':
+        return student.recordingAccess?.override === 'block'
+          ? 'Restricted'
+          : student.recordingAccess?.allowed
+            ? 'Allowed'
+            : 'Fee lock';
+      case 'enrolled':
+        return student.enrollment_date ?? '';
+    }
+  }
+
+  const sortedStudents = sortKey
+    ? [...students].sort((a, b) => {
+        const av = getSortValue(a, sortKey);
+        const bv = getSortValue(b, sortKey);
+        const cmp =
+          typeof av === 'number' && typeof bv === 'number'
+            ? av - bv
+            : String(av).trim().toLowerCase().localeCompare(String(bv).trim().toLowerCase());
+        return sortDir === 'asc' ? cmp : -cmp;
+      })
+    : students;
+
+  function SortableTh({ label, sortId, align }: { label: string; sortId: SortKey; align?: 'right' }) {
+    const active = sortKey === sortId;
+    return (
+      <th className={`px-4 py-2 text-${align ?? 'left'} font-medium text-slate-500`}>
+        <button
+          type="button"
+          onClick={() => {
+            if (active) {
+              setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+            } else {
+              setSortKey(sortId);
+              setSortDir('asc');
+            }
+          }}
+          className={`inline-flex items-center gap-1 ${active ? 'text-slate-900' : 'hover:text-slate-700'}`}
+        >
+          {label}
+          {active ? (
+            sortDir === 'asc' ? (
+              <ArrowUp className="h-3.5 w-3.5" />
+            ) : (
+              <ArrowDown className="h-3.5 w-3.5" />
+            )
+          ) : (
+            <ArrowUpDown className="h-3.5 w-3.5 opacity-40" />
+          )}
+        </button>
+      </th>
+    );
+  }
 
   useEffect(() => {
     async function loadStudents() {
@@ -256,22 +352,22 @@ Excellence Online College`;
             <thead className="border-b border-slate-100 bg-slate-50">
               <tr>
                 <th className="px-4 py-2 text-left font-medium text-slate-500 w-16">S/N</th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500">Admission #</th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500">Name</th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500">Email</th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500">Program</th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500">Intake(s)</th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500">Source</th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500">LMS</th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500">Status</th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500">Fees</th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500">Recordings</th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500">Enrolled</th>
+                <SortableTh label="Admission #" sortId="admission" />
+                <SortableTh label="Name" sortId="name" />
+                <SortableTh label="Email" sortId="email" />
+                <SortableTh label="Program" sortId="program" />
+                <SortableTh label="Intake(s)" sortId="intakes" />
+                <SortableTh label="Source" sortId="source" />
+                <SortableTh label="LMS" sortId="lms" />
+                <SortableTh label="Status" sortId="status" />
+                <SortableTh label="Fees" sortId="fees" />
+                <SortableTh label="Recordings" sortId="recordings" />
+                <SortableTh label="Enrolled" sortId="enrolled" />
                 <th className="px-4 py-2 text-right font-medium text-slate-500">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {students.map((student, index) => (
+              {sortedStudents.map((student, index) => (
                 <tr key={student.id} className="hover:bg-slate-50">
                   <td className="px-4 py-2 text-slate-600">{index + 1}</td>
                   <td className="px-4 py-2 font-mono text-xs">{getAdmissionNumber(student)}</td>
