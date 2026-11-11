@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PageHeader, DataTable } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
@@ -8,8 +8,68 @@ import { Input } from '@/components/ui/input';
 import Select from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { formatDate } from '@/lib/utils';
-import { Download, Search, Filter, X, FileText, Shield, AlertCircle, CheckCircle } from 'lucide-react';
+import { Download, Search, Filter, X, FileText, Shield, AlertCircle, CheckCircle, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import type { GroupedAuditLog } from '@/app/actions/audit-logs';
+
+type SortKey = 'date' | 'actor' | 'user' | 'action' | 'module' | 'entity' | 'details' | 'status' | 'count';
+
+function getSortValue(entry: GroupedAuditLog, key: SortKey): string | number {
+  const { log, count, entityNames } = entry;
+  switch (key) {
+    case 'date':
+      return new Date(log.created_at).getTime();
+    case 'actor':
+      return log.actor_type || '';
+    case 'user':
+      return log.user_name || '';
+    case 'action':
+      return log.action;
+    case 'module':
+      return log.module;
+    case 'entity':
+      return entityNames.length > 0 ? entityNames.join(', ') : (log.entity_type || '');
+    case 'details':
+      return log.details || '';
+    case 'status':
+      return log.status;
+    case 'count':
+      return count;
+  }
+}
+
+function SortableTh({
+  label,
+  sortKey,
+  currentKey,
+  direction,
+  onSort,
+  className = '',
+}: {
+  label: string;
+  sortKey: SortKey;
+  currentKey: SortKey | null;
+  direction: 'asc' | 'desc';
+  onSort: (key: SortKey) => void;
+  className?: string;
+}) {
+  const active = currentKey === sortKey;
+  return (
+    <th
+      className={`px-6 py-3 text-left font-medium text-slate-500 cursor-pointer select-none hover:text-slate-700 ${className}`}
+      onClick={() => onSort(sortKey)}
+      aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : undefined}
+    >
+      <span className="inline-flex items-center gap-1">
+        {label}
+        {active ? (
+          direction === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />
+        ) : (
+          <ArrowUpDown className="h-3 w-3 opacity-40" />
+        )}
+      </span>
+    </th>
+  );
+}
 
 interface AuditLogsClientProps {
   entries: GroupedAuditLog[];
@@ -49,6 +109,32 @@ export function AuditLogsClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [showFilters, setShowFilters] = useState(false);
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const sortedEntries = useMemo(() => {
+    if (!sortKey) return entries;
+    const sorted = [...entries];
+    sorted.sort((a, b) => {
+      const va = getSortValue(a, sortKey);
+      const vb = getSortValue(b, sortKey);
+      const cmp =
+        typeof va === 'number' && typeof vb === 'number'
+          ? va - vb
+          : String(va).trim().toLowerCase().localeCompare(String(vb).trim().toLowerCase());
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+    return sorted;
+  }, [entries, sortKey, sortDir]);
+
+  function handleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  }
 
   function updateFilter(key: string, value: string) {
     const params = new URLSearchParams(searchParams.toString());
@@ -87,7 +173,7 @@ export function AuditLogsClient({
       'Status',
     ];
 
-    const rows = entries.map(({ log, count }) => [
+    const rows = sortedEntries.map(({ log, count, entityNames }) => [
       formatDate(log.created_at),
       String(count),
       log.user_name || 'System',
@@ -95,7 +181,7 @@ export function AuditLogsClient({
       log.action,
       log.module,
       log.entity_type || 'N/A',
-      log.entity_name || 'N/A',
+      entityNames.length > 0 ? entityNames.join(' | ') : 'N/A',
       log.details || 'N/A',
       log.ip_address || 'N/A',
       log.status,
@@ -254,18 +340,18 @@ export function AuditLogsClient({
               <thead className="border-b border-slate-100 bg-slate-50">
                 <tr>
                   <th className="px-6 py-3 text-left font-medium text-slate-500 w-12">S/N</th>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">Date</th>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">Actor</th>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">User</th>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">Action</th>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">Module</th>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">Entity</th>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">Details</th>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">Status</th>
+                  <SortableTh label="Date" sortKey="date" currentKey={sortKey} direction={sortDir} onSort={handleSort} />
+                  <SortableTh label="Actor" sortKey="actor" currentKey={sortKey} direction={sortDir} onSort={handleSort} />
+                  <SortableTh label="User" sortKey="user" currentKey={sortKey} direction={sortDir} onSort={handleSort} />
+                  <SortableTh label="Action" sortKey="action" currentKey={sortKey} direction={sortDir} onSort={handleSort} />
+                  <SortableTh label="Module" sortKey="module" currentKey={sortKey} direction={sortDir} onSort={handleSort} />
+                  <SortableTh label="Entity" sortKey="entity" currentKey={sortKey} direction={sortDir} onSort={handleSort} />
+                  <SortableTh label="Details" sortKey="details" currentKey={sortKey} direction={sortDir} onSort={handleSort} />
+                  <SortableTh label="Status" sortKey="status" currentKey={sortKey} direction={sortDir} onSort={handleSort} />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {entries.map(({ log, count }, index) => (
+                {sortedEntries.map(({ log, count, entityNames, detailVariants }, index) => (
                   <tr key={log.id} className="hover:bg-slate-50">
                     <td className="px-6 py-4 text-slate-600">{(currentPage - 1) * limit + index + 1}</td>
                     <td className="px-6 py-4 text-slate-600">
@@ -297,12 +383,17 @@ export function AuditLogsClient({
                       </Badge>
                     </td>
                     <td className="px-6 py-4 text-slate-600">{log.module}</td>
-                    <td className="px-6 py-4 text-slate-600">
+                    <td className="px-6 py-4 text-slate-600 max-w-[220px]">
                       <div className="font-medium">{log.entity_type || 'N/A'}</div>
-                      <div className="text-xs text-slate-500">{log.entity_name || 'N/A'}</div>
+                      <div className="text-xs text-slate-500 break-words">
+                        {entityNames.length > 0 ? entityNames.join(', ') : 'N/A'}
+                      </div>
                     </td>
                     <td className="px-6 py-4 text-slate-600 max-w-xs truncate">
                       {log.details || 'N/A'}
+                      {detailVariants > 1 && (
+                        <div className="text-xs text-slate-400">({detailVariants} detail variants)</div>
+                      )}
                     </td>
                     <td className="px-6 py-4">
                       {log.status === 'success' ? (

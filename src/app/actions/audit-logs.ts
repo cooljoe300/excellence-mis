@@ -70,6 +70,10 @@ export async function getAuditLogs(filters: AuditLogsFilters = {}, limit = 100, 
 export interface GroupedAuditLog {
   log: AuditLog;
   count: number;
+  // Distinct entity names merged into this group (e.g. students deleted in one cleanup run)
+  entityNames: string[];
+  // How many distinct detail strings the merged events carry (details shown are the latest)
+  detailVariants: number;
 }
 
 const AUDIT_LOGS_BATCH_SIZE = 1000;
@@ -80,9 +84,6 @@ function auditLogGroupKey(log: AuditLog): string {
     log.user_id || log.user_email || log.user_name || 'unknown',
     log.action,
     log.module,
-    log.entity_type || '',
-    log.entity_name || '',
-    log.details || '',
     day,
   ].join('|');
 }
@@ -123,7 +124,7 @@ export async function getGroupedAuditLogs(filters: AuditLogsFilters = {}, limit 
     from += AUDIT_LOGS_BATCH_SIZE;
   }
 
-  const groups = new Map<string, GroupedAuditLog>();
+  const groups = new Map<string, Omit<GroupedAuditLog, 'detailVariants'> & { detailsSeen: Set<string> }>();
   for (const log of all) {
     const key = auditLogGroupKey(log);
     const existing = groups.get(key);
@@ -132,14 +133,28 @@ export async function getGroupedAuditLogs(filters: AuditLogsFilters = {}, limit 
       if (new Date(log.created_at) > new Date(existing.log.created_at)) {
         existing.log = log;
       }
+      if (log.entity_name && !existing.entityNames.includes(log.entity_name)) {
+        existing.entityNames.push(log.entity_name);
+      }
+      existing.detailsSeen.add(log.details || '');
     } else {
-      groups.set(key, { log, count: 1 });
+      groups.set(key, {
+        log,
+        count: 1,
+        entityNames: log.entity_name ? [log.entity_name] : [],
+        detailsSeen: new Set([log.details || '']),
+      });
     }
   }
 
-  const grouped = Array.from(groups.values()).sort(
-    (a, b) => new Date(b.log.created_at).getTime() - new Date(a.log.created_at).getTime()
-  );
+  const grouped = Array.from(groups.values())
+    .map(({ detailsSeen, ...rest }) => ({
+      ...rest,
+      detailVariants: detailsSeen.size,
+    }))
+    .sort(
+      (a, b) => new Date(b.log.created_at).getTime() - new Date(a.log.created_at).getTime()
+    );
 
   return {
     entries: grouped.slice(offset, offset + limit),
