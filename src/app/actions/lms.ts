@@ -48,6 +48,44 @@ async function getStudentIdForUser(
   return data?.id ?? null;
 }
 
+const RECORDED_VIEWS_PAGE_SIZE = 1000;
+
+// Supabase caps unbounded selects at 1000 rows (PostgREST default), which made
+// the admin view totals silently stick at exactly 1000. Page through the table
+// so the counts stay exact as viewing history grows past that mark.
+async function fetchRecordedClassViews(
+  supabase: SupabaseServerClient,
+  lessonIds?: string[],
+): Promise<Array<{ online_lesson_id: string; student_id: string; viewed_at: string }>> {
+  const views: Array<{ online_lesson_id: string; student_id: string; viewed_at: string }> = [];
+  let from = 0;
+
+  for (;;) {
+    let query = supabase
+      .from('recorded_class_views')
+      .select('online_lesson_id, student_id, viewed_at')
+      .order('online_lesson_id', { ascending: true })
+      .range(from, from + RECORDED_VIEWS_PAGE_SIZE - 1);
+
+    if (lessonIds && lessonIds.length > 0) {
+      query = query.in('online_lesson_id', lessonIds);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      console.error('Error fetching recorded class views:', error.message);
+      break;
+    }
+
+    const batch = (data ?? []) as Array<{ online_lesson_id: string; student_id: string; viewed_at: string }>;
+    views.push(...batch);
+    if (batch.length < RECORDED_VIEWS_PAGE_SIZE) break;
+    from += RECORDED_VIEWS_PAGE_SIZE;
+  }
+
+  return views;
+}
+
 // Resolves the authenticated student and enforces the fee-based recording policy
 // on the server. This is called before a recording URL is released or a view is
 // recorded, so the client cannot bypass the lock by calling the action directly.
@@ -494,15 +532,11 @@ export async function getRecordedClassesHierarchy(): Promise<RecordedClassesData
 
   const typedLessons = (lessons || []) as OnlineLesson[];
 
-  // Single query for all view stats (avoids N+1 per lesson)
-  const views: { online_lesson_id: string; student_id: string }[] = [];
-  if (typedLessons.length > 0) {
-    const { data: viewData } = await supabase
-      .from('recorded_class_views')
-      .select('online_lesson_id, student_id')
-      .in('online_lesson_id', typedLessons.map(l => l.id));
-    if (viewData) views.push(...viewData);
-  }
+  // Paged query for all view stats (avoids N+1 per lesson and the 1000-row cap)
+  const views =
+    typedLessons.length > 0
+      ? await fetchRecordedClassViews(supabase, typedLessons.map((l) => l.id))
+      : [];
 
   const viewsByLesson = new Map<string, { totalViews: number; viewers: Set<string> }>();
   const allViewers = new Set<string>();
@@ -1007,19 +1041,11 @@ export async function trackRecordedClassView(lessonId: string) {
 export async function getRecordedClassViewStats(lessonId: string) {
   const supabase = await createClient();
   
-  const { data: views, error } = await supabase
-    .from('recorded_class_views')
-    .select('student_id, viewed_at')
-    .eq('online_lesson_id', lessonId);
+  const views = await fetchRecordedClassViews(supabase, [lessonId]);
 
-  if (error) {
-    console.error('Error getting view stats:', error);
-    return { totalViews: 0, uniqueViewers: 0, lastViewed: null };
-  }
-
-  const totalViews = views?.length || 0;
-  const uniqueViewers = new Set(views?.map(v => v.student_id)).size;
-  const lastViewed = views?.length > 0 
+  const totalViews = views.length;
+  const uniqueViewers = new Set(views.map(v => v.student_id)).size;
+  const lastViewed = views.length > 0 
     ? views.sort((a, b) => new Date(b.viewed_at).getTime() - new Date(a.viewed_at).getTime())[0].viewed_at
     : null;
 
@@ -1029,17 +1055,10 @@ export async function getRecordedClassViewStats(lessonId: string) {
 export async function getAllRecordedClassViewStats() {
   const supabase = await createClient();
   
-  const { data: views, error } = await supabase
-    .from('recorded_class_views')
-    .select('online_lesson_id, student_id, viewed_at');
+  const views = await fetchRecordedClassViews(supabase);
 
-  if (error) {
-    console.error('Error getting all view stats:', error);
-    return { totalViews: 0, uniqueViewers: 0 };
-  }
-
-  const totalViews = views?.length || 0;
-  const uniqueViewers = new Set(views?.map(v => v.student_id)).size;
+  const totalViews = views.length;
+  const uniqueViewers = new Set(views.map(v => v.student_id)).size;
 
   return { totalViews, uniqueViewers };
 }
@@ -1047,15 +1066,7 @@ export async function getAllRecordedClassViewStats() {
 export async function getRecordedClassViewStatsMap(lessonIds: string[]) {
   const supabase = await createClient();
   
-  const { data: views, error } = await supabase
-    .from('recorded_class_views')
-    .select('online_lesson_id, student_id, viewed_at')
-    .in('online_lesson_id', lessonIds);
-
-  if (error) {
-    console.error('Error getting lesson view stats:', error);
-    return {};
-  }
+  const views = lessonIds.length > 0 ? await fetchRecordedClassViews(supabase, lessonIds) : [];
 
   const statsMap: Record<string, { totalViews: number; uniqueViewers: number; lastViewed: string | null }> = {};
   
@@ -1065,28 +1076,26 @@ export async function getRecordedClassViewStatsMap(lessonIds: string[]) {
   });
 
   // Count views per lesson
-  if (views) {
-    views.forEach(view => {
-      if (!statsMap[view.online_lesson_id]) {
-        statsMap[view.online_lesson_id] = { totalViews: 0, uniqueViewers: 0, lastViewed: null };
-      }
-      
-      statsMap[view.online_lesson_id].totalViews++;
-      
-      // Track last viewed time
-      if (!statsMap[view.online_lesson_id].lastViewed || 
-          new Date(view.viewed_at) > new Date(statsMap[view.online_lesson_id].lastViewed || '')) {
-        statsMap[view.online_lesson_id].lastViewed = view.viewed_at;
-      }
-    });
+  views.forEach(view => {
+    if (!statsMap[view.online_lesson_id]) {
+      statsMap[view.online_lesson_id] = { totalViews: 0, uniqueViewers: 0, lastViewed: null };
+    }
+    
+    statsMap[view.online_lesson_id].totalViews++;
+    
+    // Track last viewed time
+    if (!statsMap[view.online_lesson_id].lastViewed || 
+        new Date(view.viewed_at) > new Date(statsMap[view.online_lesson_id].lastViewed || '')) {
+      statsMap[view.online_lesson_id].lastViewed = view.viewed_at;
+    }
+  });
 
-    // Count unique students per lesson
-    lessonIds.forEach(lessonId => {
-      const lessonViews = views.filter(v => v.online_lesson_id === lessonId);
-      const uniqueStudents = new Set(lessonViews.map(v => v.student_id)).size;
-      statsMap[lessonId].uniqueViewers = uniqueStudents;
-    });
-  }
+  // Count unique students per lesson
+  lessonIds.forEach(lessonId => {
+    const lessonViews = views.filter(v => v.online_lesson_id === lessonId);
+    const uniqueStudents = new Set(lessonViews.map(v => v.student_id)).size;
+    statsMap[lessonId].uniqueViewers = uniqueStudents;
+  });
 
   return statsMap;
 }
