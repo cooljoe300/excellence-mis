@@ -67,6 +67,87 @@ export async function getAuditLogs(filters: AuditLogsFilters = {}, limit = 100, 
   return data as AuditLog[];
 }
 
+export interface GroupedAuditLog {
+  log: AuditLog;
+  count: number;
+}
+
+const AUDIT_LOGS_BATCH_SIZE = 1000;
+
+function auditLogGroupKey(log: AuditLog): string {
+  const day = log.created_at.slice(0, 10);
+  return [
+    log.user_id || log.user_email || log.user_name || 'unknown',
+    log.action,
+    log.module,
+    log.entity_type || '',
+    log.entity_name || '',
+    log.details || '',
+    day,
+  ].join('|');
+}
+
+// Fetch ALL matching audit logs in batches (the RPC honours limit/offset, so we page
+// through everything), consolidate identical events per user per calendar day, then
+// paginate the grouped entries. This avoids duplicates split across pages.
+export async function getGroupedAuditLogs(filters: AuditLogsFilters = {}, limit = 50, offset = 0) {
+  const supabase = await createClient();
+
+  const rpcParams = {
+    p_search: filters.search || null,
+    p_user_id: filters.userId || null,
+    p_action: filters.action || null,
+    p_module: filters.module || null,
+    p_entity_type: filters.entityType || null,
+    p_actor_type: filters.actorType || null,
+    p_status: filters.status || null,
+    p_date_from: filters.dateFrom || null,
+    p_date_to: filters.dateTo || null,
+  };
+
+  const all: AuditLog[] = [];
+  let from = 0;
+  for (;;) {
+    const { data, error } = await supabase.rpc('get_audit_logs', {
+      ...rpcParams,
+      p_limit: AUDIT_LOGS_BATCH_SIZE,
+      p_offset: from,
+    });
+    if (error) {
+      console.error('Error fetching audit logs:', error);
+      throw new Error('Failed to fetch audit logs');
+    }
+    const batch = (data as AuditLog[]) || [];
+    all.push(...batch);
+    if (batch.length < AUDIT_LOGS_BATCH_SIZE) break;
+    from += AUDIT_LOGS_BATCH_SIZE;
+  }
+
+  const groups = new Map<string, GroupedAuditLog>();
+  for (const log of all) {
+    const key = auditLogGroupKey(log);
+    const existing = groups.get(key);
+    if (existing) {
+      existing.count += 1;
+      if (new Date(log.created_at) > new Date(existing.log.created_at)) {
+        existing.log = log;
+      }
+    } else {
+      groups.set(key, { log, count: 1 });
+    }
+  }
+
+  const grouped = Array.from(groups.values()).sort(
+    (a, b) => new Date(b.log.created_at).getTime() - new Date(a.log.created_at).getTime()
+  );
+
+  return {
+    entries: grouped.slice(offset, offset + limit),
+    totalCount: grouped.length,
+    rawCount: all.length,
+  };
+}
+
 export async function countAuditLogs(filters: AuditLogsFilters = {}) {
   const supabase = await createClient();
 

@@ -9,11 +9,12 @@ import Select from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { formatDate } from '@/lib/utils';
 import { Download, Search, Filter, X, FileText, Shield, AlertCircle, CheckCircle } from 'lucide-react';
-import type { AuditLog } from '@/app/actions/audit-logs';
+import type { GroupedAuditLog } from '@/app/actions/audit-logs';
 
 interface AuditLogsClientProps {
-  auditLogs: AuditLog[];
+  entries: GroupedAuditLog[];
   totalCount: number;
+  rawCount: number;
   currentPage: number;
   totalPages: number;
   limit: number;
@@ -36,8 +37,9 @@ interface AuditLogsClientProps {
 }
 
 export function AuditLogsClient({
-  auditLogs,
+  entries,
   totalCount,
+  rawCount,
   currentPage,
   totalPages,
   limit,
@@ -73,6 +75,7 @@ export function AuditLogsClient({
     // Create CSV content
     const headers = [
       'Date',
+      'Count',
       'User',
       'User Role',
       'Action',
@@ -84,8 +87,9 @@ export function AuditLogsClient({
       'Status',
     ];
 
-    const rows = auditLogs.map((log) => [
+    const rows = entries.map(({ log, count }) => [
       formatDate(log.created_at),
+      String(count),
       log.user_name || 'System',
       log.user_role || 'N/A',
       log.action,
@@ -113,7 +117,7 @@ export function AuditLogsClient({
     <div>
       <PageHeader
         title="Audit Logs"
-        description={`Total records: ${totalCount}`}
+        description={`Unique entries: ${totalCount} · Raw records: ${rawCount}`}
         action={
           <div className="flex gap-2">
             <Button
@@ -239,7 +243,7 @@ export function AuditLogsClient({
         </div>
       )}
 
-      {auditLogs.length === 0 ? (
+      {entries.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-white py-16 text-center text-slate-500">
           No audit logs found.
         </div>
@@ -261,11 +265,18 @@ export function AuditLogsClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {auditLogs.map((log, index) => (
+                {entries.map(({ log, count }, index) => (
                   <tr key={log.id} className="hover:bg-slate-50">
                     <td className="px-6 py-4 text-slate-600">{(currentPage - 1) * limit + index + 1}</td>
                     <td className="px-6 py-4 text-slate-600">
-                      <div>{formatDate(log.created_at)}</div>
+                      <div className="flex items-center gap-2">
+                        <span>{formatDate(log.created_at)}</span>
+                        {count > 1 && (
+                          <Badge variant="secondary" className="bg-blue-100 text-blue-800">
+                            ×{count}
+                          </Badge>
+                        )}
+                      </div>
                       <div className="text-xs text-slate-400">
                         {new Date(log.created_at).toLocaleTimeString()}
                       </div>
@@ -320,7 +331,7 @@ export function AuditLogsClient({
           {totalPages > 1 && (
             <div className="mt-4 flex items-center justify-between">
               <div className="text-sm text-slate-600">
-                Showing {((currentPage - 1) * limit) + 1} to {Math.min(currentPage * limit, totalCount)} of {totalCount} records
+                Showing {totalCount === 0 ? 0 : (currentPage - 1) * limit + 1} to {Math.min(currentPage * limit, totalCount)} of {totalCount} unique entries ({rawCount} raw records)
               </div>
               <div className="flex gap-2">
                 <Button

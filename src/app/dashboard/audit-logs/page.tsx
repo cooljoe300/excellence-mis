@@ -1,6 +1,5 @@
 import {
-  getAuditLogs,
-  countAuditLogs,
+  getGroupedAuditLogs,
   getAuditLogModules,
   getAuditLogActions,
   getAuditLogEntityTypes,
@@ -27,13 +26,10 @@ export default async function AuditLogsPage({
   const dateFrom = typeof params.dateFrom === 'string' ? params.dateFrom : undefined;
   const dateTo = typeof params.dateTo === 'string' ? params.dateTo : undefined;
 
-  const [auditLogs, totalCount, modules, actions, entityTypes] = await Promise.all([
-    getAuditLogs(
-      { search, userId, action, module, entityType, actorType, status, dateFrom, dateTo },
-      limit,
-      offset
-    ),
-    countAuditLogs({ search, userId, action, module, entityType, actorType, status, dateFrom, dateTo }),
+  const filters = { search, userId, action, module, entityType, actorType, status, dateFrom, dateTo };
+
+  const [{ entries, totalCount, rawCount }, modules, actions, entityTypes] = await Promise.all([
+    getGroupedAuditLogs(filters, limit, offset),
     getAuditLogModules(),
     getAuditLogActions(),
     getAuditLogEntityTypes(),
@@ -43,13 +39,14 @@ export default async function AuditLogsPage({
 
   return (
     <AuditLogsClient
-      auditLogs={auditLogs}
+      entries={entries}
       totalCount={totalCount}
+      rawCount={rawCount}
       currentPage={page}
       totalPages={totalPages}
       limit={limit}
       pageData={{ modules, actions, entityTypes }}
-      filters={{ search, userId, action, module, entityType, actorType, status, dateFrom, dateTo }}
+      filters={filters}
     />
   );
 }
