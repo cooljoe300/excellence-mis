@@ -14,7 +14,7 @@ import { createEnrollment } from '@/app/actions/enrollments';
 import { DeregistrationRequestsPanel } from '@/components/enrollments/deregistration-requests-panel';
 import type { AcademicTerm, Course, Enrollment, Student, StudentDeregistrationRequest } from '@/lib/types';
 import { formatCurrency, formatDate, getAdmissionNumber } from '@/lib/utils';
-import { ClipboardList, Search, Filter, RefreshCw, Download, Eye, User, FileText, CreditCard, MoreHorizontal } from 'lucide-react';
+import { ClipboardList, Search, Filter, RefreshCw, Download, Eye, User, FileText, CreditCard, MoreHorizontal, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 
 type GroupedStudentEnrollment = {
   key: string;
@@ -28,6 +28,43 @@ type GroupedStudentEnrollment = {
   feesBalance: number;
   enrolledAt: string;
 };
+
+type SortKey =
+  | 'admission'
+  | 'student'
+  | 'program'
+  | 'feesPaid'
+  | 'feesBalance'
+  | 'term'
+  | 'units'
+  | 'status'
+  | 'totalFee'
+  | 'enrolled';
+
+function getSortValue(group: GroupedStudentEnrollment, key: SortKey): string | number {
+  switch (key) {
+    case 'admission':
+      return getAdmissionNumber(group.student) ?? '';
+    case 'student':
+      return `${group.student?.first_name ?? ''} ${group.student?.last_name ?? ''}`;
+    case 'program':
+      return (group.student?.program as { name: string } | null)?.name ?? 'Not Assigned';
+    case 'feesPaid':
+      return group.feesPaid;
+    case 'feesBalance':
+      return group.feesBalance;
+    case 'term':
+      return group.term?.name ?? '';
+    case 'units':
+      return group.units.length;
+    case 'status':
+      return group.units.map((u) => u.enrollment.status).join(', ');
+    case 'totalFee':
+      return group.totalFee;
+    case 'enrolled':
+      return group.enrolledAt;
+  }
+}
 
 function groupEnrollmentsByStudent(enrollments: Enrollment[]): GroupedStudentEnrollment[] {
   const map = new Map<string, GroupedStudentEnrollment>();
@@ -174,6 +211,8 @@ export function EnrollmentsClient({
   const [showForm, setShowForm] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const grouped = useMemo(() => groupEnrollmentsByStudent(enrollments), [enrollments]);
 
   const filteredGroups = useMemo(() => {
@@ -191,6 +230,50 @@ export function EnrollmentsClient({
       return matchesSearch && matchesStatus;
     });
   }, [grouped, searchQuery, statusFilter]);
+
+  const sortedGroups = useMemo(() => {
+    if (!sortKey) return filteredGroups;
+    return [...filteredGroups].sort((a, b) => {
+      const av = getSortValue(a, sortKey);
+      const bv = getSortValue(b, sortKey);
+      const cmp =
+        typeof av === 'number' && typeof bv === 'number'
+          ? av - bv
+          : String(av).trim().toLowerCase().localeCompare(String(bv).trim().toLowerCase());
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+  }, [filteredGroups, sortKey, sortDir]);
+
+  function SortableTh({ label, sortId }: { label: string; sortId: SortKey }) {
+    const active = sortKey === sortId;
+    return (
+      <th className="px-3 py-2.5 text-left font-semibold text-slate-700">
+        <button
+          type="button"
+          onClick={() => {
+            if (active) {
+              setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+            } else {
+              setSortKey(sortId);
+              setSortDir('asc');
+            }
+          }}
+          className={`inline-flex items-center gap-1 ${active ? 'text-slate-900' : 'hover:text-slate-900'}`}
+        >
+          {label}
+          {active ? (
+            sortDir === 'asc' ? (
+              <ArrowUp className="h-3 w-3" />
+            ) : (
+              <ArrowDown className="h-3 w-3" />
+            )
+          ) : (
+            <ArrowUpDown className="h-3 w-3 opacity-40" />
+          )}
+        </button>
+      </th>
+    );
+  }
 
   const activeCount = grouped.filter(g => g.units.some(u => u.enrollment.status === 'active')).length;
   const pendingCount = grouped.filter(g => g.units.some(u => u.enrollment.status === 'pending')).length;
@@ -287,21 +370,21 @@ export function EnrollmentsClient({
                 <thead className="bg-slate-50 border-b border-slate-200">
                   <tr>
                     <th className="px-3 py-2.5 text-left font-semibold text-slate-700 w-12">S/N</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-700">Admission #</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-700">Student</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-700">Program</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-700">Fees Paid</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-700">Fees Balance</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-700">Term</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-700">Units</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-700">Status</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-700">Total Fee</th>
-                    <th className="px-3 py-2.5 text-left font-semibold text-slate-700">Enrolled</th>
+                    <SortableTh label="Admission #" sortId="admission" />
+                    <SortableTh label="Student" sortId="student" />
+                    <SortableTh label="Program" sortId="program" />
+                    <SortableTh label="Fees Paid" sortId="feesPaid" />
+                    <SortableTh label="Fees Balance" sortId="feesBalance" />
+                    <SortableTh label="Term" sortId="term" />
+                    <SortableTh label="Units" sortId="units" />
+                    <SortableTh label="Status" sortId="status" />
+                    <SortableTh label="Total Fee" sortId="totalFee" />
+                    <SortableTh label="Enrolled" sortId="enrolled" />
                     <th className="px-3 py-2.5 text-right font-semibold text-slate-700">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredGroups.map((group, index) => (
+                  {sortedGroups.map((group, index) => (
                     <tr key={group.key} className={`hover:bg-slate-50 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
                       <td className="px-3 py-2.5 text-slate-600">{index + 1}</td>
                       <td className="px-3 py-2.5 font-mono text-slate-600">
