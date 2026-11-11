@@ -11,6 +11,7 @@ import {
   entriesForDay,
   formatTimeRange,
   getTimetableAxis,
+  hourMarks,
   layoutDayEntries,
   minuteOffset,
   slotAxisSegments,
@@ -57,6 +58,7 @@ export function TimetableDayTrack({
   const segments = slotAxisSegments(slots);
   const isPrint = variant === 'print';
   const laneMinHeight = trackMinHeight(variant);
+  const hours = isPrint ? [] : hourMarks(axis);
 
   return (
     <div
@@ -70,12 +72,25 @@ export function TimetableDayTrack({
         {segments.map((segment) => (
           <div
             key={segment.id}
-            className={`box-border border-r border-slate-200 ${
+            className={`box-border border-r border-slate-300 ${
               segment.kind === 'gap' ? 'bg-slate-50' : ''
             }`}
             style={{ gridColumn: `${segment.start + 1} / ${segment.end + 1}` }}
           />
         ))}
+        {segments.flatMap((segment) =>
+          segment.kind === 'slot'
+            ? hours
+                .filter((mark) => mark.start > segment.start && mark.start < segment.end)
+                .map((mark) => (
+                  <div
+                    key={`${segment.id}-hour-${mark.start}`}
+                    className="pointer-events-none box-border border-l border-slate-200"
+                    style={{ gridColumn: `${mark.start + 1} / ${mark.end + 1}` }}
+                  />
+                ))
+            : []
+        )}
         {onSlotClick &&
           slots.map((slot) => {
             const start = minuteOffset(slot.start, axis.start, axis.end);
@@ -86,7 +101,7 @@ export function TimetableDayTrack({
               <button
                 key={slot.id}
                 type="button"
-                className="pointer-events-auto box-border cursor-pointer hover:bg-slate-50"
+                className="pointer-events-auto box-border cursor-pointer hover:bg-slate-200/40"
                 style={{ gridColumn: `${start + 1} / ${end + 1}` }}
                 aria-label={`Add class on ${day} ${slot.label}`}
                 onClick={() => onSlotClick(day, slotValue)}
@@ -268,7 +283,7 @@ export function TimetableTimeAxis({
       {segments.map((segment) => (
         <div
           key={segment.id}
-          className={`box-border border-r border-slate-200 text-center font-semibold text-slate-700 ${
+          className={`box-border border-r border-slate-300 text-center font-semibold text-slate-700 ${
             compact ? 'px-0.5 py-1 text-[9px] text-slate-900' : 'px-1 py-2 text-xs'
           } ${segment.kind === 'gap' ? 'bg-slate-50 font-normal text-slate-400' : ''}`}
           style={{ gridColumn: `${segment.start + 1} / ${segment.end + 1}` }}
@@ -326,7 +341,7 @@ export function TimetableWeekTable({
       </thead>
       <tbody>
         {TIMETABLE_DAYS.map((day) => (
-          <tr key={day} className={compact ? undefined : 'border-b border-slate-100'}>
+          <tr key={day} className={compact ? undefined : 'border-b border-slate-200'}>
             <td className={dayCellClass} style={{ width: dayWidth, minWidth: dayWidth }} title={day}>
               {TIMETABLE_DAY_LABELS[day]}
             </td>
