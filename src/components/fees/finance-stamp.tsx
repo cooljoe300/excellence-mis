@@ -25,7 +25,7 @@ export function FinanceStamp({ className = '' }: FinanceStampProps) {
       <div className="relative w-full h-full">
         <Image
           src="/eoc finance.png"
-          alt="Excellence Online College Finance Office Stamp"
+          alt="VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED Finance Office Stamp"
           width={170}
           height={113}
           className="w-full h-full object-contain"

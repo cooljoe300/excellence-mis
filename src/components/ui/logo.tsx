@@ -23,7 +23,7 @@ export function Logo({ size = 'md', className, href = '/login', priority = false
   const image = (
     <Image
       src="/logo.png"
-      alt="Excellence Online College"
+      alt="VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED"
       width={width}
       height={height}
       priority={priority}

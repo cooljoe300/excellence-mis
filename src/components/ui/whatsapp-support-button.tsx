@@ -12,7 +12,7 @@ interface WhatsAppSupportButtonProps {
 }
 
 const DEFAULT_PHONE_NUMBER = '254707155748';
-const DEFAULT_MESSAGE = 'Hello Excellence Online College, I need assistance with student registration. I am currently on the student registration page and would like help.';
+const DEFAULT_MESSAGE = 'Hello VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED, I need assistance with student registration. I am currently on the student registration page and would like help.';
 
 export function WhatsAppSupportButton({
   phoneNumber = DEFAULT_PHONE_NUMBER,

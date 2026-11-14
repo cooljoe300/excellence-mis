@@ -11,7 +11,7 @@ export default async function StudentDeregisterPage() {
     <div>
       <PageHeader
         title="Request deregistration"
-        description="Ask the college to remove units from your registration or withdraw from Excellence Online College"
+        description="Ask the college to remove units from your registration or withdraw from VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED"
       />
       <StudentDeregistrationForm
         student={data.student}

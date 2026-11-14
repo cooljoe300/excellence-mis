@@ -161,7 +161,7 @@ export function FeeReceiptDocument({
           <div className="flex items-start justify-between gap-6">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Confirmed by</p>
-              <p className="mt-2 font-medium text-slate-900">Excellence Online College</p>
+              <p className="mt-2 font-medium text-slate-900">VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED</p>
               <p className="text-slate-600">Finance Office</p>
             </div>
             <FinanceStamp />
@@ -169,7 +169,7 @@ export function FeeReceiptDocument({
           <div className="flex items-center justify-between text-xs text-slate-400">
             <div>
               <p>Official Fee Receipt</p>
-              <p>Excellence Online College</p>
+              <p>VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED</p>
             </div>
             <div className="text-right">
               <p>Generated: {formatDate(new Date().toISOString())}</p>

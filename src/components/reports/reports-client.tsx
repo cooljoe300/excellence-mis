@@ -22,7 +22,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 function exportTableCsv(key: ReportKey, table: ReturnType<typeof buildReportTable>) {
   downloadCsv(reportFilename(key), [
-    [`Excellence Online College — ${table.title}`],
+    [`VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — ${table.title}`],
     ['Generated', new Date().toISOString()],
     ...(table.appliedFilters?.length ? [['Filters', table.appliedFilters.join('; ')]] : []),
     [],

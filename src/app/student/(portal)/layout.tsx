@@ -6,18 +6,18 @@ import { StudentShell } from '@/components/layout/student-shell';
 import { RegisterStudentServiceWorker } from '@/components/student/register-student-sw';
 
 export const metadata: Metadata = {
-  title: 'Student Portal | Excellence Online College',
-  description: 'Register units, pay fees, and manage your student profile at Excellence Online College.',
+  title: 'Student Portal | VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
+  description: 'Register units, pay fees, and manage your student profile at VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED.',
   manifest: '/student/manifest.webmanifest',
-  applicationName: 'Excellence Online College',
+  applicationName: 'VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
   appleWebApp: {
     capable: true,
-    title: 'Excellence Online College',
+    title: 'VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
     statusBarStyle: 'default',
   },
   icons: {
     icon: [
-      { url: '/logo.png', sizes: '1024x1024', type: 'image/png' },
+      { url: '/logo.png', sizes: '1024x683', type: 'image/png' },
       { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
       { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#003380',
+  themeColor: '#002060',
 };
 
 export default async function StudentPortalLayout({

@@ -19,7 +19,7 @@ function intakeName(student: Student) {
 
 export function buildExecutiveSummaryCsv(stats: DashboardStats, generatedAt: string) {
   return [
-    ['Excellence Online College — Executive Summary'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Executive Summary'],
     ['Generated', generatedAt],
     [],
     ['Metric', 'Value'],
@@ -36,7 +36,7 @@ export function buildExecutiveSummaryCsv(stats: DashboardStats, generatedAt: str
 
 export function buildStudentsByStatusCsv(byStatus: Record<string, number>, generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Students by Status'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Students by Status'],
     ['Generated', generatedAt],
     [],
     ['Status', 'Count'],
@@ -49,7 +49,7 @@ export function buildStudentsByStatusCsv(byStatus: Record<string, number>, gener
 
 export function buildStudentsByProgramCsv(byProgram: Record<string, number>, generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Students by Program'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Students by Program'],
     ['Generated', generatedAt],
     [],
     ['Program', 'Student count'],
@@ -62,7 +62,7 @@ export function buildStudentsByProgramCsv(byProgram: Record<string, number>, gen
 
 export function buildStudentRegisterCsv(students: Student[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Student Register'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Student Register'],
     ['Generated', generatedAt],
     [],
     [
@@ -107,7 +107,7 @@ export function buildFeeSummaryCsv(
   generatedAt: string
 ) {
   const rows: string[][] = [
-    ['Excellence Online College — Fee Collection Summary'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Fee Collection Summary'],
     ['Generated', generatedAt],
     [],
     ['Total revenue collected (KES)', String(stats.totalRevenue)],
@@ -124,7 +124,7 @@ export function buildFeeSummaryCsv(
 
 export function buildFeeLedgerCsv(fees: FeePayment[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Fee Payments Ledger'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Fee Payments Ledger'],
     ['Generated', generatedAt],
     [],
     [
@@ -169,7 +169,7 @@ export function buildFeeLedgerCsv(fees: FeePayment[], generatedAt: string) {
 
 export function buildProgramsCsv(programs: Program[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Programs'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Programs'],
     ['Generated', generatedAt],
     [],
     ['Code', 'Name', 'Duration (months)', 'Tuition fee (KES)', 'Active', 'Description'],
@@ -191,7 +191,7 @@ export function buildProgramsCsv(programs: Program[], generatedAt: string) {
 
 export function buildCoursesCsv(courses: Course[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Courses'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Courses'],
     ['Generated', generatedAt],
     [],
     ['Code', 'Name', 'Program', 'Credits', 'Unit fee (KES)', 'Active', 'Instructor'],
@@ -214,7 +214,7 @@ export function buildCoursesCsv(courses: Course[], generatedAt: string) {
 
 export function buildEnrollmentsCsv(enrollments: Enrollment[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Enrollments'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Enrollments'],
     ['Generated', generatedAt],
     [],
     [
@@ -253,7 +253,7 @@ export function buildEnrollmentsCsv(enrollments: Enrollment[], generatedAt: stri
 
 export function buildAttendanceCsv(attendance: Attendance[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Attendance'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Attendance'],
     ['Generated', generatedAt],
     [],
     ['Date', 'Student', 'Admission number', 'Course', 'Status', 'Notes'],
@@ -283,7 +283,7 @@ export function buildAttendanceCsv(attendance: Attendance[], generatedAt: string
 
 export function buildActiveStudentsCsv(students: Student[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Active Students'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Active Students'],
     ['Generated', generatedAt],
     [],
     ['Admission number', 'First name', 'Last name', 'Email', 'Phone', 'Program', 'Enrollment date'],
@@ -306,7 +306,7 @@ export function buildActiveStudentsCsv(students: Student[], generatedAt: string)
 
 export function buildInactiveStudentsCsv(students: Student[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Inactive Students'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Inactive Students'],
     ['Generated', generatedAt],
     [],
     ['Admission number', 'First name', 'Last name', 'Email', 'Phone', 'Program', 'Enrollment date'],
@@ -329,7 +329,7 @@ export function buildInactiveStudentsCsv(students: Student[], generatedAt: strin
 
 export function buildGraduatedStudentsCsv(students: Student[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Graduated Students'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Graduated Students'],
     ['Generated', generatedAt],
     [],
     ['Admission number', 'First name', 'Last name', 'Email', 'Phone', 'Program', 'Enrollment date'],
@@ -352,7 +352,7 @@ export function buildGraduatedStudentsCsv(students: Student[], generatedAt: stri
 
 export function buildWithdrawnStudentsCsv(students: Student[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Withdrawn Students'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Withdrawn Students'],
     ['Generated', generatedAt],
     [],
     ['Admission number', 'First name', 'Last name', 'Email', 'Phone', 'Program', 'Enrollment date'],
@@ -375,7 +375,7 @@ export function buildWithdrawnStudentsCsv(students: Student[], generatedAt: stri
 
 export function buildStudentContactListCsv(students: Student[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Student Contact List'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Student Contact List'],
     ['Generated', generatedAt],
     [],
     ['Admission number', 'First name', 'Last name', 'Phone', 'Email', 'Program'],
@@ -397,7 +397,7 @@ export function buildStudentContactListCsv(students: Student[], generatedAt: str
 
 export function buildIncompleteProfilesCsv(students: Student[], issues: string[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Incomplete Student Profiles'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Incomplete Student Profiles'],
     ['Generated', generatedAt],
     [],
     ['Admission number', 'First name', 'Last name', 'Missing information', 'Email', 'Phone'],
@@ -420,7 +420,7 @@ export function buildIncompleteProfilesCsv(students: Student[], issues: string[]
 
 export function buildOutstandingFeesCsv(fees: FeePayment[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Outstanding Fees Report'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Outstanding Fees Report'],
     ['Generated', generatedAt],
     [],
     ['Student', 'Admission number', 'Term', 'Total required (KES)', 'Paid (KES)', 'Balance (KES)', 'Status'],
@@ -445,7 +445,7 @@ export function buildOutstandingFeesCsv(fees: FeePayment[], generatedAt: string)
 
 export function buildZeroPaymentStudentsCsv(fees: FeePayment[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Students With Zero Payment'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Students With Zero Payment'],
     ['Generated', generatedAt],
     [],
     ['Student', 'Admission number', 'Term', 'Total required (KES)', 'Paid (KES)', 'Balance (KES)', 'Status'],
@@ -470,7 +470,7 @@ export function buildZeroPaymentStudentsCsv(fees: FeePayment[], generatedAt: str
 
 export function buildPartiallyPaidStudentsCsv(fees: FeePayment[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Partially Paid Students'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Partially Paid Students'],
     ['Generated', generatedAt],
     [],
     ['Student', 'Admission number', 'Term', 'Total required (KES)', 'Paid (KES)', 'Balance (KES)', 'Status'],
@@ -495,7 +495,7 @@ export function buildPartiallyPaidStudentsCsv(fees: FeePayment[], generatedAt: s
 
 export function buildFullyPaidStudentsCsv(fees: FeePayment[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Fully Paid Students'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Fully Paid Students'],
     ['Generated', generatedAt],
     [],
     ['Student', 'Admission number', 'Term', 'Total required (KES)', 'Paid (KES)', 'Balance (KES)', 'Status'],
@@ -520,7 +520,7 @@ export function buildFullyPaidStudentsCsv(fees: FeePayment[], generatedAt: strin
 
 export function buildFeeCollectionByDateCsv(data: Record<string, { count: number; total: number }>, generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Fee Collection by Date'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Fee Collection by Date'],
     ['Generated', generatedAt],
     [],
     ['Date', 'Transactions', 'Total collected (KES)'],
@@ -538,7 +538,7 @@ export function buildFeeCollectionByProgramCsv(
   generatedAt: string
 ) {
   const rows: string[][] = [
-    ['Excellence Online College — Fee Collection by Program'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Fee Collection by Program'],
     ['Generated', generatedAt],
     [],
     ['Program', 'Expected (KES)', 'Collected (KES)', 'Outstanding (KES)', 'Collection %', 'Students'],
@@ -562,7 +562,7 @@ export function buildFeeCollectionByProgramCsv(
 
 export function buildFeeCollectionByMethodCsv(data: Record<string, { count: number; total: number }>, generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Fee Collection by Payment Method'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Fee Collection by Payment Method'],
     ['Generated', generatedAt],
     [],
     ['Payment method', 'Transactions', 'Total collected (KES)'],
@@ -577,7 +577,7 @@ export function buildFeeCollectionByMethodCsv(data: Record<string, { count: numb
 
 export function buildIntakeSummaryCsv(data: Record<string, { count: number }>, generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Intake Summary'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Intake Summary'],
     ['Generated', generatedAt],
     [],
     ['Intake', 'Students'],
@@ -595,7 +595,7 @@ export function buildProgramEnrollmentSummaryCsv(
   generatedAt: string
 ) {
   const rows: string[][] = [
-    ['Excellence Online College — Program Enrollment Summary'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Program Enrollment Summary'],
     ['Generated', generatedAt],
     [],
     ['Program', 'Active students', 'Total enrollments'],
@@ -610,7 +610,7 @@ export function buildProgramEnrollmentSummaryCsv(
 
 export function buildDataQualityStudentsWithoutProgramsCsv(students: Student[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Students Without Programs'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Students Without Programs'],
     ['Generated', generatedAt],
     [],
     ['Admission number', 'First name', 'Last name', 'Email', 'Enrollment date'],
@@ -631,7 +631,7 @@ export function buildDataQualityStudentsWithoutProgramsCsv(students: Student[], 
 
 export function buildDataQualityStudentsWithoutIntakeCsv(students: Student[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Students Without Intake'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Students Without Intake'],
     ['Generated', generatedAt],
     [],
     ['Admission number', 'First name', 'Last name', 'Email', 'Enrollment date'],
@@ -652,7 +652,7 @@ export function buildDataQualityStudentsWithoutIntakeCsv(students: Student[], ge
 
 export function buildDataQualityStudentsWithoutPhoneCsv(students: Student[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Students Without Phone Numbers'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Students Without Phone Numbers'],
     ['Generated', generatedAt],
     [],
     ['Admission number', 'First name', 'Last name', 'Email', 'Program'],
@@ -673,7 +673,7 @@ export function buildDataQualityStudentsWithoutPhoneCsv(students: Student[], gen
 
 export function buildDataQualityStudentsWithoutEmailCsv(students: Student[], generatedAt: string) {
   const rows: string[][] = [
-    ['Excellence Online College — Students Without Email Addresses'],
+    ['VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED — Students Without Email Addresses'],
     ['Generated', generatedAt],
     [],
     ['Admission number', 'First name', 'Last name', 'Phone', 'Program'],

@@ -25,7 +25,7 @@ export default async function AdmissionCompletePage() {
             </div>
           </div>
           <h2 className="text-center text-xl font-semibold text-slate-900 mb-6">
-            Welcome to Excellence Online College!
+            Welcome to VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED!
           </h2>
           
           <div className="space-y-3">

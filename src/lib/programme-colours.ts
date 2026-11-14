@@ -1,5 +1,5 @@
 /**
- * Programme Colour System for Excellence Online College
+ * Programme Colour System for VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED
  * Based on existing college theme colours
  */
 
@@ -11,28 +11,28 @@ export interface ProgrammeColour {
   badge: string;
 }
 
-// Excellence Online College Theme-Based Colour Palette
+// VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED Theme-Based Colour Palette
 const THEME_COLOURS: ProgrammeColour[] = [
   {
     name: 'Primary Blue',
-    border: '#003380',
+    border: '#002060',
     background: '#eef2f9',
-    text: '#003380',
-    badge: '#003380',
+    text: '#002060',
+    badge: '#002060',
   },
   {
     name: 'Accent Gold',
-    border: '#e1a916',
+    border: '#f0a808',
     background: '#fef9ec',
-    text: '#e1a916',
-    badge: '#e1a916',
+    text: '#f0a808',
+    badge: '#f0a808',
   },
   {
     name: 'Deep Navy',
-    border: '#1e3a5f',
+    border: '#1e3a66',
     background: '#f0f4f8',
-    text: '#1e3a5f',
-    badge: '#1e3a5f',
+    text: '#1e3a66',
+    badge: '#1e3a66',
   },
   {
     name: 'Slate Blue',
@@ -83,19 +83,19 @@ const CPA_I_COLOUR: ProgrammeColour = {
 // Dedicated colour for CIFA programme
 const CIFA_COLOUR: ProgrammeColour = {
   name: 'CIFA Dedicated',
-  border: '#e1a916', // Accent gold for CIFA
+  border: '#f0a808', // Accent gold for CIFA
   background: '#fef9ec',
-  text: '#e1a916',
-  badge: '#e1a916',
+  text: '#f0a808',
+  badge: '#f0a808',
 };
 
 // Dedicated colour for CPA-F programme (matches CIFA)
 const CPA_F_COLOUR: ProgrammeColour = {
   name: 'CPA-F Dedicated',
-  border: '#e1a916', // Same accent gold as CIFA
+  border: '#f0a808', // Same accent gold as CIFA
   background: '#fef9ec',
-  text: '#e1a916',
-  badge: '#e1a916',
+  text: '#f0a808',
+  badge: '#f0a808',
 };
 
 /**
@@ -172,10 +172,10 @@ export function getProgrammeColourStyles(programmeId: string | null | undefined,
  */
 export const SHARED_CLASS_COLOUR: ProgrammeColour = {
   name: 'Shared Class',
-  border: '#e1a916', // Accent gold
+  border: '#f0a808', // Accent gold
   background: '#fef9ec', // Accent light
-  text: '#e1a916',
-  badge: '#e1a916',
+  text: '#f0a808',
+  badge: '#f0a808',
 };
 
 /**

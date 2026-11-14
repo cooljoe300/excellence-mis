@@ -70,7 +70,7 @@ export function InstallAppIosModal({
               3
             </span>
             <span>
-              Tap <strong>Add</strong>. The Excellence Online College app will appear on your home
+              Tap <strong>Add</strong>. The VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED app will appear on your home
               screen with the college logo.
             </span>
           </li>

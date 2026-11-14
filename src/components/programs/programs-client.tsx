@@ -41,7 +41,7 @@ export function ProgramsClient({ programs }: { programs: Program[] }) {
     <div>
       <PageHeader
         title="Programs"
-        description="Academic programs offered at Excellence Online College"
+        description="Academic programs offered at VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED"
         action={<Button onClick={() => setShowForm(true)}>+ Add Program</Button>}
       />
 

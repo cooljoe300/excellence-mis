@@ -12,7 +12,7 @@ const CARD_CLASS =
 const CARD_STYLE = { aspectRatio: '1.586 / 1' as const };
 
 const PROPERTY_NOTICE =
-  'This Card is the property of Excellence Online College and should be surrendered on expiry or on demand';
+  'This Card is the property of VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED and should be surrendered on expiry or on demand';
 
 function StudentIdCardFront({
   student,
@@ -28,10 +28,10 @@ function StudentIdCardFront({
 
   return (
     <div className={CARD_CLASS} style={CARD_STYLE}>
-      <div className="bg-gradient-to-r from-[#003380] to-[#004a99] px-4 py-2.5 text-white">
+      <div className="bg-gradient-to-r from-[#002060] to-[#003e85] px-4 py-2.5 text-white">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <p className="text-[9px] font-medium uppercase tracking-widest text-[#e1a916]">
+            <p className="text-[9px] font-medium uppercase tracking-widest text-[#f0a808]">
               {SCHOOL_NAME}
             </p>
             <p className="text-xs font-bold">Student Identification Card</p>
@@ -103,8 +103,8 @@ function StudentIdCardFront({
 function StudentIdCardBack() {
   return (
     <div className={`${CARD_CLASS} flex h-full flex-col`} style={CARD_STYLE}>
-      <div className="shrink-0 bg-gradient-to-r from-[#003380] to-[#004a99] px-4 py-1.5 text-center text-white">
-        <p className="text-[9px] font-medium uppercase tracking-widest text-[#e1a916]">
+      <div className="shrink-0 bg-gradient-to-r from-[#002060] to-[#003e85] px-4 py-1.5 text-center text-white">
+        <p className="text-[9px] font-medium uppercase tracking-widest text-[#f0a808]">
           Official College Information
         </p>
       </div>
@@ -117,7 +117,7 @@ function StudentIdCardBack() {
           height={50}
           className="h-10 w-auto object-contain"
         />
-        <p className="mt-1.5 text-sm font-bold leading-tight text-[#003380]">{SCHOOL_NAME}</p>
+        <p className="mt-1.5 text-sm font-bold leading-tight text-[#002060]">{SCHOOL_NAME}</p>
         <p className="mt-1 text-[10px] text-slate-600">{SCHOOL_ADDRESS}</p>
         <p className="text-[10px] text-slate-600">{SCHOOL_WEBSITE}</p>
       </div>

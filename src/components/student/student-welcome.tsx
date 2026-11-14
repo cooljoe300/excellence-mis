@@ -25,7 +25,7 @@ export function StudentWelcome({ student }: StudentWelcomeProps) {
               {greeting}, {student.first_name} 👋
             </h1>
             <p className="mt-1 text-slate-600">
-              Welcome back to Excellence Online College.
+              Welcome back to VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED.
             </p>
           </div>
           

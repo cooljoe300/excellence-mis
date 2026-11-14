@@ -25,7 +25,7 @@ export function AdmissionStamp({ className = '' }: AdmissionStampProps) {
       <div className="relative w-full h-full">
         <Image
           src="/eoc.png"
-          alt="Excellence Online College Admissions Office Stamp"
+          alt="VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED Admissions Office Stamp"
           width={170}
           height={113}
           className="w-full h-full object-contain"

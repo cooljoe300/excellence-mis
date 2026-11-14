@@ -20,7 +20,7 @@ export default async function StudentIdCardPage() {
       admission: admissionNumber,
       name: fullName,
       email: student.email,
-      college: 'Excellence Online College',
+      college: 'VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
     }),
     { width: 120, margin: 1 }
   );

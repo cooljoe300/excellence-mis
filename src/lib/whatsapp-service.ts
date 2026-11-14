@@ -145,7 +145,7 @@ class WhatsAppService {
 
   // Format pending approval message
   private formatPendingApprovalMessage(data: Record<string, string>): string {
-    return `*EXCELLENCE ONLINE COLLEGE*
+    return `*VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED*
 
 🔔 *Payment Approval Required*
 
@@ -167,7 +167,7 @@ ${data.review_link}`;
 
   // Format approved message
   private formatApprovedMessage(data: Record<string, string>): string {
-    return `*EXCELLENCE ONLINE COLLEGE*
+    return `*VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED*
 
 ✅ *Payment Approved*
 
@@ -185,12 +185,12 @@ Receipt No: ${data.receipt_number}
 
 Thank you for your payment.
 
-Excellence Online College`;
+VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
   }
 
   // Format rejected message
   private formatRejectedMessage(data: Record<string, string>): string {
-    return `*EXCELLENCE ONLINE COLLEGE*
+    return `*VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED*
 
 ❌ *Payment Requires Attention*
 
@@ -207,7 +207,7 @@ ${data.rejection_reason}
 
 Please contact the Finance Office or submit the correct payment information.
 
-Excellence Online College`;
+VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
   }
 
   // Send message via appropriate provider

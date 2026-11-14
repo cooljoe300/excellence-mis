@@ -69,8 +69,8 @@ export function ProgrammeLegend({ programmes, timetables, showCompact = false }:
             <div
               className="h-3 w-3 rounded-full"
               style={{
-                backgroundColor: '#e1a916',
-                border: '2px solid #e1a916',
+                backgroundColor: '#f0a808',
+                border: '2px solid #f0a808',
               }}
             />
             <span className="text-xs text-slate-700">

@@ -787,7 +787,7 @@ export function StudentFeesClient({
   return (
     <div className="space-y-4">
       {/* Hero */}
-      <section className="relative overflow-hidden rounded-xl bg-gradient-to-br from-[#003380] via-blue-800 to-indigo-900 p-4 text-white shadow-lg sm:p-5">
+      <section className="relative overflow-hidden rounded-xl bg-gradient-to-br from-[#002060] via-blue-800 to-indigo-900 p-4 text-white shadow-lg sm:p-5">
         <div className="pointer-events-none absolute -right-6 -top-6 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
         <div className="pointer-events-none absolute -bottom-8 -left-6 h-40 w-40 rounded-full bg-blue-400/20 blur-3xl" />
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">

@@ -263,7 +263,7 @@ export default function StudentsPage() {
     
     const message = `Hello ${loginDetails.firstName} ${loginDetails.lastName},
 
-Your Excellence Online College Student Portal login details have been reset.
+Your VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED Student Portal login details have been reset.
 
 Student Portal Login Details:
 
@@ -276,7 +276,7 @@ Student Portal: ${window.location.origin}/student
 Please log in using the temporary password. For security purposes, you will be required to create a new password immediately after your first login.
 
 Regards,
-Excellence Online College`;
+VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
     
     const encodedMessage = encodeURIComponent(message);
     const whatsappUrl = `https://wa.me/${formattedPhone}?text=${encodedMessage}`;
@@ -469,7 +469,7 @@ Excellence Online College`;
                 setNeverOnly(e.target.checked);
                 setSelectedIds(new Set());
               }}
-              className="h-4 w-4 rounded border-slate-300 accent-[#1e3a8a]"
+              className="h-4 w-4 rounded border-slate-300 accent-[#1d3d8f]"
             />
             Only students who never signed in
           </label>
@@ -519,7 +519,7 @@ Excellence Online College`;
                     disabled={sortedStudents.length === 0}
                     aria-label="Select all students"
                     title="Select all students in this view"
-                    className="h-4 w-4 rounded border-slate-300 accent-[#1e3a8a]"
+                    className="h-4 w-4 rounded border-slate-300 accent-[#1d3d8f]"
                   />
                 </th>
                 <th className="px-4 py-2 text-left font-medium text-slate-500 w-16">S/N</th>
@@ -550,7 +550,7 @@ Excellence Online College`;
                       checked={selectedIds.has(student.id)}
                       onChange={() => toggleSelected(student.id)}
                       aria-label={`Select ${student.first_name} ${student.last_name}`}
-                      className="h-4 w-4 rounded border-slate-300 accent-[#1e3a8a]"
+                      className="h-4 w-4 rounded border-slate-300 accent-[#1d3d8f]"
                     />
                   </td>
                   <td className="px-4 py-2 text-slate-600">{index + 1}</td>

@@ -93,7 +93,7 @@ export function LoginForm() {
 
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Welcome back</h1>
         <p className="mt-2 text-sm text-muted">
-          {nextPath ? 'Sign in to continue to your requested page' : 'Sign in to your Excellence Online account'}
+          {nextPath ? 'Sign in to continue to your requested page' : 'Sign in to your VIRTUAL & LEADERSHIP EXCELLENCE account'}
         </p>
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-4">
@@ -139,10 +139,10 @@ export function LoginForm() {
 
 export function LoginHero() {
   return (
-    <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-[#002654] via-[#003380] to-[#004a99] p-12 flex-col justify-between text-white relative overflow-hidden">
+    <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-[#001a45] via-[#002060] to-[#003e85] p-12 flex-col justify-between text-white relative overflow-hidden">
       <div className="absolute inset-0 opacity-10">
         <div className="absolute top-20 left-10 h-64 w-64 rounded-full bg-white blur-3xl" />
-        <div className="absolute bottom-20 right-10 h-48 w-48 rounded-full bg-[#e1a916] blur-3xl" />
+        <div className="absolute bottom-20 right-10 h-48 w-48 rounded-full bg-[#f0a808] blur-3xl" />
       </div>
 
       <div className="relative rounded-xl bg-white px-4 py-3 inline-flex">
@@ -166,8 +166,8 @@ export function LoginHero() {
             { icon: GraduationCap, text: 'Fees, ID cards & reporting' },
           ].map(({ icon: Icon, text }) => (
             <div key={text} className="flex items-center gap-3 text-slate-200">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#e1a916]/20">
-                <Icon className="h-4 w-4 text-[#e1a916]" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#f0a808]/20">
+                <Icon className="h-4 w-4 text-[#f0a808]" />
               </div>
               <span className="text-sm">{text}</span>
             </div>
@@ -175,7 +175,7 @@ export function LoginHero() {
         </div>
       </div>
 
-      <p className="relative text-sm text-blue-300">© 2026 Excellence Online College</p>
+      <p className="relative text-sm text-blue-300">© 2026 VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED</p>
     </div>
   );
 }

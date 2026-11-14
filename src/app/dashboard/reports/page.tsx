@@ -23,7 +23,7 @@ function ReportsError() {
     <div>
       <PageHeader
         title="Reports & Analytics"
-        description="Generate, view, filter and export Excellence Online College reports."
+        description="Generate, view, filter and export VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED reports."
       />
       <Alert variant="error">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -91,7 +91,7 @@ export default async function ReportsPage({
         <div className="no-print">
           <PageHeader
             title="Reports & Analytics"
-            description="Generate, view, filter and export Excellence Online College reports."
+            description="Generate, view, filter and export VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED reports."
           />
         </div>
         {activeCategoryKey ? (

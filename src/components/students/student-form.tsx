@@ -254,10 +254,10 @@ export function StudentForm({
 
   function sendLoginDetailsEmail() {
     if (!loginDetails) return;
-    const subject = encodeURIComponent('Excellence Online College – Student Portal Login Details');
+    const subject = encodeURIComponent('VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED – Student Portal Login Details');
     const body = encodeURIComponent(`Dear Student,
 
-You have been successfully registered as a student at Excellence Online College.
+You have been successfully registered as a student at VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED.
 
 Your Student Portal login details are:
 
@@ -270,7 +270,7 @@ Please log in to the Student Portal and change your password after your first lo
 
 Regards,
 Admissions Office
-Excellence Online College`);
+VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`);
     window.open(`mailto:${loginDetails.email}?subject=${subject}&body=${body}`);
   }
 
@@ -308,7 +308,7 @@ Excellence Online College`);
     
     const message = `Hello ${loginDetails.firstName} ${loginDetails.lastName},
 
-Your Excellence Online College Student Portal account has been created successfully.
+Your VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED Student Portal account has been created successfully.
 
 Student Portal Login Details:
 
@@ -321,7 +321,7 @@ Student Portal: ${window.location.origin}/student
 Please log in using the temporary password. For security purposes, you will be required to create a new password immediately after your first login.
 
 Regards,
-Excellence Online College`;
+VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
     
     const encodedMessage = encodeURIComponent(message);
     const whatsappUrl = `https://wa.me/${formattedPhone}?text=${encodedMessage}`;

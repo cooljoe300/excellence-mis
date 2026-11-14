@@ -56,18 +56,18 @@ export function InstallAppPrompt() {
           role="dialog"
           aria-label="Install app"
         >
-        <div className="mx-auto flex max-w-lg items-center gap-3 rounded-xl border border-[#e1a916]/40 bg-[#003380] p-3 text-white shadow-elevated">
+        <div className="mx-auto flex max-w-lg items-center gap-3 rounded-xl border border-[#f0a808]/40 bg-[#002060] p-3 text-white shadow-elevated">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white p-1">
             <Image
               src="/logo.png"
-              alt="Excellence Online College"
+              alt="VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED"
               width={40}
               height={40}
               className="h-full w-full object-contain"
             />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold leading-tight">Install Excellence Online College</p>
+            <p className="text-sm font-semibold leading-tight">Install VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED</p>
             <p className="mt-0.5 text-xs text-blue-100">
               {canNativeInstall
                 ? 'Install the college app on your phone — fees, units, and your ID card in one tap.'
@@ -80,7 +80,7 @@ export function InstallAppPrompt() {
             type="button"
             size="sm"
             onClick={handleInstall}
-            className="shrink-0 border-0 bg-[#e1a916] text-[#003380] hover:bg-[#f0bc2a]"
+            className="shrink-0 border-0 bg-[#f0a808] text-[#002060] hover:bg-[#f6c945]"
           >
             <Download className="h-4 w-4" />
             Install

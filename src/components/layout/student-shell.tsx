@@ -43,7 +43,7 @@ export function StudentShell({
               <Menu className="h-5 w-5" />
             </button>
             <div>
-              <p className="text-sm font-semibold text-slate-900">Excellence Online</p>
+              <p className="text-sm font-semibold text-slate-900">VIRTUAL & LEADERSHIP EXCELLENCE</p>
               <p className="text-xs text-muted">Student MIS</p>
             </div>
           </div>
@@ -56,7 +56,7 @@ export function StudentShell({
         {/* Desktop header */}
         <header className="hidden lg:flex items-center justify-between border-b border-border bg-white px-6 py-3 shrink-0">
           <div>
-            <p className="text-sm font-semibold text-slate-900">Excellence Online College</p>
+            <p className="text-sm font-semibold text-slate-900">VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED</p>
             <p className="text-xs text-muted">Student Portal</p>
           </div>
           <div className="flex items-center gap-2">

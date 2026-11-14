@@ -184,7 +184,7 @@ export function StudentDeregistrationForm({
                 <div>
                   <p className="text-sm font-medium text-slate-900">Withdraw from the college</p>
                   <p className="mt-1 text-xs text-slate-600">
-                    Leave Excellence Online College. All units dropped if approved.
+                    Leave VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED. All units dropped if approved.
                   </p>
                 </div>
               </label>

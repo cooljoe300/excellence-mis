@@ -135,7 +135,7 @@ export function AddUserDialog({ currentUserId, currentUserRole, onUserCreated }:
 
   const getCredentialsText = () => {
     if (!createdUser) return '';
-    return `Welcome to Excellence Online College.
+    return `Welcome to VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED.
 
 Your account has been created.
 

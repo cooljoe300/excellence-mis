@@ -3,10 +3,10 @@ import { NextResponse } from 'next/server';
 export function GET() {
   const manifest = {
     id: '/student',
-    name: 'Excellence Online College',
-    short_name: 'EOC Student',
+    name: 'VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
+    short_name: 'VLE Student',
     description:
-      'Excellence Online College student portal — register units, pay fees, view your ID card, and manage your profile.',
+      'VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED student portal — register units, pay fees, view your ID card, and manage your profile.',
     lang: 'en',
     dir: 'ltr',
     start_url: '/student?source=pwa',
@@ -15,13 +15,13 @@ export function GET() {
     display_override: ['standalone', 'minimal-ui'],
     orientation: 'portrait-primary',
     background_color: '#ffffff',
-    theme_color: '#003380',
+    theme_color: '#002060',
     categories: ['education'],
     prefer_related_applications: false,
     icons: [
       {
         src: '/logo.png',
-        sizes: '1024x1024',
+        sizes: '1024x683',
         type: 'image/png',
         purpose: 'any',
       },

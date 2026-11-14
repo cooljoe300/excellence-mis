@@ -29,23 +29,23 @@ export function InstallAppCard() {
 
   return (
     <>
-      <div className="mb-8 overflow-hidden rounded-xl border border-[#e1a916]/40 bg-gradient-to-br from-[#003380] via-[#003380] to-[#004a99] text-white shadow-sm">
+      <div className="mb-8 overflow-hidden rounded-xl border border-[#f0a808]/40 bg-gradient-to-br from-[#002060] via-[#002060] to-[#003e85] text-white shadow-sm">
         <div className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white p-1.5">
               <Image
                 src="/logo.png"
-                alt="Excellence Online College"
+                alt="VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED"
                 width={48}
                 height={48}
                 className="h-full w-full object-contain"
               />
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#e1a916]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#f0a808]">
                 Get the app
               </p>
-              <h2 className="mt-1 text-lg font-bold">Install Excellence Online College on your phone</h2>
+              <h2 className="mt-1 text-lg font-bold">Install VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED on your phone</h2>
               <p className="mt-1 text-sm text-blue-100">
                 {androidChrome
                   ? 'Install the student portal as an app on your phone — tap Install to use Chrome’s direct install.'
@@ -58,14 +58,14 @@ export function InstallAppCard() {
             <Button
               type="button"
               onClick={handleInstall}
-              className="shrink-0 bg-[#e1a916] text-[#003380] hover:bg-[#f0bc2a] border-0 shadow-md"
+              className="shrink-0 bg-[#f0a808] text-[#002060] hover:bg-[#f6c945] border-0 shadow-md"
             >
               <Download className="h-4 w-4" />
               Install app
             </Button>
           ) : (
             <div className="flex shrink-0 items-center gap-2 rounded-lg bg-white/10 px-4 py-3 text-sm text-blue-100">
-              <Smartphone className="h-5 w-5 text-[#e1a916]" />
+              <Smartphone className="h-5 w-5 text-[#f0a808]" />
               Open on your phone to install
             </div>
           )}
@@ -74,7 +74,7 @@ export function InstallAppCard() {
         <ul className="grid gap-2 border-t border-white/10 px-6 py-4 sm:grid-cols-3">
           {benefits.map((benefit) => (
             <li key={benefit} className="flex items-center gap-2 text-sm text-blue-100">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#e1a916]" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#f0a808]" />
               {benefit}
             </li>
           ))}

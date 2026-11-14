@@ -52,7 +52,7 @@ export function ReportPrintDocument({ table }: { table: ReportTable }) {
       )}
 
       <footer className="mt-6 border-t border-slate-200 pt-3 text-center text-[10px] text-slate-500">
-        EXCELLENCE ONLINE COLLEGE · Official report · {new Date().toLocaleString()}
+        VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED · Official report · {new Date().toLocaleString()}
       </footer>
     </div>
   );

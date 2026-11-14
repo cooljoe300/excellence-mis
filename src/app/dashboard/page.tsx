@@ -230,7 +230,7 @@ export default async function DashboardPage() {
               {greeting}, {userName}
             </h1>
             <p className="text-slate-600">
-              Here's what's happening at Excellence Online College today.
+              Here's what's happening at VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED today.
             </p>
           </div>
           <div className="text-sm text-slate-500">{currentDate}</div>

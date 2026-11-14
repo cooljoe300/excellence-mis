@@ -156,7 +156,7 @@ export function FeePaymentReceiptDocument({
       )}
 
       <footer className="mt-8 border-t border-slate-200 pt-4 text-center text-xs text-slate-400">
-        Official payment receipt — Excellence Online College
+        Official payment receipt — VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED
       </footer>
     </div>
   );

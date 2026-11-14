@@ -2,9 +2,9 @@ import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-export const SCHOOL_NAME = 'Excellence Online College';
-export const SCHOOL_NAME_OFFICIAL = 'EXCELLENCE ONLINE COLLEGE';
-export const SCHOOL_TAGLINE = 'Excellence Through Quality Education';
+export const SCHOOL_NAME = 'VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED';
+export const SCHOOL_NAME_OFFICIAL = 'VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED';
+export const SCHOOL_TAGLINE = 'Learn • Lead • Excel';
 export const SCHOOL_CAMPUS = 'Main Campus';
 export const SCHOOL_CITY = 'Nairobi';
 export const SCHOOL_COUNTRY = 'Kenya';
@@ -78,6 +78,7 @@ export function DocumentLetterhead({
           />
           <div>
             <p className="text-lg font-bold leading-tight text-slate-900">{SCHOOL_NAME}</p>
+            <p className="mt-0.5 text-[10px] font-medium tracking-wide text-slate-600">{SCHOOL_TAGLINE}</p>
             <p className="mt-0.5 text-xs text-slate-500">{SCHOOL_ADDRESS}</p>
             <p className="text-xs text-slate-500">{SCHOOL_WEBSITE}</p>
           </div>

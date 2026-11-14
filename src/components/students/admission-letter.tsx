@@ -30,8 +30,8 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
 
   // Institution details
   const institution = {
-    name: 'EXCELLENCE ONLINE COLLEGE',
-    tagline: 'Excellence Through Quality Education',
+    name: 'VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
+    tagline: 'Learn • Lead • Excel',
     address: 'Main Campus',
     city: 'Nairobi',
     country: 'Kenya',
@@ -76,13 +76,13 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
       const subject = encodeURIComponent(`Admission Letter - ${admissionNumber}`);
       const body = encodeURIComponent(
         `Dear ${student.first_name} ${student.last_name},\n\n` +
-        `Congratulations on your admission to Excellence Online College!\n\n` +
+        `Congratulations on your admission to VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED!\n\n` +
         `Your admission number is: ${admissionNumber}\n` +
         `Programme: ${program?.name}\n\n` +
         `Please find your admission letter attached.\n\n` +
         `Best regards,\n` +
         `Admissions Office\n` +
-        `Excellence Online College`
+        `VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`
       );
       
       window.location.href = `mailto:${student.email}?subject=${subject}&body=${body}`;
@@ -99,12 +99,12 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
     try {
       const message = encodeURIComponent(
         `Dear ${student.first_name} ${student.last_name},\n\n` +
-        `Congratulations on your admission to Excellence Online College!\n\n` +
+        `Congratulations on your admission to VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED!\n\n` +
         `🎓 Admission Number: ${admissionNumber}\n` +
         `📚 Programme: ${program?.name}\n` +
         `📅 Intake: ${intake?.name}\n\n` +
         `Your admission letter has been generated. Please check your email or contact the admissions office.\n\n` +
-        `Excellence Online College\n` +
+        `VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED\n` +
         `📞 ${institution.phone}`
       );
       
@@ -144,7 +144,7 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
             <div className="flex justify-center mb-1">
               <Image
                 src="/logo.png"
-                alt="Excellence Online College Logo"
+                alt="VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED Logo"
                 width={50}
                 height={50}
                 className="h-12 w-12 object-contain"
@@ -191,7 +191,7 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
           <div className="text-[10px] text-slate-700 leading-relaxed mb-2">
             <p className="text-justify mb-2">
               We are pleased to inform you that you have been admitted to 
-              <span className="font-semibold"> Excellence Online College</span> to pursue 
+              <span className="font-semibold"> VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED</span> to pursue 
               <span className="font-semibold"> {program?.name || 'your chosen programme'}</span>{program?.code ? <span className="font-semibold">, {program.code}</span> : ''}.
             </p>
 
@@ -252,10 +252,10 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
           <div className="mb-2 p-2 bg-slate-50 border border-slate-200 rounded">
             <p className="font-semibold mb-1 text-[10px]">Online Learning Information:</p>
             <p className="mb-1 text-[10px] text-justify leading-relaxed">
-              As an online student, you will access learning resources, course materials, assignments, assessments, and academic communication through the <span className="font-semibold">Excellence Online College Student Portal and LMS</span>.
+              As an online student, you will access learning resources, course materials, assignments, assessments, and academic communication through the <span className="font-semibold">VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED Student Portal and LMS</span>.
             </p>
             <p className="mb-1 text-[10px] text-justify leading-relaxed">
-              Please <span className="font-semibold">create and complete your student account</span> using the registration details provided by <span className="font-semibold">Excellence Online College</span>. You are also required to create an account on the <span className="font-semibold">Excellence Online College LMS</span> at <a href="https://lms.excellenceonlinecollege.com/" target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">https://lms.excellenceonlinecollege.com/</a>.
+              Please <span className="font-semibold">create and complete your student account</span> using the registration details provided by <span className="font-semibold">VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED</span>. You are also required to create an account on the <span className="font-semibold">VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED LMS</span> at <a href="https://lms.excellenceonlinecollege.com/" target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">https://lms.excellenceonlinecollege.com/</a>.
             </p>
             <p className="text-[10px] text-justify leading-relaxed">
               All important academic updates, course registration, examinations, and learning activities will be communicated through the official online platforms. You are encouraged to familiarize yourself with the Student Portal and LMS and actively participate in all online learning activities.
@@ -265,7 +265,7 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
           {/* Closing */}
           <div className="mb-2">
             <p className="font-semibold text-[10px] text-justify leading-relaxed">
-              We welcome you to Excellence Online College and look forward to supporting you throughout your academic journey. We wish you success in your studies.
+              We welcome you to VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED and look forward to supporting you throughout your academic journey. We wish you success in your studies.
             </p>
           </div>
 
@@ -279,7 +279,7 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
               <div className="flex-1">
                 <div className="border-t border-slate-900 pt-1">
                   <p className="text-[10px] font-semibold text-slate-900">Admissions Officer / Registrar</p>
-                  <p className="text-[9px] text-slate-600">EXCELLENCE ONLINE COLLEGE</p>
+                  <p className="text-[9px] text-slate-600">VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED</p>
                 </div>
               </div>
               <div className="flex-shrink-0">
@@ -294,7 +294,7 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
               This is an official admission letter. For verification, contact the Admissions Office.
             </p>
             <p className="text-[9px] text-slate-500 mt-1">
-              Excellence Online College | A Premier Institution of Higher Learning
+              VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED | A Premier Institution of Higher Learning
             </p>
           </div>
         </div>

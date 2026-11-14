@@ -3,19 +3,19 @@
 :root {
   --background: #f4f6f9;
   --foreground: #0f172a;
-  --primary: #003380;
-  --primary-hover: #002966;
+  --primary: #002060;
+  --primary-hover: #002a63;
   --primary-light: #eef2f9;
-  --accent: #e1a916;
-  --accent-hover: #c99512;
+  --accent: #f0a808;
+  --accent-hover: #c98f06;
   --accent-light: #fef9ec;
   --surface: #ffffff;
   --border: #e2e8f0;
   --muted: #64748b;
-  --sidebar-bg: #003380;
-  --sidebar-border: #002966;
+  --sidebar-bg: #002060;
+  --sidebar-border: #002a63;
   --sidebar-text: #cbd5e1;
-  --sidebar-active: #e1a916;
+  --sidebar-active: #f0a808;
   --radius-card: 0.75rem;
   --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06);
   --shadow-elevated: 0 10px 15px -3px rgb(0 0 0 / 0.08), 0 4px 6px -4px rgb(0 0 0 / 0.08);
@@ -369,7 +369,7 @@ body *::after {
 }
 
 .programme-separator-thick {
-  border-top: 2px solid #003380;
+  border-top: 2px solid #002060;
   margin: 0.75rem 0;
 }
 
