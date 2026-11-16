@@ -59,10 +59,10 @@ export function InstallAppPrompt() {
         <div className="mx-auto flex max-w-lg items-center gap-3 rounded-xl border border-[#f0a808]/40 bg-[#002060] p-3 text-white shadow-elevated">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white p-1">
             <Image
-              src="/logo.png"
+              src="/logo-emblem.png"
               alt="VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED"
-              width={40}
-              height={40}
+              width={263}
+              height={199}
               className="h-full w-full object-contain"
             />
           </div>

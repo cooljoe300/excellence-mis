@@ -39,8 +39,8 @@ function StudentIdCardFront({
           <Image
             src="/logo.png"
             alt={SCHOOL_NAME}
-            width={44}
-            height={38}
+            width={720}
+            height={203}
             className="h-8 w-auto rounded bg-white px-1 py-0.5 object-contain"
           />
         </div>
@@ -113,8 +113,8 @@ function StudentIdCardBack() {
         <Image
           src="/logo.png"
           alt={SCHOOL_NAME}
-          width={56}
-          height={50}
+          width={720}
+          height={203}
           className="h-10 w-auto object-contain"
         />
         <p className="mt-1.5 text-sm font-bold leading-tight text-[#002060]">{SCHOOL_NAME}</p>

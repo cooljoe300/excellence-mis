@@ -21,7 +21,7 @@ export function GET() {
     icons: [
       {
         src: '/logo.png',
-        sizes: '1024x683',
+        sizes: '720x203',
         type: 'image/png',
         purpose: 'any',
       },

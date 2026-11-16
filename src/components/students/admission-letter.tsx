@@ -143,11 +143,11 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
           <div className="text-center mb-3 border-b-2 border-slate-900 pb-2">
             <div className="flex justify-center mb-1">
               <Image
-                src="/logo.png"
+                src="/logo-emblem.png"
                 alt="VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED Logo"
-                width={50}
-                height={50}
-                className="h-12 w-12 object-contain"
+                width={263}
+                height={199}
+                className="h-12 w-auto object-contain"
                 priority
               />
             </div>

@@ -16,9 +16,12 @@ const heights: Record<NonNullable<LogoProps['size']>, number> = {
   xl: 96,
 };
 
+// logo.png is a 720x203 horizontal lockup (~3.55:1)
+const ASPECT = 720 / 203;
+
 export function Logo({ size = 'md', className, href = '/login', priority = false }: LogoProps) {
   const height = heights[size];
-  const width = Math.round(height * 1.15);
+  const width = Math.round(height * ASPECT);
 
   const image = (
     <Image

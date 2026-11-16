@@ -29,11 +29,11 @@ export function CollegeOfficialLetterhead({
     >
       <div className={cn('flex justify-center', compact ? 'mb-0.5' : 'mb-1')}>
         <Image
-          src="/logo.png"
+          src="/logo-emblem.png"
           alt={SCHOOL_NAME}
-          width={compact ? 40 : 56}
-          height={compact ? 40 : 56}
-          className={cn('object-contain', compact ? 'h-10 w-10' : 'h-14 w-14')}
+          width={263}
+          height={199}
+          className={cn('object-contain', compact ? 'h-10 w-auto' : 'h-14 w-auto')}
         />
       </div>
       <p className={cn('font-bold leading-tight text-slate-900', compact ? 'text-base' : 'text-xl')}>
@@ -72,9 +72,9 @@ export function DocumentLetterhead({
           <Image
             src="/logo.png"
             alt={SCHOOL_NAME}
-            width={72}
-            height={72}
-            className="h-16 w-16 shrink-0 object-contain"
+            width={720}
+            height={203}
+            className="h-14 w-auto shrink-0 object-contain"
           />
           <div>
             <p className="text-lg font-bold leading-tight text-slate-900">{SCHOOL_NAME}</p>
