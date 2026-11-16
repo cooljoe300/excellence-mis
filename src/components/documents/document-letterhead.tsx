@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 
 export const SCHOOL_NAME = 'VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED';
 export const SCHOOL_NAME_OFFICIAL = 'VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED';
-export const SCHOOL_TAGLINE = 'Learn • Lead • Excel';
+export const SCHOOL_TAGLINE = 'Online College';
 export const SCHOOL_CAMPUS = 'Main Campus';
 export const SCHOOL_CITY = 'Nairobi';
 export const SCHOOL_COUNTRY = 'Kenya';

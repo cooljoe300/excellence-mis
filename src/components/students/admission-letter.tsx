@@ -31,7 +31,7 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
   // Institution details
   const institution = {
     name: 'VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
-    tagline: 'Learn • Lead • Excel',
+    tagline: 'Online College',
     address: 'Main Campus',
     city: 'Nairobi',
     country: 'Kenya',
