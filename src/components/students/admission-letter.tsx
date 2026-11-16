@@ -36,8 +36,8 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
     city: 'Nairobi',
     country: 'Kenya',
     phone: '+254 711 552570',
-    email: 'info@excellencecollege.ac.ke',
-    website: 'www.excellencecollege.ac.ke',
+    email: 'info@excellenceonlinecollege.com',
+    website: 'www.excellenceonlinecollege.com',
   };
 
   const department = program?.department || 'Business & ICT';

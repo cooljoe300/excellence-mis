@@ -10,8 +10,8 @@ export const SCHOOL_CITY = 'Nairobi';
 export const SCHOOL_COUNTRY = 'Kenya';
 export const SCHOOL_ADDRESS = 'Main Campus | Nairobi, Kenya';
 export const SCHOOL_PHONE = '+254 711 552570';
-export const SCHOOL_EMAIL = 'info@excellencecollege.ac.ke';
-export const SCHOOL_WEBSITE = 'www.excellencecollege.ac.ke';
+export const SCHOOL_EMAIL = 'info@excellenceonlinecollege.com';
+export const SCHOOL_WEBSITE = 'www.excellenceonlinecollege.com';
 
 export function CollegeOfficialLetterhead({
   documentTitle,
@@ -67,28 +67,26 @@ export function DocumentLetterhead({
 }) {
   return (
     <header className="document-letterhead border-b-2 border-slate-200 pb-5">
-      <div className="flex items-start justify-between gap-6">
-        <div className="flex items-center gap-4">
+      <div className="flex items-start justify-between gap-8">
+        <div className="min-w-0">
           <Image
             src="/logo.png"
             alt={SCHOOL_NAME}
             width={720}
             height={203}
-            className="h-14 w-auto shrink-0 object-contain"
+            className="h-11 w-auto object-contain"
           />
-          <div>
-            <p className="text-lg font-bold leading-tight text-slate-900">{SCHOOL_NAME}</p>
-            <p className="mt-0.5 text-[10px] font-medium tracking-wide text-slate-600">{SCHOOL_TAGLINE}</p>
-            <p className="mt-0.5 text-xs text-slate-500">{SCHOOL_ADDRESS}</p>
-            <p className="text-xs text-slate-500">{SCHOOL_WEBSITE}</p>
-          </div>
+          <p className="mt-2 text-[10px] font-medium tracking-wide text-slate-600">{SCHOOL_TAGLINE}</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {SCHOOL_ADDRESS} · {SCHOOL_WEBSITE}
+          </p>
         </div>
-        <div className="text-right">
-          <h1 className="text-xl font-bold text-slate-900">{documentTitle}</h1>
+        <div className="shrink-0 text-right">
+          <h1 className="text-xl font-bold leading-tight text-slate-900">{documentTitle}</h1>
           {documentSubtitle && (
             <p className="mt-0.5 text-sm text-slate-500">{documentSubtitle}</p>
           )}
-          {rightMeta && <div className="mt-2 text-sm text-slate-600">{rightMeta}</div>}
+          {rightMeta && <div className="mt-2 whitespace-nowrap text-sm text-slate-600">{rightMeta}</div>}
         </div>
       </div>
     </header>
