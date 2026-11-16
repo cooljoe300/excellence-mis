@@ -37,9 +37,9 @@ export function FinanceStamp({ className = '' }: FinanceStampProps) {
           <span 
             className="stamp-date absolute text-[10px] font-bold text-red-700 whitespace-nowrap"
             style={{ 
-              left: '50%', 
-              top: '50%', 
-              transform: 'translate(-50%, -50%)' 
+              left: '59.5%', 
+              top: '73%', 
+              transform: 'translate(-50%, -100%)' 
             }}
           >
             {currentDate}
@@ -52,9 +52,9 @@ export function FinanceStamp({ className = '' }: FinanceStampProps) {
         @media print {
           .stamp-date {
             position: absolute !important;
-            left: 50% !important;
-            top: 50% !important;
-            transform: translate(-50%, -50%) !important;
+            left: 59.5% !important;
+            top: 73% !important;
+            transform: translate(-50%, -100%) !important;
             text-align: center !important;
             white-space: nowrap !important;
           }
