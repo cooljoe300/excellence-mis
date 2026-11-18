@@ -275,6 +275,78 @@ export async function getSelectedUnitsForStudent(studentId: string): Promise<{
 /* Finalisation: payment verified -> student record + letter           */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Bill the units chosen on the application so a provisional student has a
+ * real fee balance to clear. Unit registration later reuses this invoice
+ * instead of billing the same courses twice.
+ */
+async function billAdmissionUnits(
+  admin: ReturnType<typeof createAdminClient>,
+  studentId: string,
+  application: AdmissionApplication
+) {
+  const units = (application.selected_units ?? []).filter(
+    (unit) => Number(unit.unit_fee ?? 0) > 0
+  );
+  if (units.length === 0) return;
+
+  const { data: term } = await admin
+    .from('academic_terms')
+    .select('id')
+    .eq('is_current', true)
+    .order('start_date', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!term?.id) return;
+
+  const { data: existingInvoice } = await admin
+    .from('fee_payments')
+    .select('id')
+    .eq('student_id', studentId)
+    .eq('term_id', term.id)
+    .limit(1)
+    .maybeSingle();
+  if (existingInvoice) return;
+
+  const { data: courses } = await admin
+    .from('courses')
+    .select('id')
+    .in(
+      'id',
+      units.map((unit) => unit.id)
+    );
+  const validCourseIds = new Set((courses ?? []).map((course) => course.id as string));
+  const billable = units.filter((unit) => validCourseIds.has(unit.id));
+  if (billable.length === 0) return;
+
+  const total = billable.reduce((sum, unit) => sum + Number(unit.unit_fee ?? 0), 0);
+  if (total <= 0) return;
+
+  const labels = billable.map((unit) => `${unit.code} — ${unit.name}`).join(', ');
+  const { data: invoice, error } = await admin
+    .from('fee_payments')
+    .insert({
+      student_id: studentId,
+      term_id: term.id,
+      amount: total,
+      amount_paid: 0,
+      status: 'pending',
+      description: `Semester 1 unit fees: ${labels}`,
+    })
+    .select('id')
+    .single();
+
+  if (error || !invoice) return;
+
+  await admin.from('fee_payment_items').insert(
+    billable.map((unit) => ({
+      fee_payment_id: invoice.id,
+      course_id: unit.id,
+      amount: Number(unit.unit_fee ?? 0),
+    }))
+  );
+}
+
 export async function finalizeAdmission(applicationId: string) {
   const admin = createAdminClient();
 
@@ -309,6 +381,7 @@ export async function finalizeAdmission(applicationId: string) {
   let studentId: string | null = existingStudent?.id ?? null;
   let admissionNumber: string | null =
     existingStudent?.admission_number || existingStudent?.student_number || null;
+  let createdNewStudent = false;
 
   if (!studentId) {
     const { data: created, error: studentError } = await admin
@@ -329,9 +402,13 @@ export async function finalizeAdmission(applicationId: string) {
         intake_id: application.intake_id,
         study_mode: application.study_mode || 'Online',
         enrollment_date: new Date().toISOString().split('T')[0],
-        status: 'active',
+        // Paying the admission fee does not make an applicant a full student.
+        // They stay provisional until the billed fees are cleared (migration
+        // 064 activates them automatically once the balance reaches zero).
+        status: 'inactive',
+        provisional: true,
         registration_source: 'self_registered',
-        notes: `Admitted from online application ${application.application_number}.`,
+        notes: `Admitted from online application ${application.application_number}. Student activated once the unit fees are cleared.`,
         lms_sync_status: 'not_synced',
         student_number: '',
         admission_number: '',
@@ -340,11 +417,19 @@ export async function finalizeAdmission(applicationId: string) {
       .single();
 
     if (studentError || !created) {
-      return { error: studentError?.message ?? 'Could not create the student record.' };
+      const message = studentError?.message ?? 'Could not create the student record.';
+      if (message.includes('provisional')) {
+        return {
+          error:
+            'The database is missing migration 064 (provisional students). Run it in Supabase, then verify the payment again.',
+        };
+      }
+      return { error: message };
     }
 
     studentId = created.id;
     admissionNumber = created.admission_number;
+    createdNewStudent = true;
   }
 
   // Claim the application atomically. If another callback finalised it first,
@@ -380,6 +465,10 @@ export async function finalizeAdmission(applicationId: string) {
       admissionNumber: winner?.admission_number ?? admissionNumber,
       alreadyFinalized: true,
     };
+  }
+
+  if (createdNewStudent && studentId) {
+    await billAdmissionUnits(admin, studentId, application);
   }
 
   return { studentId, admissionNumber };

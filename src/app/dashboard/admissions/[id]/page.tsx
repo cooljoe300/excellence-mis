@@ -262,6 +262,9 @@ export default async function AdmissionDetailPage({
                   Letter issued {formatDate(application.letter_issued_at)}
                 </p>
               )}
+              <p className="mt-2 text-emerald-800">
+                Provisional student — activated automatically once the billed unit fees are cleared.
+              </p>
             </div>
           )}
         </aside>

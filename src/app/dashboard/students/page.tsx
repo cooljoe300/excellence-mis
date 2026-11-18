@@ -113,7 +113,7 @@ export default function StudentsPage() {
       case 'lms':
         return student.lms_sync_status ?? '';
       case 'status':
-        return student.status;
+        return student.provisional ? 'provisional' : student.status;
       case 'fees':
         return student.feeSummary.balance;
       case 'recordings':
@@ -600,21 +600,39 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                     </Badge>
                   </td>
                   <td className="px-4 py-2">
-                    <Badge status={student.status}>{student.status}</Badge>
+                    {student.provisional ? (
+                      <div className="flex flex-col items-start gap-1">
+                        <Badge status="pending">Provisional</Badge>
+                        <span className="text-[11px] text-slate-400">Fees not cleared</span>
+                      </div>
+                    ) : (
+                      <Badge status={student.status}>{student.status}</Badge>
+                    )}
                   </td>
                   <td className="px-4 py-2">
                     <div className="whitespace-nowrap">
-                      {student.feeSummary.balance > 0 ? (
-                        <span className="font-medium text-red-600">
-                          {formatCurrency(student.feeSummary.balance)} due
-                        </span>
+                      {student.feeSummary.billed <= 0 ? (
+                        <>
+                          <span className="font-medium text-amber-600">Not billed</span>
+                          <span className="block text-xs text-slate-400">
+                            No fee invoice raised yet
+                          </span>
+                        </>
                       ) : (
-                        <span className="font-medium text-emerald-600">Cleared</span>
+                        <>
+                          {student.feeSummary.balance > 0 ? (
+                            <span className="font-medium text-red-600">
+                              {formatCurrency(student.feeSummary.balance)} due
+                            </span>
+                          ) : (
+                            <span className="font-medium text-emerald-600">Cleared</span>
+                          )}
+                          <span className="block text-xs text-slate-400">
+                            Paid {formatCurrency(student.feeSummary.paid)} of{' '}
+                            {formatCurrency(student.feeSummary.billed)}
+                          </span>
+                        </>
                       )}
-                      <span className="block text-xs text-slate-400">
-                        Paid {formatCurrency(student.feeSummary.paid)} of{' '}
-                        {formatCurrency(student.feeSummary.billed)}
-                      </span>
                     </div>
                   </td>
                   <td className="px-4 py-2">

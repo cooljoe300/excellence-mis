@@ -216,6 +216,33 @@ async function loadAccessOverrides(
   return overrides;
 }
 
+async function loadProvisionalStudents(
+  supabase: SupabaseServerClient,
+  studentIds: string[],
+): Promise<Set<string>> {
+  const provisional = new Set<string>();
+
+  for (const batch of chunk(studentIds, BULK_CHUNK_SIZE)) {
+    const { data, error } = await supabase
+      .from('students')
+      .select('id')
+      .in('id', batch)
+      .eq('provisional', true);
+
+    if (error) {
+      // Older databases may not have the provisional column yet.
+      console.error('Error reading provisional student flags:', error);
+      continue;
+    }
+
+    for (const row of data ?? []) {
+      if (row.id) provisional.add(row.id as string);
+    }
+  }
+
+  return provisional;
+}
+
 export async function getRecordingAccessForStudents(
   supabase: SupabaseServerClient,
   studentIds: string[],
@@ -224,27 +251,35 @@ export async function getRecordingAccessForStudents(
   const ids = Array.from(new Set(studentIds.filter(Boolean)));
   if (ids.length === 0) return statuses;
 
-  const [settings, feeTotals, overrides] = await Promise.all([
+  const [settings, feeTotals, overrides, provisional] = await Promise.all([
     loadRecordingAccessSettings(supabase),
     loadFeeTotals(supabase, ids),
     loadAccessOverrides(supabase, ids),
+    loadProvisionalStudents(supabase, ids),
   ]);
 
   for (const id of ids) {
     const totals = feeTotals.get(id) ?? { billed: 0, paid: 0 };
     const overrideRow = overrides.get(id);
 
-    statuses.set(
-      id,
-      evaluateRecordingAccess({
-        enabled: settings.enabled,
-        globalMinAmount: settings.globalMinAmount,
-        override: overrideRow?.override ?? 'inherit',
-        studentMinAmount: overrideRow?.studentMinAmount ?? null,
-        totalBilled: totals.billed,
-        totalPaid: totals.paid,
-      }),
-    );
+    const status = evaluateRecordingAccess({
+      enabled: settings.enabled,
+      globalMinAmount: settings.globalMinAmount,
+      override: overrideRow?.override ?? 'inherit',
+      studentMinAmount: overrideRow?.studentMinAmount ?? null,
+      totalBilled: totals.billed,
+      totalPaid: totals.paid,
+    });
+
+    // Admission does not grant a student place on its own: provisional
+    // students stay locked until their fees are cleared (unless staff
+    // explicitly allowed them).
+    if (provisional.has(id) && status.allowed && status.override !== 'allow') {
+      statuses.set(id, { ...status, allowed: false, reason: 'balance_outstanding' });
+      continue;
+    }
+
+    statuses.set(id, status);
   }
 
   return statuses;

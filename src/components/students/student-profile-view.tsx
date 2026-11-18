@@ -44,7 +44,11 @@ export function StudentProfileView({
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {selfRegistered && <Badge status="pending">Self-registered</Badge>}
-        <Badge status={student.status}>{student.status}</Badge>
+        {student.provisional ? (
+          <Badge status="pending">Provisional · fees pending</Badge>
+        ) : (
+          <Badge status={student.status}>{student.status}</Badge>
+        )}
         <Badge
           status={
             student.lms_sync_status === 'synced'

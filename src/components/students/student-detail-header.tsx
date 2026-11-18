@@ -86,7 +86,11 @@ export function StudentDetailHeader({
           <tbody>
             <tr>
               <td className="px-4 py-3">
-                <Badge status={student.status}>{student.status}</Badge>
+                {student.provisional ? (
+                  <Badge status="pending">Provisional · fees pending</Badge>
+                ) : (
+                  <Badge status={student.status}>{student.status}</Badge>
+                )}
               </td>
               <td className="px-4 py-3 text-slate-700">{programName}</td>
               <td className="px-4 py-3 text-slate-600">{intakeName}</td>

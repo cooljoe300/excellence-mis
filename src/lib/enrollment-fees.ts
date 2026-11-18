@@ -38,17 +38,43 @@ export async function getUnbilledEnrollmentsForCourses(
   const enrollmentIds = enrollments.map((e) => e.id as string);
   const { data: billedItems } = await supabase
     .from('fee_payment_items')
-    .select('enrollment_id')
+    .select('enrollment_id, course_id')
     .in('enrollment_id', enrollmentIds);
 
-  const billedIds = new Set(
-    (billedItems ?? []).map((i) => i.enrollment_id as string).filter(Boolean)
-  );
+  const billedEnrollmentIds = new Set<string>();
+  const billedCourseIds = new Set<string>();
+
+  for (const item of billedItems ?? []) {
+    if (item.enrollment_id) billedEnrollmentIds.add(item.enrollment_id as string);
+    if (item.course_id) billedCourseIds.add(item.course_id as string);
+  }
+
+  // Admission invoices bill the chosen units before they are registered, so
+  // match on course too and never charge the same unit twice in a term.
+  const { data: termInvoices } = await supabase
+    .from('fee_payments')
+    .select('id')
+    .eq('student_id', studentId)
+    .eq('term_id', termId);
+
+  const invoiceIds = (termInvoices ?? []).map((invoice) => invoice.id as string);
+  if (invoiceIds.length > 0) {
+    const { data: courseItems } = await supabase
+      .from('fee_payment_items')
+      .select('course_id')
+      .in('fee_payment_id', invoiceIds)
+      .in('course_id', courseIds);
+
+    for (const item of courseItems ?? []) {
+      if (item.course_id) billedCourseIds.add(item.course_id as string);
+    }
+  }
 
   const unbilled: UnbilledEnrollment[] = [];
 
   for (const enrollment of enrollments) {
-    if (billedIds.has(enrollment.id as string)) continue;
+    if (billedEnrollmentIds.has(enrollment.id as string)) continue;
+    if (billedCourseIds.has(enrollment.course_id as string)) continue;
 
     const course = parseCourse(enrollment.course);
     if (!course) continue;

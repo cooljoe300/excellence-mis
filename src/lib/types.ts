@@ -215,6 +215,8 @@ export interface Student {
   academic_year: string | null;
   enrollment_date: string;
   status: StudentStatus;
+  /** Admitted online but fees not cleared yet; activated automatically when settled. */
+  provisional?: boolean;
   registration_source: RegistrationSource | null;
   lms_username: string | null;
   lms_user_id: string | null;
