@@ -560,6 +560,42 @@ export async function getAdmissionApplications(search?: string, status?: string)
   return { applications: (data ?? []) as AdmissionApplication[] };
 }
 
+/**
+ * Manual Paybill payments whose transaction code has been submitted by the
+ * applicant but not yet checked against the M-Pesa statement. Oldest first so
+ * the longest-waiting applicant is verified first.
+ */
+export async function getPendingAdmissionPayments() {
+  const guard = await requireStaff();
+  if (guard.error) {
+    return { error: guard.error as string, payments: [] as PendingAdmissionPayment[] };
+  }
+
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from('admission_application_payments')
+      .select(
+        'id, amount, claimed_reference, phone_number, created_at, application:admission_applications(id, application_number, first_name, last_name, email, phone, status, program:programs(name))'
+      )
+      .eq('method', 'manual')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: true })
+      .limit(200);
+
+    if (error) return { error: error.message, payments: [] as PendingAdmissionPayment[] };
+    return {
+      payments: (data ?? []) as unknown as PendingAdmissionPayment[],
+      error: null as string | null,
+    };
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : 'Could not load pending payments.',
+      payments: [] as PendingAdmissionPayment[],
+    };
+  }
+}
+
 export async function getAdmissionDetails(id: string) {
   const guard = await requireStaff();
   if (guard.error) return { error: guard.error, application: null, payments: [] };
