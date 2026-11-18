@@ -2,16 +2,11 @@ import { redirect } from 'next/navigation';
 import { Banknote, CheckCircle2, Clock, FileText } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { AdminAdmissionsTable } from '@/components/admissions/admin-admissions-table';
-<<<<<<< HEAD
 import { PendingPaymentsQueue } from '@/components/admissions/pending-payments-queue';
-import { getAdmissionApplications, getPendingAdmissionPayments } from '@/app/actions/admissions';
-=======
-import { AdmissionPaymentQueue } from '@/components/admissions/admission-payment-queue';
 import {
   getAdmissionApplications,
   getPendingAdmissionPayments,
 } from '@/app/actions/admissions';
->>>>>>> b07c5fba6d21fed67553c595825a064574b4dbbc
 import { getCurrentUserRole } from '@/lib/auth';
 import { ADMISSION_FEE } from '@/lib/admissions';
 import { formatCurrency } from '@/lib/utils';
@@ -76,7 +71,6 @@ export default async function AdmissionsAdminPage() {
         </div>
       )}
 
-<<<<<<< HEAD
       {pendingPayments.error ? (
         <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           Could not load the payment approval queue: {pendingPayments.error}
@@ -84,17 +78,6 @@ export default async function AdmissionsAdminPage() {
       ) : (
         <PendingPaymentsQueue payments={pendingPayments.payments} />
       )}
-=======
-      <div className="mb-6">
-        {pendingPayments.error ? (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            {pendingPayments.error}
-          </div>
-        ) : (
-          <AdmissionPaymentQueue payments={pendingPayments.payments} />
-        )}
-      </div>
->>>>>>> b07c5fba6d21fed67553c595825a064574b4dbbc
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => (

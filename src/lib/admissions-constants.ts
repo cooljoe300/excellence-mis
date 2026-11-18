@@ -115,25 +115,6 @@ export interface AdmissionApplication {
   intake?: AdmissionIntakeSummary | null;
 }
 
-/** A manual (Paybill) payment whose transaction code awaits staff verification. */
-export interface PendingAdmissionPayment {
-  id: string;
-  amount: number;
-  claimed_reference: string | null;
-  phone_number: string;
-  created_at: string;
-  application: {
-    id: string;
-    application_number: string;
-    first_name: string;
-    last_name: string | null;
-    email: string;
-    phone: string;
-    status: AdmissionStatus;
-    program?: { name: string } | null;
-  } | null;
-}
-
 export interface AdmissionPayment {
   id: string;
   application_id: string;
