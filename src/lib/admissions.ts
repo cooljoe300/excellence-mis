@@ -1,0 +1,386 @@
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { normalizeKenyanPhone } from '@/lib/mpesa';
+import { getCurriculaForProgramIds } from '@/lib/curriculum';
+import type { Intake, Program, Student } from '@/lib/types';
+import {
+  ADMISSION_FEE,
+  type AdmissionApplication,
+  type AdmissionPayment,
+  type AdmissionSelectedUnit,
+  type AdmissionUnitOption,
+} from '@/lib/admissions-constants';
+
+export * from '@/lib/admissions-constants';
+
+export type {
+  AdmissionApplication,
+  AdmissionPayment,
+  AdmissionSelectedUnit,
+  AdmissionStatus,
+  AdmissionPaymentStatus,
+  AdmissionUnitOption,
+} from '@/lib/admissions-constants';
+
+/* ------------------------------------------------------------------ */
+/* Signed access tokens                                                */
+/* ------------------------------------------------------------------ */
+
+const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 14;
+
+// The service-role key is already a server-only secret and is required for
+// admissions to work at all, so it is a safe fallback when a dedicated
+// signing secret has not been configured.
+function tokenSecret() {
+  return (
+    process.env.ADMISSIONS_TOKEN_SECRET?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    'admissions-development-secret'
+  );
+}
+
+function signPayload(payload: string) {
+  return createHmac('sha256', tokenSecret()).update(payload).digest('base64url');
+}
+
+export function createApplicationToken(applicationId: string) {
+  const payload = Buffer.from(
+    JSON.stringify({ a: applicationId, e: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS })
+  ).toString('base64url');
+  return `${payload}.${signPayload(payload)}`;
+}
+
+export function verifyApplicationToken(token: string | null | undefined): string | null {
+  if (!token) return null;
+  const [payload, signature] = token.split('.');
+  if (!payload || !signature) return null;
+
+  const expected = signPayload(payload);
+  const given = Buffer.from(signature);
+  const wanted = Buffer.from(expected);
+  if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) return null;
+
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      a?: string;
+      e?: number;
+    };
+    if (!decoded.a || !decoded.e) return null;
+    if (decoded.e < Math.floor(Date.now() / 1000)) return null;
+    return decoded.a;
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* References and formatting                                           */
+/* ------------------------------------------------------------------ */
+
+const APPLICATION_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function generateApplicationNumber() {
+  let suffix = '';
+  for (let index = 0; index < 6; index += 1) {
+    suffix += APPLICATION_ALPHABET[randomInt(0, APPLICATION_ALPHABET.length)];
+  }
+  // 12 characters: safe for M-Pesa Paybill account fields.
+  return `EOC${String(new Date().getFullYear()).slice(-2)}-${suffix}`;
+}
+
+export function normalizePhoneForMatch(value: string) {
+  return normalizeKenyanPhone(value) ?? value.replace(/[\s()-]/g, '').trim();
+}
+
+/* ------------------------------------------------------------------ */
+/* Queries                                                             */
+/* ------------------------------------------------------------------ */
+
+export async function getPublicProgrammes(): Promise<Program[]> {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from('programs')
+      .select('*')
+      .eq('is_active', true)
+      .order('name');
+    return (data ?? []) as Program[];
+  } catch {
+    return [];
+  }
+}
+
+export async function getPublicIntakes(): Promise<Intake[]> {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from('intakes')
+      .select('*')
+      .eq('is_active', true)
+      .order('is_current', { ascending: false })
+      .order('start_date', { ascending: false });
+    return (data ?? []) as Intake[];
+  } catch {
+    return [];
+  }
+}
+
+export type ProgrammeUnitMap = Record<string, AdmissionUnitOption[]>;
+
+/**
+ * First-semester units for each programme's active curriculum. New applicants
+ * start in that semester, which matches how unit registration works once they
+ * are admitted.
+ */
+export async function getPublicProgrammeUnits(
+  programIds?: string[]
+): Promise<ProgrammeUnitMap> {
+  try {
+    const requested = (programIds ?? []).filter(Boolean);
+    const ids =
+      requested.length > 0
+        ? Array.from(new Set(requested))
+        : (await getPublicProgrammes()).map((program) => program.id);
+    if (ids.length === 0) return {};
+
+    const admin = createAdminClient();
+    const curricula = await getCurriculaForProgramIds(admin, ids, true);
+
+    const byProgram = new Map<string, typeof curricula>();
+    for (const curriculum of curricula) {
+      const list = byProgram.get(curriculum.program_id) ?? [];
+      list.push(curriculum);
+      byProgram.set(curriculum.program_id, list);
+    }
+
+    const map: ProgrammeUnitMap = {};
+    for (const [programId, versions] of byProgram) {
+      // Prefer the newest curriculum that actually has units configured.
+      const curriculum = versions.find((version) => version.semesters.length > 0);
+      if (!curriculum) continue;
+
+      const semester = curriculum.semesters[0];
+      map[programId] = curriculum.units
+        .filter((unit) => unit.semester === semester && unit.course)
+        .map((unit) => ({
+          id: unit.course!.id,
+          curriculum_id: curriculum.id,
+          code: unit.course!.code,
+          name: unit.course!.name,
+          credits: Number(unit.course!.credits ?? 0),
+          unit_fee: Number(unit.course!.unit_fee ?? 0),
+          semester: unit.semester,
+        }));
+    }
+
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+export async function getApplicationByNumber(applicationNumber: string) {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from('admission_applications')
+      .select(
+        '*, program:programs(id, name, code, tuition_fee, duration_months), intake:intakes(id, name, code)'
+      )
+      .eq('application_number', applicationNumber.toUpperCase().trim())
+      .maybeSingle();
+    return (data as AdmissionApplication | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getApplicationById(id: string) {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from('admission_applications')
+      .select(
+        '*, program:programs(id, name, code, tuition_fee, duration_months), intake:intakes(id, name, code)'
+      )
+      .eq('id', id)
+      .maybeSingle();
+    return (data as AdmissionApplication | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getApplicationPayments(applicationId: string) {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from('admission_application_payments')
+      .select('*')
+      .eq('application_id', applicationId)
+      .order('created_at', { ascending: false });
+    return (data ?? []) as AdmissionPayment[];
+  } catch {
+    return [];
+  }
+}
+
+export async function getAdmissionStudent(application: AdmissionApplication) {
+  if (!application.student_id) return null;
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from('students')
+      .select('*, program:programs(*), intake:intakes(*)')
+      .eq('id', application.student_id)
+      .maybeSingle();
+    return (data as Student | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Units chosen when the student applied, used on the admission letter until
+ * the student has real enrollments.
+ */
+export async function getSelectedUnitsForStudent(studentId: string): Promise<{
+  units: AdmissionSelectedUnit[];
+  admissionFee: number;
+}> {
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from('admission_applications')
+      .select('selected_units, admission_fee')
+      .eq('student_id', studentId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const units = Array.isArray(data?.selected_units)
+      ? (data!.selected_units as AdmissionSelectedUnit[])
+      : [];
+
+    return {
+      units,
+      admissionFee: Number(data?.admission_fee ?? ADMISSION_FEE),
+    };
+  } catch {
+    return { units: [], admissionFee: ADMISSION_FEE };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Finalisation: payment verified -> student record + letter           */
+/* ------------------------------------------------------------------ */
+
+export async function finalizeAdmission(applicationId: string) {
+  const admin = createAdminClient();
+
+  const { data: fresh } = await admin
+    .from('admission_applications')
+    .select('*')
+    .eq('id', applicationId)
+    .maybeSingle();
+  const application = fresh as AdmissionApplication | null;
+
+  if (!application) return { error: 'Application not found.' };
+  if (application.student_id) {
+    return {
+      studentId: application.student_id,
+      admissionNumber: application.admission_number,
+      alreadyFinalized: true,
+    };
+  }
+  if (application.payment_status !== 'paid') {
+    return { error: 'The admission fee has not been verified yet.' };
+  }
+
+  // If this applicant already has a student record, link it instead of
+  // creating a duplicate.
+  const { data: existingStudent } = await admin
+    .from('students')
+    .select('id, admission_number, student_number')
+    .ilike('email', application.email.trim())
+    .limit(1)
+    .maybeSingle();
+
+  let studentId: string | null = existingStudent?.id ?? null;
+  let admissionNumber: string | null =
+    existingStudent?.admission_number || existingStudent?.student_number || null;
+
+  if (!studentId) {
+    const { data: created, error: studentError } = await admin
+      .from('students')
+      .insert({
+        profile_id: null,
+        first_name: application.first_name,
+        last_name: application.last_name || application.first_name,
+        email: application.email.trim(),
+        phone: application.phone,
+        date_of_birth: application.date_of_birth,
+        gender: application.gender,
+        nationality: application.nationality || 'Kenyan',
+        address: application.address,
+        city: application.town,
+        country: 'Kenya',
+        program_id: application.program_id,
+        intake_id: application.intake_id,
+        study_mode: application.study_mode || 'Online',
+        enrollment_date: new Date().toISOString().split('T')[0],
+        status: 'active',
+        registration_source: 'self_registered',
+        notes: `Admitted from online application ${application.application_number}.`,
+        lms_sync_status: 'not_synced',
+        student_number: '',
+        admission_number: '',
+      })
+      .select('id, admission_number')
+      .single();
+
+    if (studentError || !created) {
+      return { error: studentError?.message ?? 'Could not create the student record.' };
+    }
+
+    studentId = created.id;
+    admissionNumber = created.admission_number;
+  }
+
+  // Claim the application atomically. If another callback finalised it first,
+  // discard the duplicate student row and return the winner.
+  const { data: linked } = await admin
+    .from('admission_applications')
+    .update({
+      student_id: studentId,
+      admission_number: admissionNumber,
+      status: 'admitted',
+      payment_status: 'paid',
+      paid_at: application.paid_at ?? new Date().toISOString(),
+      letter_issued_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', applicationId)
+    .is('student_id', null)
+    .select('id')
+    .maybeSingle();
+
+  if (!linked) {
+    if (!existingStudent?.id && studentId) {
+      // We created the row but lost the race; remove the duplicate.
+      await admin.from('students').delete().eq('id', studentId);
+    }
+    const { data: winner } = await admin
+      .from('admission_applications')
+      .select('student_id, admission_number')
+      .eq('id', applicationId)
+      .maybeSingle();
+    return {
+      studentId: winner?.student_id ?? studentId,
+      admissionNumber: winner?.admission_number ?? admissionNumber,
+      alreadyFinalized: true,
+    };
+  }
+
+  return { studentId, admissionNumber };
+}

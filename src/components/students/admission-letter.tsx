@@ -7,14 +7,32 @@ import { Mail, MessageCircle } from 'lucide-react';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import type { Student } from '@/lib/types';
 import { DocumentPdfButton } from '@/components/fees/fee-pdf-button';
+import { ADMISSION_FEE } from '@/lib/admissions-constants';
 import { AdmissionStamp } from './admission-stamp';
+
+interface AdmissionLetterUnit {
+  id?: string;
+  code: string;
+  name: string;
+  unit_fee?: number | null;
+  semester?: number | null;
+}
 
 interface AdmissionLetterProps {
   student: Student;
   enrollments?: any[];
+  /** Units chosen during application, used until actual enrollments exist. */
+  units?: AdmissionLetterUnit[];
+  /** Admission/application fee shown as already paid. */
+  admissionFee?: number;
 }
 
-export function AdmissionLetter({ student, enrollments: initialEnrollments = [] }: AdmissionLetterProps) {
+export function AdmissionLetter({
+  student,
+  enrollments: initialEnrollments = [],
+  units,
+  admissionFee = ADMISSION_FEE,
+}: AdmissionLetterProps) {
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState(false);
   const [enrollments, setEnrollments] = useState<any[]>(initialEnrollments);
@@ -45,19 +63,35 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
   const modeOfStudy = 'Online';
   const academicYear = '2026/2027';
 
-  // Calculate total units and fees
-  const unitNames = enrollments
-    .map((enrollment) => enrollment.course?.name)
-    .filter(Boolean)
-    .join(', ') || '—';
-  const tuitionFee = program?.tuition_fee || 0;
-  const unitFees = enrollments.reduce((sum, enrollment) => {
-    return sum + (enrollment.course?.unit_fee || 0);
-  }, 0);
+  // Units and fees. Actual enrollments win once the student has registered;
+  // otherwise show the units chosen on the application.
+  const unitRows =
+    enrollments.length > 0
+      ? enrollments
+          .filter((enrollment) => enrollment?.course?.name)
+          .map((enrollment) => ({
+            id: String(enrollment.course?.id ?? enrollment.id ?? enrollment.course?.code ?? ''),
+            code: String(enrollment.course?.code ?? ''),
+            name: String(enrollment.course.name),
+            unitFee: Number(enrollment.course?.unit_fee ?? 0),
+          }))
+      : (units ?? []).map((unit) => ({
+          id: String(unit.id ?? unit.code),
+          code: unit.code,
+          name: unit.name,
+          unitFee: Number(unit.unit_fee ?? 0),
+        }));
+
+  const unitFees = unitRows.reduce((sum, unit) => sum + unit.unitFee, 0);
+  const tuitionFee = Number(program?.tuition_fee ?? 0);
   const totalFees = tuitionFee + unitFees;
+  const admissionFeeAmount = Number.isFinite(admissionFee) ? admissionFee : ADMISSION_FEE;
 
   // Generate dynamic document title for print/PDF filename
   const documentTitle = `Admission Letter - ${student.first_name} ${student.last_name} - ${admissionNumber}`;
+
+  // Fixed letter date: the date this admission letter was generated. Never resolves to "today".
+  const letterDate = student.enrollment_date || student.created_at;
 
   // Error handling for missing critical data
   if (!student || !student.first_name || !student.last_name) {
@@ -168,7 +202,7 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
               ADMISSION LETTER
             </h2>
             <p className="text-[10px] text-slate-600 mt-1">
-              Date: {formatDate(student.enrollment_date) || new Date().toLocaleDateString()}
+              Date: {formatDate(letterDate)}
             </p>
           </div>
 
@@ -235,16 +269,62 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
                     <td className="py-1 px-2 font-semibold bg-slate-50">Programme Duration</td>
                     <td className="py-1 px-2">{program?.duration_months ? `${program.duration_months} months` : 'As per programme structure'}</td>
                   </tr>
-                  <tr className="border-b border-slate-200">
-                    <td className="py-1 px-2 font-semibold bg-slate-50">Units Registered</td>
-                    <td className="py-1 px-2 text-[10px]">{unitNames || 'None'}</td>
-                  </tr>
-                  <tr>
-                    <td className="py-1 px-2 font-semibold bg-slate-50">Total Fees</td>
-                    <td className="py-1 px-2">{formatCurrency(totalFees)}</td>
-                  </tr>
                 </tbody>
               </table>
+            </div>
+
+            {/* Units and fees */}
+            <div className="my-3">
+              <p className="font-semibold text-[10px] mb-1">Units and fees</p>
+              <div className="border border-slate-300">
+                <table className="w-full text-[10px]">
+                  <thead>
+                    <tr className="bg-slate-100 text-left">
+                      <th className="py-1 px-2 font-semibold w-16">Code</th>
+                      <th className="py-1 px-2 font-semibold">Unit</th>
+                      <th className="py-1 px-2 font-semibold text-right">Fee</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {unitRows.length === 0 && (
+                      <tr>
+                        <td className="py-1 px-2 text-slate-500" colSpan={3}>
+                          No units registered yet — the admissions office will confirm your units.
+                        </td>
+                      </tr>
+                    )}
+                    {unitRows.map((unit) => (
+                      <tr key={unit.id} className="border-t border-slate-200">
+                        <td className="py-1 px-2 font-mono">{unit.code || '—'}</td>
+                        <td className="py-1 px-2">{unit.name}</td>
+                        <td className="py-1 px-2 text-right">{formatCurrency(unit.unitFee)}</td>
+                      </tr>
+                    ))}
+                    {tuitionFee > 0 && (
+                      <tr className="border-t border-slate-200">
+                        <td className="py-1 px-2" colSpan={2}>Programme tuition</td>
+                        <td className="py-1 px-2 text-right">{formatCurrency(tuitionFee)}</td>
+                      </tr>
+                    )}
+                    <tr className="border-t-2 border-slate-300 font-semibold">
+                      <td className="py-1 px-2" colSpan={2}>Total tuition fees</td>
+                      <td className="py-1 px-2 text-right">{formatCurrency(totalFees)}</td>
+                    </tr>
+                    <tr className="border-t border-slate-200">
+                      <td className="py-1 px-2 text-slate-600" colSpan={2}>
+                        Admission / application fee (paid, non-refundable)
+                      </td>
+                      <td className="py-1 px-2 text-right text-slate-600">
+                        {formatCurrency(admissionFeeAmount)}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-1 text-[9px] text-slate-500">
+                Unit fees are payable per semester. The admission/application fee is separate from
+                tuition and has already been paid.
+              </p>
             </div>
           </div>
 
@@ -283,7 +363,7 @@ export function AdmissionLetter({ student, enrollments: initialEnrollments = [] 
                 </div>
               </div>
               <div className="flex-shrink-0">
-                <AdmissionStamp />
+                <AdmissionStamp date={letterDate} />
               </div>
             </div>
           </div>

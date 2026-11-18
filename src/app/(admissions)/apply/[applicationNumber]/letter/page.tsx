@@ -1,0 +1,82 @@
+import Link from 'next/link';
+import { ArrowLeft, Clock } from 'lucide-react';
+import { AdmissionLetter } from '@/components/students/admission-letter';
+import { InvalidLink } from '@/components/admissions/invalid-link';
+import {
+  getAdmissionStudent,
+  getApplicationByNumber,
+  verifyApplicationToken,
+} from '@/lib/admissions';
+
+export const dynamic = 'force-dynamic';
+
+export const metadata = {
+  title: 'Admission letter | VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
+  robots: { index: false, follow: false },
+};
+
+export default async function AdmissionLetterDownloadPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ applicationNumber: string }>;
+  searchParams: Promise<{ t?: string }>;
+}) {
+  const { applicationNumber } = await params;
+  const { t } = await searchParams;
+
+  const applicationId = verifyApplicationToken(t);
+  const application = await getApplicationByNumber(decodeURIComponent(applicationNumber));
+
+  if (!applicationId || !application || application.id !== applicationId) {
+    return <InvalidLink />;
+  }
+
+  if (application.status !== 'admitted' || !application.student_id) {
+    return (
+      <section className="mx-auto max-w-xl px-4 py-20 text-center sm:px-6">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+          <Clock className="h-7 w-7" />
+        </div>
+        <h1 className="mt-6 text-2xl font-bold text-slate-900">Admission letter not ready yet</h1>
+        <p className="mt-3 text-sm leading-relaxed text-slate-600">
+          Your admission letter is issued automatically once the admission fee is verified. Check
+          your application status for the latest update.
+        </p>
+        <Link
+          href={`/apply/${encodeURIComponent(application.application_number)}?t=${encodeURIComponent(t as string)}`}
+          className="mt-8 inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to application status
+        </Link>
+      </section>
+    );
+  }
+
+  const student = await getAdmissionStudent(application);
+
+  if (!student) {
+    return <InvalidLink title="Admission record unavailable" message="Please contact the admissions office so we can re-issue your admission letter." />;
+  }
+
+  return (
+    <div className="bg-slate-100 px-4 py-8 sm:px-6">
+      <div className="mx-auto mb-4 max-w-2xl">
+        <Link
+          href={`/apply/${encodeURIComponent(application.application_number)}?t=${encodeURIComponent(t as string)}`}
+          className="no-print inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to application status
+        </Link>
+      </div>
+      <AdmissionLetter
+        student={student}
+        enrollments={[]}
+        units={application.selected_units ?? []}
+        admissionFee={Number(application.admission_fee)}
+      />
+    </div>
+  );
+}

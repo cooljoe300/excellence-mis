@@ -55,13 +55,6 @@ export async function updateSession(request: NextRequest) {
       pathname === '/sw-student.js';
     const isStudentPortal =
       pathname.startsWith('/student') && !isStudentSignup && !isStudentPwaAsset;
-    const isHome = pathname === '/';
-
-    if (!user && isHome) {
-      const url = request.nextUrl.clone();
-      url.pathname = '/login';
-      return NextResponse.redirect(url);
-    }
 
     if (!user && isDashboard) {
       const url = request.nextUrl.clone();
@@ -80,7 +73,7 @@ export async function updateSession(request: NextRequest) {
       let role = getRoleFromMetadata(user.user_metadata);
 
       // Always check must_change_password for protected routes
-      const isProtectedRoute = isDashboard || isStudentPortal || isAuthPage || isStudentSignup || isHome;
+      const isProtectedRoute = isDashboard || isStudentPortal || isAuthPage || isStudentSignup;
       const isChangePasswordPage = pathname === '/change-password';
       const isStudentChangePasswordPage = pathname === '/student/change-password';
 
@@ -111,7 +104,7 @@ export async function updateSession(request: NextRequest) {
       }
 
       // If role cannot be determined, redirect to error page
-      if (!role && (isDashboard || isStudentPortal || isAuthPage || isStudentSignup || isHome)) {
+      if (!role && (isDashboard || isStudentPortal || isAuthPage || isStudentSignup)) {
         const url = request.nextUrl.clone();
         url.pathname = '/role-error';
         return NextResponse.redirect(url);
@@ -144,12 +137,6 @@ export async function updateSession(request: NextRequest) {
       if (isStudentSignup) {
         const url = request.nextUrl.clone();
         url.pathname = role === 'student' ? '/student/register' : '/dashboard';
-        return NextResponse.redirect(url);
-      }
-
-      if (isHome) {
-        const url = request.nextUrl.clone();
-        url.pathname = role === 'student' ? '/student' : '/dashboard';
         return NextResponse.redirect(url);
       }
     }

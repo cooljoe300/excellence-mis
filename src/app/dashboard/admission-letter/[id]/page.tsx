@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getStudent } from '@/app/actions/students';
 import { getEnrollmentsForStudent } from '@/app/actions/enrollments';
+import { getSelectedUnitsForStudent } from '@/lib/admissions';
 import { AdmissionLetter } from '@/components/students/admission-letter';
 
 export default async function AdmissionLetterPage({
@@ -17,9 +18,17 @@ export default async function AdmissionLetterPage({
     notFound();
   }
 
-  const enrollments = await getEnrollmentsForStudent(id);
+  const [enrollments, admission] = await Promise.all([
+    getEnrollmentsForStudent(id),
+    getSelectedUnitsForStudent(id),
+  ]);
 
   return (
-    <AdmissionLetter student={student} enrollments={enrollments} />
+    <AdmissionLetter
+      student={student}
+      enrollments={enrollments}
+      units={admission.units}
+      admissionFee={admission.admissionFee}
+    />
   );
 }

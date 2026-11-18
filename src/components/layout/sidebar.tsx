@@ -17,6 +17,7 @@ import {
   LogOut,
   X,
   UserMinus,
+  UserCheck,
   IdCard,
   User,
   ChevronDown,
@@ -55,6 +56,7 @@ const allNavItems: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: null },
   // Admin navigation - STUDENT
   { href: '/dashboard/students', label: 'Student List', icon: Users, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'STUDENT' },
+  { href: '/dashboard/admissions', label: 'Admissions', icon: UserCheck, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'STUDENT' },
   { href: '/dashboard/students/programme-enrollment', label: 'Programme Enrollment', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'STUDENT' },
   { href: '/dashboard/students/unit-registration', label: 'Unit Registration', icon: BookOpen, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'STUDENT' },
   { href: '/dashboard/enrollments', label: 'Enrollments', icon: ClipboardList, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'STUDENT' },

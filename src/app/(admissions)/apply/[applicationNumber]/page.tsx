@@ -1,0 +1,321 @@
+import Link from 'next/link';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileText,
+  XCircle,
+} from 'lucide-react';
+import { InvalidLink } from '@/components/admissions/invalid-link';
+import {
+  ADMISSION_STATUS_LABELS,
+  ADMISSION_PAYMENT_LABELS,
+  ADMISSION_FEE,
+  getApplicationByNumber,
+  getApplicationPayments,
+  verifyApplicationToken,
+} from '@/lib/admissions';
+import { cn, formatDate } from '@/lib/utils';
+
+export const dynamic = 'force-dynamic';
+
+export const metadata = {
+  title: 'Application status | VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
+  robots: { index: false, follow: false },
+};
+
+const statusStyles: Record<string, string> = {
+  submitted: 'bg-blue-50 text-blue-700 border-blue-200',
+  payment_pending: 'bg-amber-50 text-amber-700 border-amber-200',
+  paid: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  admitted: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  rejected: 'bg-red-50 text-red-700 border-red-200',
+  deferred: 'bg-amber-50 text-amber-700 border-amber-200',
+  withdrawn: 'bg-slate-50 text-slate-600 border-slate-200',
+};
+
+export default async function AdmissionStatusPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ applicationNumber: string }>;
+  searchParams: Promise<{ t?: string }>;
+}) {
+  const { applicationNumber } = await params;
+  const { t } = await searchParams;
+
+  const applicationId = verifyApplicationToken(t);
+  const application = await getApplicationByNumber(decodeURIComponent(applicationNumber));
+
+  if (!applicationId || !application || application.id !== applicationId) {
+    return <InvalidLink />;
+  }
+
+  const token = t as string;
+  const payments = await getApplicationPayments(application.id);
+  const latestPayment = payments[0];
+  const paid = application.payment_status === 'paid' || application.status === 'admitted';
+  const admitted = application.status === 'admitted' && Boolean(application.admission_number);
+  const payHref = `/apply/${encodeURIComponent(application.application_number)}/pay?t=${encodeURIComponent(token)}`;
+  const letterHref = `/apply/${encodeURIComponent(application.application_number)}/letter?t=${encodeURIComponent(token)}`;
+  const applicantName = [application.first_name, application.last_name].filter(Boolean).join(' ');
+  const selectedUnits = application.selected_units ?? [];
+
+  const timeline = [
+    {
+      title: 'Application received',
+      detail: formatDate(application.created_at),
+      state: 'done' as const,
+    },
+    {
+      title: 'Admission fee payment',
+      detail: paid
+        ? application.mpesa_receipt_number
+          ? `Receipt ${application.mpesa_receipt_number}`
+          : 'Verified'
+        : application.payment_status === 'pending'
+          ? 'Waiting for verification'
+          : application.payment_status === 'failed'
+            ? 'Last attempt failed — you can retry'
+            : `Not paid (${ADMISSION_PAYMENT_LABELS[application.payment_status]})`,
+      state: paid ? ('done' as const) : application.payment_status === 'pending' ? ('current' as const) : ('todo' as const),
+    },
+    {
+      title: 'Admission decision',
+      detail:
+        application.status === 'admitted'
+          ? 'Admitted'
+          : application.status === 'rejected'
+            ? 'Not successful'
+            : application.status === 'deferred'
+              ? 'Deferred to a later intake'
+              : 'Pending payment',
+      state:
+        application.status === 'admitted'
+          ? ('done' as const)
+          : application.status === 'rejected'
+            ? ('failed' as const)
+            : application.status === 'deferred'
+              ? ('current' as const)
+              : ('todo' as const),
+    },
+    {
+      title: 'Admission letter',
+      detail: application.letter_issued_at
+        ? `Issued ${formatDate(application.letter_issued_at)}`
+        : 'Issued after admission',
+      state: application.letter_issued_at ? ('done' as const) : ('todo' as const),
+    },
+  ];
+
+  return (
+    <section className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:py-14">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent-hover">
+            Application status
+          </p>
+          <h1 className="mt-2 text-3xl font-bold text-slate-900">{application.application_number}</h1>
+          <p className="mt-2 text-slate-600">
+            {applicantName} · {application.program?.name ?? 'Programme'}
+          </p>
+        </div>
+        <span
+          className={cn(
+            'inline-flex items-center gap-1.5 self-start rounded-full border px-4 py-1.5 text-xs font-semibold',
+            statusStyles[application.status] ?? statusStyles.withdrawn
+          )}
+        >
+          {admitted ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+          {ADMISSION_STATUS_LABELS[application.status]}
+        </span>
+      </div>
+
+      {admitted && (
+        <div className="mt-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
+          <div className="flex items-start gap-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <CheckCircle2 className="h-6 w-6" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg font-bold text-emerald-900">Congratulations — you are admitted!</h2>
+              <p className="mt-1 text-sm text-emerald-800">
+                Your official admission number is{' '}
+                <span className="font-mono font-bold">{application.admission_number}</span>. Your
+                admission letter is ready to download.
+              </p>
+              <Link
+                href={letterHref}
+                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"
+              >
+                <Download className="h-4 w-4" />
+                View / download admission letter
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {application.status === 'rejected' && (
+        <div className="mt-8 rounded-2xl border border-red-200 bg-red-50 p-6">
+          <div className="flex items-start gap-4">
+            <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-red-600" />
+            <div>
+              <h2 className="font-bold text-red-900">Application not successful</h2>
+              <p className="mt-1 text-sm text-red-800">
+                {application.admin_notes ||
+                  'Your application was not successful this time. Contact the admissions office for guidance on the next steps.'}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {application.status === 'deferred' && (
+        <div className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-6">
+          <div className="flex items-start gap-4">
+            <Clock className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+            <div>
+              <h2 className="font-bold text-amber-900">Application deferred</h2>
+              <p className="mt-1 text-sm text-amber-800">
+                {application.admin_notes ||
+                  'Your application has been deferred to a later intake. The admissions office will contact you.'}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!paid && (
+        <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">
+                {application.payment_status === 'pending'
+                  ? 'Payment verification in progress'
+                  : 'Your application is not confirmed yet'}
+              </h2>
+              <p className="mt-1 max-w-xl text-sm text-slate-600">
+                {application.payment_status === 'pending'
+                  ? 'If you have already paid, we are confirming it with M-Pesa. This usually takes less than a minute. You can retry the prompt if needed.'
+                  : `Pay the KSh ${ADMISSION_FEE.toLocaleString()} admission/application fee to confirm your place and receive your admission letter.`}
+              </p>
+              {latestPayment?.status === 'failed' && latestPayment.result_desc && (
+                <p className="mt-2 text-xs text-red-600">{latestPayment.result_desc}</p>
+              )}
+            </div>
+            <Link
+              href={payHref}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-bold text-primary hover:bg-accent-hover"
+            >
+              {application.payment_status === 'failed' ? 'Retry payment' : 'Pay admission fee'}
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-6">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+          <h2 className="text-lg font-semibold text-slate-900">Progress</h2>
+          <ol className="mt-5 space-y-5">
+            {timeline.map((item) => (
+              <li key={item.title} className="flex gap-4">
+                <span
+                  className={cn(
+                    'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold',
+                    item.state === 'done' && 'border-emerald-200 bg-emerald-50 text-emerald-700',
+                    item.state === 'current' && 'border-amber-200 bg-amber-50 text-amber-700',
+                    item.state === 'todo' && 'border-slate-200 bg-slate-50 text-slate-400',
+                    item.state === 'failed' && 'border-red-200 bg-red-50 text-red-600'
+                  )}
+                >
+                  {item.state === 'done' ? (
+                    <CheckCircle2 className="h-4 w-4" />
+                  ) : item.state === 'failed' ? (
+                    <XCircle className="h-4 w-4" />
+                  ) : (
+                    <Clock className="h-4 w-4" />
+                  )}
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{item.title}</p>
+                  <p className="mt-0.5 text-sm text-slate-600">{item.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        {selectedUnits.length > 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <h2 className="text-lg font-semibold text-slate-900">Units you plan to enroll in</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Semester {selectedUnits[0].semester} · confirmed by the admissions office
+            </p>
+            <ul className="mt-4 space-y-2">
+              {selectedUnits.map((unit) => (
+                <li key={unit.id} className="flex flex-wrap items-baseline gap-2 text-sm">
+                  <span className="font-mono text-xs font-semibold text-primary">{unit.code}</span>
+                  <span className="text-slate-700">{unit.name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        </div>
+
+        <aside className="space-y-4">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Applicant</p>
+            <dl className="mt-4 space-y-3 text-sm">
+              <div>
+                <dt className="text-slate-500">Name</dt>
+                <dd className="font-medium text-slate-900">{applicantName}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Email</dt>
+                <dd className="break-all font-medium text-slate-900">{application.email}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Phone</dt>
+                <dd className="font-medium text-slate-900">{application.phone}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Programme</dt>
+                <dd className="font-medium text-slate-900">{application.program?.name ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Intake</dt>
+                <dd className="font-medium text-slate-900">
+                  {application.intake?.name ?? 'Next available intake'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Submitted</dt>
+                <dd className="font-medium text-slate-900">{formatDate(application.created_at)}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">
+            <p className="flex items-center gap-2 font-semibold text-slate-900">
+              <FileText className="h-4 w-4" />
+              Keep this link safe
+            </p>
+            <p className="mt-2 leading-relaxed">
+              This page is your application portal. Bookmark it — you can return to check your status
+              or download your letter. The link expires after 14 days; use “Track My Application” to
+              get a fresh one.
+            </p>
+            <Link href="/track" className="mt-3 inline-block font-semibold text-primary hover:underline">
+              Track with application number
+            </Link>
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+}

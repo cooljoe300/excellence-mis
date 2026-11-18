@@ -2,26 +2,23 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
+import { formatStampDate } from '@/lib/stamp-date';
 
 interface AdmissionStampProps {
   className?: string;
+  /** Fixed letter date (e.g. the date the letter was generated). Falls back to today. */
+  date?: string | null;
 }
 
-export function AdmissionStamp({ className = '' }: AdmissionStampProps) {
-  const [currentDate, setCurrentDate] = useState('');
+export function AdmissionStamp({ className = '', date }: AdmissionStampProps) {
+  const [stampDate, setStampDate] = useState('');
 
   useEffect(() => {
-    // Format current date as DD MMM YYYY
-    const now = new Date();
-    const day = String(now.getDate()).padStart(2, '0');
-    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-    const month = months[now.getMonth()];
-    const year = now.getFullYear();
-    setCurrentDate(`${day} ${month} ${year}`);
-  }, []);
+    setStampDate(formatStampDate(date) || formatStampDate(new Date().toISOString()));
+  }, [date]);
 
   return (
-    <div className={`relative inline-block ${className}`} style={{ width: '170px', height: '113px' }}>
+    <div className={`relative inline-block shrink-0 ${className}`} style={{ width: '170px', height: '113px' }}>
       <div className="relative w-full h-full">
         <Image
           src="/eoc.png"
@@ -36,18 +33,18 @@ export function AdmissionStamp({ className = '' }: AdmissionStampProps) {
         <div className="absolute inset-0 pointer-events-none">
           <span 
             className="stamp-date absolute text-[10px] font-bold text-red-700 whitespace-nowrap"
-            style={{
-              left: '59.5%',
-              top: '73%',
-              transform: 'translate(-50%, -100%)'
+            style={{ 
+              left: '59.5%', 
+              top: '73%', 
+              transform: 'translate(-50%, -100%)' 
             }}
           >
-            {currentDate}
+            {stampDate}
           </span>
         </div>
       </div>
 
-      {/* Print-specific styles to preserve stamp date centering */}
+      {/* Print-specific styles to preserve stamp date positioning */}
       <style jsx global>{`
         @media print {
           .stamp-date {

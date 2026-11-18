@@ -164,7 +164,7 @@ export function FeeReceiptDocument({
               <p className="mt-2 font-medium text-slate-900">VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED</p>
               <p className="text-slate-600">Finance Office</p>
             </div>
-            <FinanceStamp />
+            <FinanceStamp date={receiptDate} />
           </div>
           <div className="flex items-center justify-between text-xs text-slate-400">
             <div>

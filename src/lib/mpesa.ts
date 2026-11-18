@@ -150,6 +150,8 @@ export async function initiateStkPush(params: {
   amount: number;
   accountReference: string;
   transactionDesc: string;
+  /** Overrides the configured callback URL for this request only. */
+  callbackUrl?: string;
 }) {
   const config = getMpesaConfig();
   if (!config) {
@@ -185,7 +187,7 @@ export async function initiateStkPush(params: {
       PartyA: phone,
       PartyB: config.shortcode,
       PhoneNumber: phone,
-      CallBackURL: config.callbackUrl,
+      CallBackURL: params.callbackUrl?.trim() || config.callbackUrl,
       AccountReference: params.accountReference.slice(0, 12),
       TransactionDesc: params.transactionDesc.slice(0, 13),
     }),

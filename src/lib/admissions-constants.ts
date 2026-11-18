@@ -1,0 +1,135 @@
+/**
+ * Client-safe admissions constants and types.
+ *
+ * This module must not import Node.js built-ins or Supabase server clients:
+ * it is shared with client components such as the application wizard.
+ */
+
+export const ADMISSION_FEE = 500;
+export const ADMISSION_FEE_LABEL = 'Admission / Application Fee';
+
+export const ADMISSION_STATUSES = [
+  'submitted',
+  'payment_pending',
+  'paid',
+  'admitted',
+  'rejected',
+  'deferred',
+  'withdrawn',
+] as const;
+
+export type AdmissionStatus = (typeof ADMISSION_STATUSES)[number];
+export type AdmissionPaymentStatus = 'unpaid' | 'pending' | 'paid' | 'failed';
+
+export const ADMISSION_STATUS_LABELS: Record<AdmissionStatus, string> = {
+  submitted: 'Application received',
+  payment_pending: 'Awaiting payment confirmation',
+  paid: 'Payment verified',
+  admitted: 'Admitted',
+  rejected: 'Not successful',
+  deferred: 'Deferred',
+  withdrawn: 'Withdrawn',
+};
+
+export const ADMISSION_PAYMENT_LABELS: Record<AdmissionPaymentStatus, string> = {
+  unpaid: 'Not paid',
+  pending: 'Payment pending',
+  paid: 'Paid',
+  failed: 'Payment failed',
+};
+
+export interface AdmissionProgrammeSummary {
+  id: string;
+  name: string;
+  code: string;
+  tuition_fee: number;
+  duration_months: number;
+}
+
+export interface AdmissionIntakeSummary {
+  id: string;
+  name: string;
+  code: string;
+}
+
+export interface AdmissionUnitOption {
+  /** Course id; this is what the applicant selects. */
+  id: string;
+  curriculum_id: string;
+  code: string;
+  name: string;
+  credits: number;
+  unit_fee: number;
+  semester: number;
+}
+
+export interface AdmissionSelectedUnit {
+  id: string;
+  code: string;
+  name: string;
+  /** Fee snapshot at application time. */
+  unit_fee?: number;
+  semester: number;
+}
+
+export interface AdmissionApplication {
+  id: string;
+  application_number: string;
+  first_name: string;
+  middle_name: string | null;
+  last_name: string | null;
+  email: string;
+  phone: string;
+  gender: string | null;
+  date_of_birth: string | null;
+  nationality: string | null;
+  id_number: string | null;
+  county: string | null;
+  town: string | null;
+  address: string | null;
+  education_level: string | null;
+  education_institution: string | null;
+  education_year: string | null;
+  education_grade: string | null;
+  program_id: string;
+  intake_id: string | null;
+  study_mode: string | null;
+  personal_statement: string | null;
+  curriculum_id?: string | null;
+  selected_units?: AdmissionSelectedUnit[] | null;
+  status: AdmissionStatus;
+  payment_status: AdmissionPaymentStatus;
+  admission_fee: number;
+  paid_at: string | null;
+  mpesa_receipt_number: string | null;
+  mpesa_checkout_request_id: string | null;
+  student_id: string | null;
+  admission_number: string | null;
+  letter_issued_at: string | null;
+  admin_notes: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  program?: AdmissionProgrammeSummary | null;
+  intake?: AdmissionIntakeSummary | null;
+}
+
+export interface AdmissionPayment {
+  id: string;
+  application_id: string;
+  amount: number;
+  phone_number: string;
+  method: 'stk' | 'manual';
+  status: 'pending' | 'completed' | 'failed' | 'cancelled';
+  merchant_request_id: string | null;
+  checkout_request_id: string | null;
+  result_code: number | null;
+  result_desc: string | null;
+  mpesa_receipt_number: string | null;
+  claimed_reference: string | null;
+  verified_by: string | null;
+  verified_at: string | null;
+  created_at: string;
+  updated_at: string;
+}

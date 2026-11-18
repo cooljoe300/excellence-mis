@@ -22,8 +22,8 @@ export function FeeInvoiceDocument({
   const discountAmount = getDiscountAmount(fee);
   const hasDiscount = discountAmount > 0;
   
-  // Use invoice_date from database, or current date if viewing
-  const invoiceDate = fee.invoice_date || new Date().toISOString().split('T')[0];
+  // Fixed invoice date: the date this invoice was generated. Never resolves to "today".
+  const invoiceDate = fee.invoice_date || fee.created_at;
 
   return (
     <div
@@ -173,7 +173,7 @@ export function FeeInvoiceDocument({
             <p className="mt-2 font-medium text-slate-900">VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED</p>
             <p className="text-slate-600">Finance Office</p>
           </div>
-          <FinanceStamp />
+          <FinanceStamp date={invoiceDate} />
         </div>
         <div className="flex items-center justify-between text-xs text-slate-400">
           <div>
@@ -181,7 +181,7 @@ export function FeeInvoiceDocument({
             <p>VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED</p>
           </div>
           <div className="text-right">
-            <p>Generated: {formatDate(new Date().toISOString())}</p>
+            <p>Generated: {formatDate(invoiceDate)}</p>
             <p>Invoice #: {fee.id.slice(0, 8).toUpperCase()}</p>
           </div>
         </div>
