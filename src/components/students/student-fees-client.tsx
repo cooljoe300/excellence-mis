@@ -773,7 +773,10 @@ export function StudentFeesClient({
   const [payMode, setPayMode] = useState<'online' | 'manual' | 'stk'>('online');
   const admissionNumber = getAdmissionNumber(student);
   const onlineVisible = ENABLE_PESAPAL && (paymentSettings.pesapalEnabled || pesapalConfigured);
-  const paymentsBlocked = isRestrictedStudentStatus(student.status);
+  // Provisional students (admitted, fees not yet cleared) pay through the
+  // portal; withdrawn and suspended accounts remain blocked.
+  const paymentsBlocked =
+    isRestrictedStudentStatus(student.status) && !student.provisional;
 
   function openPayModal(fee: FeePayment, mode: 'online' | 'manual' | 'stk' = 'online') {
     if (paymentsBlocked) return;

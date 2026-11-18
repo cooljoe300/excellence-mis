@@ -74,7 +74,9 @@ export async function submitMyFeePayment(
 ) {
   const student = await getMyStudentRecord();
   if (!student) return { error: 'Student record not found.' };
-  if (isRestrictedStudentStatus(student.status)) {
+  // Provisional admissions (offer letter issued, fees not yet cleared) must be
+  // able to pay; only withdrawn/suspended students are blocked.
+  if (isRestrictedStudentStatus(student.status) && !student.provisional) {
     return {
       error:
         'Your student account is not active. Contact the college administration about your fees.',

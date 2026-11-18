@@ -12,11 +12,13 @@ import {
   ADMISSION_STATUS_LABELS,
   ADMISSION_PAYMENT_LABELS,
   ADMISSION_FEE,
+  getAdmissionFeeSummary,
+  getAdmissionStudent,
   getApplicationByNumber,
   getApplicationPayments,
   verifyApplicationToken,
 } from '@/lib/admissions';
-import { cn, formatDate } from '@/lib/utils';
+import { cn, formatCurrency, formatDate } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,8 +61,16 @@ export default async function AdmissionStatusPage({
   const admitted = application.status === 'admitted' && Boolean(application.admission_number);
   const payHref = `/apply/${encodeURIComponent(application.application_number)}/pay?t=${encodeURIComponent(token)}`;
   const letterHref = `/apply/${encodeURIComponent(application.application_number)}/letter?t=${encodeURIComponent(token)}`;
+  const accountHref = `/apply/${encodeURIComponent(application.application_number)}/account?t=${encodeURIComponent(token)}`;
   const applicantName = [application.first_name, application.last_name].filter(Boolean).join(' ');
   const selectedUnits = application.selected_units ?? [];
+  const feeSummary =
+    admitted && application.student_id
+      ? await getAdmissionFeeSummary(application.student_id)
+      : null;
+  const admissionStudent =
+    admitted && application.student_id ? await getAdmissionStudent(application) : null;
+  const hasAccount = Boolean(admissionStudent?.profile_id);
 
   const timeline = [
     {
@@ -152,6 +162,63 @@ export default async function AdmissionStatusPage({
                 <Download className="h-4 w-4" />
                 View / download admission letter
               </Link>
+
+              {feeSummary && feeSummary.billed > 0 && (
+                <div className="mt-4 rounded-xl border border-emerald-200 bg-white/80 p-4">
+                  <p className="text-sm font-semibold text-emerald-900">
+                    First-semester unit fees
+                  </p>
+                  <div className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm text-emerald-800">
+                    <span>
+                      Invoiced <strong>{formatCurrency(feeSummary.billed)}</strong>
+                    </span>
+                    <span>
+                      Paid <strong>{formatCurrency(feeSummary.paid)}</strong>
+                    </span>
+                    <span>
+                      {feeSummary.balance > 0.01 ? (
+                        <>
+                          Balance{' '}
+                          <strong className="text-red-700">
+                            {formatCurrency(feeSummary.balance)}
+                          </strong>
+                        </>
+                      ) : (
+                        <strong className="text-emerald-700">Cleared</strong>
+                      )}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-emerald-800">
+                    {feeSummary.balance > 0.01
+                      ? `${feeSummary.unitCount} unit${
+                          feeSummary.unitCount === 1 ? '' : 's'
+                        } billed${feeSummary.termName ? ` for ${feeSummary.termName}` : ''}. Your place is reserved, but the student register and class access open only when this balance is cleared. ${
+                          hasAccount
+                            ? 'Sign in to your student account to pay by M-Pesa.'
+                            : 'Create your student account below to pay by M-Pesa.'
+                        }`
+                      : 'Your fees are cleared. You are a registered student and class access is open.'}
+                  </p>
+                  {feeSummary.balance > 0.01 &&
+                    (hasAccount ? (
+                      <Link
+                        href="/login"
+                        className="mt-3 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                      >
+                        Sign in to pay fees
+                        <ArrowRight className="h-4 w-4" />
+                      </Link>
+                    ) : (
+                      <Link
+                        href={accountHref}
+                        className="mt-3 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                      >
+                        Create your student account
+                        <ArrowRight className="h-4 w-4" />
+                      </Link>
+                    ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

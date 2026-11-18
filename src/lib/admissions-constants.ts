@@ -134,6 +134,31 @@ export interface AdmissionPayment {
   updated_at: string;
 }
 
+/**
+ * An applicant who has an offer letter and a provisional student record but
+ * is held outside the student register until the billed unit fees are cleared.
+ */
+export interface WaitingAdmissionStudent {
+  studentId: string;
+  admissionNumber: string | null;
+  firstName: string;
+  lastName: string | null;
+  email: string;
+  phone: string | null;
+  programName: string | null;
+  intakeName: string | null;
+  admittedAt: string;
+  applicationId: string | null;
+  applicationNumber: string | null;
+  termName: string | null;
+  unitCount: number;
+  billed: number;
+  paid: number;
+  balance: number;
+  /** True once the applicant has created and linked a portal account. */
+  hasAccount: boolean;
+}
+
 /** A manual M-Pesa transaction code waiting for staff verification. */
 export interface PendingAdmissionPayment {
   id: string;

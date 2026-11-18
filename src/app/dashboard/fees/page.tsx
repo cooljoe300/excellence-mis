@@ -8,7 +8,13 @@ import { getAcademicTerms } from '@/app/actions/academic-terms';
 import { FeesClient } from '@/components/fees/fees-client';
 import type { FeePayment, FeePaymentSubmission, Student } from '@/lib/types';
 
-export default async function FeesPage() {
+export default async function FeesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ student?: string }>;
+}) {
+  const { student: studentFilter } = await searchParams;
+
   const [fees, students, terms, pendingRaw, approvalSetup] = await Promise.all([
     getFeePayments(),
     getStudents(),
@@ -31,6 +37,7 @@ export default async function FeesPage() {
       terms={terms}
       pendingApprovals={pendingApprovals}
       approvalSetup={approvalSetup}
+      initialStudentId={studentFilter}
     />
   );
 }

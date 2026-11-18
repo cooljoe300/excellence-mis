@@ -104,8 +104,13 @@ export async function getStudents(search?: string) {
   const { data: students, error: studentsError } = await query;
   if (studentsError) throw new Error(studentsError.message);
 
+  // Admitted applicants stay out of the register until their fees are
+  // cleared; they are listed under Admissions → "waiting for fees".
+  const registered = (students ?? []).filter((student) => !student.provisional);
+  if (registered.length === 0) return [];
+
   // Get all student intakes
-  const studentIds = students.map(s => s.id);
+  const studentIds = registered.map((s) => s.id);
   const { data: studentIntakes, error: intakesError } = await supabase
     .from('student_intakes')
     .select('student_id, intake:intakes(*)')
@@ -123,7 +128,7 @@ export async function getStudents(search?: string) {
   });
 
   // Attach intakes to each student
-  const studentsWithIntakes = students.map(student => ({
+  const studentsWithIntakes = registered.map((student) => ({
     ...student,
     intakes: resolveStudentIntakes(student, intakesByStudent.get(student.id))
   }));

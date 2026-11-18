@@ -77,6 +77,25 @@ export default async function AdmissionLetterDownloadPage({
         units={application.selected_units ?? []}
         admissionFee={Number(application.admission_fee)}
       />
+
+      <div className="no-print mx-auto mt-4 max-w-2xl rounded-xl border border-slate-200 bg-white p-5">
+        <p className="text-sm font-semibold text-slate-900">Next step — pay your unit fees</p>
+        <p className="mt-1 text-sm text-slate-600">
+          Your place is reserved. Create a student account with the email on your application to
+          view the invoice and pay by M-Pesa; the account becomes a registered student once the
+          fees are cleared.
+        </p>
+        <Link
+          href={
+            student.profile_id
+              ? '/login'
+              : `/apply/${encodeURIComponent(application.application_number)}/account?t=${encodeURIComponent(t as string)}`
+          }
+          className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+        >
+          {student.profile_id ? 'Sign in to pay fees' : 'Create your student account'}
+        </Link>
+      </div>
     </div>
   );
 }

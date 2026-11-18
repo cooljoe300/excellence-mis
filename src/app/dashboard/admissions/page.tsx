@@ -3,9 +3,11 @@ import { Banknote, CheckCircle2, Clock, FileText } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { AdminAdmissionsTable } from '@/components/admissions/admin-admissions-table';
 import { PendingPaymentsQueue } from '@/components/admissions/pending-payments-queue';
+import { WaitingStudents } from '@/components/admissions/waiting-students';
 import {
   getAdmissionApplications,
   getPendingAdmissionPayments,
+  getWaitingAdmissionStudents,
 } from '@/app/actions/admissions';
 import { getCurrentUserRole } from '@/lib/auth';
 import { ADMISSION_FEE } from '@/lib/admissions';
@@ -19,9 +21,10 @@ export default async function AdmissionsAdminPage() {
     redirect('/dashboard');
   }
 
-  const [{ applications, error }, pendingPayments] = await Promise.all([
+  const [{ applications, error }, pendingPayments, waiting] = await Promise.all([
     getAdmissionApplications(),
     getPendingAdmissionPayments(),
+    getWaitingAdmissionStudents(),
   ]);
 
   const total = applications.length;
@@ -78,6 +81,14 @@ export default async function AdmissionsAdminPage() {
       ) : (
         <PendingPaymentsQueue payments={pendingPayments.payments} />
       )}
+
+      {waiting.error ? (
+        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Could not load admitted applicants waiting for fees: {waiting.error}
+        </div>
+      ) : waiting.students.length > 0 ? (
+        <WaitingStudents students={waiting.students} />
+      ) : null}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((stat) => (

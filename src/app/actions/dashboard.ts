@@ -24,19 +24,44 @@ export interface EnhancedDashboardStats extends DashboardStats {
   studentsWithCredits: number;
 }
 
+/**
+ * Registered students only — applicants waiting to clear fees are not yet in
+ * the register. Falls back if migration 064 has not been applied so the
+ * dashboard keeps rendering.
+ */
+async function countRegisteredStudents(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  activeOnly = false
+) {
+  const run = (excludeProvisional: boolean) => {
+    let query = supabase.from('students').select('id', { count: 'exact', head: true });
+    if (activeOnly) query = query.eq('status', 'active');
+    if (excludeProvisional) query = query.eq('provisional', false);
+    return query;
+  };
+
+  const filtered = await run(true);
+  if (!filtered.error) return filtered.count ?? 0;
+  if (filtered.error.message.includes('provisional')) {
+    const fallback = await run(false);
+    return fallback.count ?? 0;
+  }
+  return 0;
+}
+
 export async function getDashboardStats(): Promise<DashboardStats> {
   const supabase = await createClient();
 
   const [
-    studentsRes,
-    activeStudentsRes,
+    totalStudents,
+    activeStudents,
     programsRes,
     coursesRes,
     enrollmentsRes,
     feesRes,
   ] = await Promise.all([
-    supabase.from('students').select('id', { count: 'exact', head: true }),
-    supabase.from('students').select('id', { count: 'exact', head: true }).eq('status', 'active'),
+    countRegisteredStudents(supabase),
+    countRegisteredStudents(supabase, true),
     supabase.from('programs').select('id', { count: 'exact', head: true }).eq('is_active', true),
     supabase.from('courses').select('id', { count: 'exact', head: true }).eq('is_active', true),
     supabase.from('enrollments').select('id', { count: 'exact', head: true }).eq('status', 'active'),
@@ -55,8 +80,8 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   const totalRevenue = fees.reduce((sum, f) => sum + Number(f.amount_paid ?? 0), 0);
 
   return {
-    totalStudents: studentsRes.count ?? 0,
-    activeStudents: activeStudentsRes.count ?? 0,
+    totalStudents,
+    activeStudents,
     totalPrograms: programsRes.count ?? 0,
     totalCourses: coursesRes.count ?? 0,
     activeEnrollments: enrollmentsRes.count ?? 0,
@@ -81,15 +106,15 @@ export async function getEnhancedDashboardStats(): Promise<EnhancedDashboardStat
     getDashboardStats(),
     supabase
       .from('students')
-      .select('id', { count: 'exact', head: true })
+      .select('id, provisional')
       .gte('enrollment_date', firstDayOfMonth.toISOString()),
     supabase
       .from('students')
-      .select('program:programs(name)')
+      .select('program:programs(name), provisional')
       .not('program_id', 'is', null),
     supabase
       .from('students')
-      .select('status'),
+      .select('status, provisional'),
     supabase
       .from('fee_payments')
       .select('amount, amount_paid, status, student_id')
@@ -98,6 +123,7 @@ export async function getEnhancedDashboardStats(): Promise<EnhancedDashboardStat
   // Process program distribution
   const programMap = new Map<string, number>();
   programDistributionRes.data?.forEach((student) => {
+    if ((student as { provisional?: boolean }).provisional) return;
     const programName = student.program && typeof student.program === 'object' && 'name' in student.program 
       ? (student.program as { name: string }).name 
       : 'Unassigned';
@@ -111,6 +137,7 @@ export async function getEnhancedDashboardStats(): Promise<EnhancedDashboardStat
   // Process status distribution
   const statusMap = new Map<string, number>();
   statusDistributionRes.data?.forEach((student) => {
+    if ((student as { provisional?: boolean }).provisional) return;
     statusMap.set(student.status, (statusMap.get(student.status) || 0) + 1);
   });
 
@@ -130,7 +157,10 @@ export async function getEnhancedDashboardStats(): Promise<EnhancedDashboardStat
 
   return {
     ...baseStats,
-    newAdmissionsThisMonth: newAdmissionsRes.count ?? 0,
+    newAdmissionsThisMonth:
+      (newAdmissionsRes.data ?? []).filter(
+        (student) => !(student as { provisional?: boolean }).provisional
+      ).length,
     studentsByProgram,
     studentsByStatus,
     totalExpectedFees: feeTotals.billed,
@@ -148,8 +178,10 @@ export async function getRecentStudents(limit = 5) {
     .from('students')
     .select('*, program:programs(name)')
     .order('created_at', { ascending: false })
-    .limit(limit);
-  return data ?? [];
+    .limit(limit * 2);
+  return (data ?? [])
+    .filter((student) => !(student as { provisional?: boolean }).provisional)
+    .slice(0, limit);
 }
 
 export async function getProfile() {

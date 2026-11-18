@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
 import { getMpesaStkMissingConfig, initiateStkPush, normalizeKenyanPhone } from '@/lib/mpesa';
 import { getPaymentSettings } from '@/app/actions/system-settings';
 import { getCurrentUserRole } from '@/lib/auth';
@@ -18,6 +19,7 @@ import {
   verifyApplicationToken,
   type AdmissionApplication,
   type PendingAdmissionPayment,
+  type WaitingAdmissionStudent,
 } from '@/lib/admissions';
 
 export interface AdmissionFormInput {
@@ -598,6 +600,333 @@ export async function getPendingAdmissionPayments() {
       payments: [] as PendingAdmissionPayment[],
     };
   }
+}
+
+/**
+ * Applicants who have paid the admission fee and received an offer letter but
+ * are not yet students. They stay here, outside the student register, until
+ * the invoice raised from their selected units is cleared.
+ */
+export async function getWaitingAdmissionStudents() {
+  const guard = await requireStaff();
+  if (guard.error) {
+    return { error: guard.error, students: [] as WaitingAdmissionStudent[] };
+  }
+
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from('students')
+      .select(
+        'id, admission_number, first_name, last_name, email, phone, profile_id, created_at, program:programs(name), intake:intakes(name)'
+      )
+      .eq('provisional', true)
+      .order('created_at', { ascending: true })
+      .limit(300);
+
+    if (error) {
+      const message = error.message.includes('provisional')
+        ? 'The database is missing migration 064 (provisional students). Run migrations 064 and 065 in Supabase.'
+        : error.message;
+      return { error: message, students: [] as WaitingAdmissionStudent[] };
+    }
+    if (!data?.length) {
+      return { error: null as string | null, students: [] as WaitingAdmissionStudent[] };
+    }
+
+    const studentIds = data.map((row) => row.id as string);
+
+    const [{ data: invoices }, { data: applications }] = await Promise.all([
+      admin
+        .from('fee_payments')
+        .select(
+          'id, student_id, amount, amount_paid, status, created_at, term:academic_terms(name), items:fee_payment_items(id)'
+        )
+        .in('student_id', studentIds)
+        .order('created_at', { ascending: false }),
+      admin
+        .from('admission_applications')
+        .select('id, application_number, student_id, letter_issued_at, created_at')
+        .in('student_id', studentIds)
+        .order('created_at', { ascending: false }),
+    ]);
+
+    const invoiceRows = (invoices ?? []) as Array<{
+      id: string;
+      student_id: string;
+      amount: number;
+      amount_paid: number;
+      status: string;
+      term?: { name?: string } | { name?: string }[] | null;
+      items?: Array<{ id: string }> | null;
+    }>;
+
+    const applicationRows = (applications ?? []) as Array<{
+      id: string;
+      application_number: string;
+      student_id: string | null;
+      letter_issued_at: string | null;
+      created_at: string;
+    }>;
+
+    const waiting = data.map((row) => {
+      const studentInvoices = invoiceRows.filter((invoice) => invoice.student_id === row.id);
+      const billable = studentInvoices.filter((invoice) => invoice.status !== 'waived');
+      const billed = billable.reduce((sum, invoice) => sum + Number(invoice.amount ?? 0), 0);
+      const paid = billable.reduce((sum, invoice) => sum + Number(invoice.amount_paid ?? 0), 0);
+
+      const outstanding = studentInvoices.find(
+        (invoice) =>
+          invoice.status !== 'waived' && Number(invoice.amount ?? 0) - Number(invoice.amount_paid ?? 0) > 0.01
+      );
+      const primaryInvoice = outstanding ?? studentInvoices[0] ?? null;
+      const term = Array.isArray(primaryInvoice?.term) ? primaryInvoice?.term[0] : primaryInvoice?.term;
+
+      const application = applicationRows.find((item) => item.student_id === row.id) ?? null;
+      const program = Array.isArray(row.program) ? row.program[0] : row.program;
+      const intake = Array.isArray(row.intake) ? row.intake[0] : row.intake;
+
+      return {
+        studentId: row.id as string,
+        admissionNumber: (row.admission_number as string | null) ?? null,
+        firstName: row.first_name as string,
+        lastName: (row.last_name as string | null) ?? null,
+        email: row.email as string,
+        phone: (row.phone as string | null) ?? null,
+        programName: (program as { name?: string } | null)?.name ?? null,
+        intakeName: (intake as { name?: string } | null)?.name ?? null,
+        admittedAt:
+          application?.letter_issued_at ??
+          (row.created_at as string),
+        applicationId: application?.id ?? null,
+        applicationNumber: application?.application_number ?? null,
+        termName: term?.name ?? null,
+        unitCount: studentInvoices.reduce(
+          (sum, invoice) => sum + (invoice.items?.length ?? 0),
+          0
+        ),
+        billed,
+        paid,
+        balance: Math.max(billed - paid, 0),
+        hasAccount: Boolean(row.profile_id),
+      } satisfies WaitingAdmissionStudent;
+    });
+
+    return { error: null as string | null, students: waiting };
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : 'Could not load admitted applicants.',
+      students: [] as WaitingAdmissionStudent[],
+    };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Applicant self-service account                                      */
+/* ------------------------------------------------------------------ */
+
+type AdminAuthUser = {
+  id: string;
+  email?: string;
+  user_metadata?: Record<string, unknown>;
+};
+
+type AdminAuth = {
+  listUsers: (params?: { page?: number; perPage?: number }) => Promise<{
+    data: { users: AdminAuthUser[] } | null;
+    error: { message: string } | null;
+  }>;
+  createUser: (attributes: {
+    email: string;
+    password: string;
+    email_confirm?: boolean;
+    user_metadata?: Record<string, unknown>;
+  }) => Promise<{ data: { user: AdminAuthUser } | null; error: { message: string } | null }>;
+  updateUserById: (
+    id: string,
+    attributes: {
+      password?: string;
+      email_confirm?: boolean;
+      user_metadata?: Record<string, unknown>;
+    }
+  ) => Promise<{ error: { message: string } | null }>;
+  deleteUser: (id: string) => Promise<{ error: { message: string } | null }>;
+};
+
+/**
+ * Lets a verified applicant create the portal account they need to pay their
+ * unit fees online. Authorisation is the signed application link that was
+ * issued when the application was submitted (14-day expiry).
+ */
+export async function createApplicantAccount(input: {
+  applicationNumber: string;
+  token: string;
+  password: string;
+  confirmPassword: string;
+}) {
+  const applicationId = verifyApplicationToken(input.token);
+  const application = await getApplicationByNumber(input.applicationNumber);
+  if (!applicationId || !application || application.id !== applicationId) {
+    return {
+      error:
+        'This link is invalid or has expired. Open “Track My Application” to request a fresh link.',
+    };
+  }
+  if (application.status !== 'admitted' || !application.student_id) {
+    return {
+      error:
+        'Your admission is not complete yet. Set up your account once your admission letter has been issued.',
+    };
+  }
+
+  const password = input.password ?? '';
+  if (password.length < 8) {
+    return { error: 'Choose a password with at least 8 characters.' };
+  }
+  if (password.length > 72) {
+    return { error: 'Passwords can be at most 72 characters.' };
+  }
+  if (password !== input.confirmPassword) {
+    return { error: 'The two passwords do not match.' };
+  }
+
+  const email = application.email.trim().toLowerCase();
+  const fullName = [application.first_name, application.last_name]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+
+  const admin = createAdminClient();
+  const { data: student, error: studentError } = await admin
+    .from('students')
+    .select('id, profile_id, first_name, last_name')
+    .eq('id', application.student_id)
+    .maybeSingle();
+
+  if (studentError || !student) {
+    return {
+      error: 'We could not find your admission record. Contact the admissions office.',
+    };
+  }
+  if (student.profile_id) {
+    return {
+      error: 'An account already exists for this application. Sign in with your email and password.',
+    };
+  }
+
+  const authAdmin = (admin.auth as unknown as { admin: AdminAuth }).admin;
+
+  // Reuse an existing auth user for this email instead of failing the signup.
+  let existingUser: AdminAuthUser | null = null;
+  for (let page = 1; page <= 5 && !existingUser; page += 1) {
+    const { data, error } = await authAdmin.listUsers({ page, perPage: 1000 });
+    if (error) {
+      return { error: `Could not check existing accounts: ${error.message}` };
+    }
+    const users = data?.users ?? [];
+    existingUser =
+      users.find((user) => (user.email ?? '').toLowerCase() === email) ?? null;
+    if (users.length < 1000) break;
+  }
+
+  let userId: string | null = null;
+
+  if (existingUser) {
+    const { data: profile } = await admin
+      .from('profiles')
+      .select('role')
+      .eq('id', existingUser.id)
+      .maybeSingle();
+
+    if (profile?.role && profile.role !== 'student') {
+      return {
+        error:
+          'This email is already used by a staff account. Contact the admissions office to change the email on your application.',
+      };
+    }
+
+    const { error: updateError } = await authAdmin.updateUserById(existingUser.id, {
+      password,
+      email_confirm: true,
+      user_metadata: {
+        ...(existingUser.user_metadata ?? {}),
+        role: 'student',
+        full_name: fullName,
+      },
+    });
+    if (updateError) return { error: updateError.message };
+
+    if (profile) {
+      const { error: profileError } = await admin
+        .from('profiles')
+        .update({ role: 'student', must_change_password: false })
+        .eq('id', existingUser.id);
+      if (profileError) return { error: profileError.message };
+    } else {
+      const { error: profileError } = await admin.from('profiles').insert({
+        id: existingUser.id,
+        email,
+        full_name: fullName,
+        role: 'student',
+        must_change_password: false,
+      });
+      if (profileError) return { error: profileError.message };
+    }
+
+    userId = existingUser.id;
+  } else {
+    const { data: created, error: createError } = await authAdmin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { role: 'student', full_name: fullName },
+    });
+
+    if (createError || !created?.user) {
+      return { error: createError?.message ?? 'Could not create your account.' };
+    }
+
+    userId = created.user.id;
+    const { error: profileError } = await admin.from('profiles').insert({
+      id: userId,
+      email,
+      full_name: fullName,
+      role: 'student',
+      must_change_password: false,
+    });
+
+    if (profileError) {
+      await authAdmin.deleteUser(userId);
+      return { error: `Could not create your student profile: ${profileError.message}` };
+    }
+  }
+
+  const { error: linkError } = await admin
+    .from('students')
+    .update({ profile_id: userId })
+    .eq('id', student.id);
+
+  if (linkError) {
+    return { error: linkError.message };
+  }
+
+  revalidatePath('/dashboard/admissions');
+  revalidatePath('/dashboard/students');
+
+  // Sign the applicant in so they land straight on their fee statement.
+  const supabase = await createClient();
+  const { error: signInError } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+
+  if (signInError) {
+    return {
+      error: 'Your account was created. Sign in at the login page with the password you just chose.',
+    };
+  }
+
+  return { success: true as const };
 }
 
 export async function getAdmissionDetails(id: string) {

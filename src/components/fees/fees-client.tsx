@@ -247,15 +247,18 @@ export function FeesClient({
   terms,
   pendingApprovals,
   approvalSetup,
+  initialStudentId,
 }: {
   fees: FeePayment[];
   students: Student[];
   terms: AcademicTerm[];
   pendingApprovals: PendingApproval[];
   approvalSetup: { ready: boolean; message?: string };
+  initialStudentId?: string;
 }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
+  const [studentFilter, setStudentFilter] = useState(initialStudentId ?? '');
   const [markAsPaidFee, setMarkAsPaidFee] = useState<FeePayment | null>(null);
   const [discountFee, setDiscountFee] = useState<FeePayment | null>(null);
   const [approvingId, setApprovingId] = useState<string | null>(null);
@@ -330,6 +333,7 @@ export function FeesClient({
     .map(([id, name]) => ({ value: id, label: name }));
 
   const filteredFees = fees.filter((fee) => {
+    if (studentFilter && fee.student_id !== studentFilter) return false;
     if (programmeFilter && (fee.student as Student | undefined)?.program?.id !== programmeFilter) {
       return false;
     }
@@ -339,6 +343,11 @@ export function FeesClient({
     const admission = (student?.admission_number ?? '').toLowerCase();
     return name.includes(query) || admission.includes(query);
   });
+
+  const filteredStudent = studentFilter
+    ? ((fees.find((fee) => fee.student_id === studentFilter)?.student as Student | undefined) ??
+      students.find((student) => student.id === studentFilter))
+    : undefined;
 
   const sortedFees = sortKey
     ? [...filteredFees].sort((a, b) => {
@@ -550,6 +559,25 @@ export function FeesClient({
         </div>
       ) : (
         <>
+          {studentFilter && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-slate-700">
+              <span>
+                Showing invoices for{' '}
+                <strong>
+                  {filteredStudent
+                    ? `${filteredStudent.first_name} ${filteredStudent.last_name ?? ''}`.trim()
+                    : 'the selected applicant'}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setStudentFilter('')}
+                className="text-sm font-semibold text-primary hover:underline"
+              >
+                Show all students
+              </button>
+            </div>
+          )}
           <div className="mb-4 flex flex-wrap items-end gap-4">
             <Input
               type="search"
@@ -570,7 +598,7 @@ export function FeesClient({
                 className="w-64"
               />
             )}
-            {(query || programmeFilter) && (
+            {(query || programmeFilter || studentFilter) && (
               <span className="pb-2.5 text-sm text-slate-500">
                 {filteredFees.length} of {fees.length} records
               </span>
@@ -597,7 +625,9 @@ export function FeesClient({
               {sortedFees.length === 0 ? (
                 <tr>
                   <td colSpan={11} className="px-6 py-12 text-center text-slate-500">
-                    No records match &quot;{searchQuery}&quot;.
+                    {studentFilter
+                      ? 'This applicant has no fee invoice yet. Raise one with “Record fee payment”.'
+                      : `No records match “${searchQuery}”.`}
                   </td>
                 </tr>
               ) : (

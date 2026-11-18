@@ -271,6 +271,64 @@ export async function getSelectedUnitsForStudent(studentId: string): Promise<{
   }
 }
 
+export interface AdmissionFeeSummary {
+  billed: number;
+  paid: number;
+  balance: number;
+  termName: string | null;
+  unitCount: number;
+}
+
+/**
+ * What an admitted applicant still owes for the units chosen on the
+ * application. This is the money that turns them from an offer holder into a
+ * registered student.
+ */
+export async function getAdmissionFeeSummary(
+  studentId: string
+): Promise<AdmissionFeeSummary> {
+  const empty: AdmissionFeeSummary = {
+    billed: 0,
+    paid: 0,
+    balance: 0,
+    termName: null,
+    unitCount: 0,
+  };
+
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from('fee_payments')
+      .select('amount, amount_paid, status, term:academic_terms(name), items:fee_payment_items(id)')
+      .eq('student_id', studentId);
+
+    const invoices = (data ?? []) as Array<{
+      amount: number;
+      amount_paid: number;
+      status: string;
+      term?: { name?: string } | { name?: string }[] | null;
+      items?: Array<{ id: string }> | null;
+    }>;
+    if (invoices.length === 0) return empty;
+
+    const billable = invoices.filter((invoice) => invoice.status !== 'waived');
+    const billed = billable.reduce((sum, invoice) => sum + Number(invoice.amount ?? 0), 0);
+    const paid = billable.reduce((sum, invoice) => sum + Number(invoice.amount_paid ?? 0), 0);
+    const termSource = invoices[0]?.term;
+    const term = Array.isArray(termSource) ? termSource[0] : termSource;
+
+    return {
+      billed,
+      paid,
+      balance: Math.max(billed - paid, 0),
+      termName: term?.name ?? null,
+      unitCount: invoices.reduce((sum, invoice) => sum + (invoice.items?.length ?? 0), 0),
+    };
+  } catch {
+    return empty;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Finalisation: payment verified -> student record + letter           */
 /* ------------------------------------------------------------------ */
