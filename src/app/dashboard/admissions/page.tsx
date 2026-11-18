@@ -2,7 +2,8 @@ import { redirect } from 'next/navigation';
 import { Banknote, CheckCircle2, Clock, FileText } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { AdminAdmissionsTable } from '@/components/admissions/admin-admissions-table';
-import { getAdmissionApplications } from '@/app/actions/admissions';
+import { PendingPaymentsQueue } from '@/components/admissions/pending-payments-queue';
+import { getAdmissionApplications, getPendingAdmissionPayments } from '@/app/actions/admissions';
 import { getCurrentUserRole } from '@/lib/auth';
 import { ADMISSION_FEE } from '@/lib/admissions';
 import { formatCurrency } from '@/lib/utils';
@@ -15,7 +16,10 @@ export default async function AdmissionsAdminPage() {
     redirect('/dashboard');
   }
 
-  const { applications, error } = await getAdmissionApplications();
+  const [{ applications, error }, pendingPayments] = await Promise.all([
+    getAdmissionApplications(),
+    getPendingAdmissionPayments(),
+  ]);
 
   const total = applications.length;
   const awaitingPayment = applications.filter((application) =>
@@ -55,13 +59,21 @@ export default async function AdmissionsAdminPage() {
     <div>
       <PageHeader
         title="Admissions"
-        description={`Online applications from the public admissions website. Each application carries a ${formatCurrency(ADMISSION_FEE)} admission fee that must be verified before admission.`}
+        description={`Online applications from the public admissions website. Approve submitted M-Pesa transaction codes in Payment approvals — each application carries a ${formatCurrency(ADMISSION_FEE)} admission fee that must be verified before admission.`}
       />
 
       {error && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {error}
         </div>
+      )}
+
+      {pendingPayments.error ? (
+        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Could not load the payment approval queue: {pendingPayments.error}
+        </div>
+      ) : (
+        <PendingPaymentsQueue payments={pendingPayments.payments} />
       )}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

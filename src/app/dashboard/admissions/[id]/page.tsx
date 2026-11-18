@@ -2,14 +2,14 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft, ExternalLink, FileText } from 'lucide-react';
 import { AdmissionReviewPanel } from '@/components/admissions/admission-review-panel';
-import { VerifyPaymentButton } from '@/components/admissions/verify-payment-button';
+import { PaymentActions } from '@/components/admissions/payment-actions';
 import { getAdmissionDetails } from '@/app/actions/admissions';
 import { getCurrentUserRole } from '@/lib/auth';
 import {
   ADMISSION_PAYMENT_LABELS,
   ADMISSION_STATUS_LABELS,
 } from '@/lib/admissions';
-import { formatCurrency, formatDate, cn } from '@/lib/utils';
+import { formatCurrency, formatDate, formatDateTime, cn } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -195,7 +195,9 @@ export default async function AdmissionDetailPage({
                   <tbody className="divide-y divide-slate-100">
                     {payments.map((payment) => (
                       <tr key={payment.id}>
-                        <td className="py-3 pr-4 text-slate-600">{formatDate(payment.created_at)}</td>
+                        <td className="py-3 pr-4 text-slate-600">
+                          {formatDateTime(payment.created_at)}
+                        </td>
                         <td className="py-3 pr-4 uppercase text-slate-600">{payment.method}</td>
                         <td className="py-3 pr-4 font-medium text-slate-900">
                           {formatCurrency(payment.amount)}
@@ -223,9 +225,10 @@ export default async function AdmissionDetailPage({
                         </td>
                         <td className="py-3">
                           {payment.status === 'pending' ? (
-                            <VerifyPaymentButton
+                            <PaymentActions
                               applicationId={application.id}
                               paymentId={payment.id}
+                              reference={payment.claimed_reference}
                             />
                           ) : (
                             <span className="text-xs text-slate-400">—</span>
@@ -238,8 +241,9 @@ export default async function AdmissionDetailPage({
               </div>
             )}
             <p className="mt-4 text-xs text-slate-500">
-              STK payments are confirmed automatically by the M-Pesa callback. Verify a manual
-              payment only after checking the M-Pesa statement.
+              STK payments are confirmed automatically by the M-Pesa callback. For manual payments,
+              check the transaction code on the M-Pesa statement, then approve or reject it.
+              Approving marks the application paid and issues the admission letter.
             </p>
           </section>
         </div>

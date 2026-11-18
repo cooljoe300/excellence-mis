@@ -17,6 +17,7 @@ import {
   normalizePhoneForMatch,
   verifyApplicationToken,
   type AdmissionApplication,
+  type PendingAdmissionPayment,
 } from '@/lib/admissions';
 
 export interface AdmissionFormInput {
@@ -569,6 +570,118 @@ export async function getAdmissionDetails(id: string) {
   return { application, payments, error: null as string | null };
 }
 
+/**
+ * Manual M-Pesa transaction codes submitted by applicants and still waiting
+ * for a staff decision. This is the admissions approval queue.
+ */
+export async function getPendingAdmissionPayments() {
+  const guard = await requireStaff();
+  if (guard.error) {
+    return { error: guard.error, payments: [] as PendingAdmissionPayment[] };
+  }
+
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from('admission_application_payments')
+    .select(
+      'id, application_id, amount, phone_number, claimed_reference, created_at, ' +
+        'application:admission_applications(id, application_number, first_name, last_name, email, phone, status, ' +
+        'program:programs(name, code))'
+    )
+    .eq('method', 'manual')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true })
+    .limit(200);
+
+  if (error) {
+    return { error: error.message, payments: [] as PendingAdmissionPayment[] };
+  }
+
+  return {
+    payments: (data ?? []) as unknown as PendingAdmissionPayment[],
+    error: null as string | null,
+  };
+}
+
+async function currentProfileId() {
+  try {
+    const { createClient } = await import('@/lib/supabase/server');
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const id = (user?.id as string | undefined) ?? null;
+    if (!id) return null;
+
+    // verified_by has a foreign key to profiles, so only return ids that
+    // actually exist there.
+    const admin = createAdminClient();
+    const { data: profile } = await admin.from('profiles').select('id').eq('id', id).maybeSingle();
+    return profile?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function rejectAdmissionPayment(
+  applicationId: string,
+  paymentId: string,
+  reason?: string
+) {
+  const guard = await requireStaff();
+  if (guard.error) return { error: guard.error };
+
+  const admin = createAdminClient();
+  const { data: payment } = await admin
+    .from('admission_application_payments')
+    .select('*')
+    .eq('id', paymentId)
+    .eq('application_id', applicationId)
+    .maybeSingle();
+
+  if (!payment) return { error: 'Payment attempt not found.' };
+  if (payment.status !== 'pending') return { error: 'This payment has already been processed.' };
+
+  const note = (reason ?? '').trim();
+  const { error } = await admin
+    .from('admission_application_payments')
+    .update({
+      status: 'failed',
+      result_code: 1037,
+      result_desc: note
+        ? `Rejected by admissions staff: ${note}`.slice(0, 240)
+        : 'Rejected by admissions staff — transaction code could not be confirmed on the M-Pesa statement.',
+      verified_by: await currentProfileId(),
+      verified_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', paymentId);
+
+  if (error) return { error: error.message };
+
+  // The DB trigger marks the application's payment as failed. Move it back to
+  // "submitted" so it no longer looks like a confirmation is in progress.
+  const { data: completed } = await admin
+    .from('admission_application_payments')
+    .select('id')
+    .eq('application_id', applicationId)
+    .eq('status', 'completed')
+    .limit(1)
+    .maybeSingle();
+
+  if (!completed) {
+    await admin
+      .from('admission_applications')
+      .update({ status: 'submitted', updated_at: new Date().toISOString() })
+      .eq('id', applicationId)
+      .eq('status', 'payment_pending');
+  }
+
+  revalidatePath('/dashboard/admissions');
+  revalidatePath(`/dashboard/admissions/${applicationId}`);
+  return { success: true };
+}
+
 export async function verifyAdmissionPayment(applicationId: string, paymentId: string) {
   const guard = await requireStaff();
   if (guard.error) return { error: guard.error };
@@ -591,6 +704,7 @@ export async function verifyAdmissionPayment(applicationId: string, paymentId: s
       result_code: 0,
       result_desc: 'Verified by admissions staff',
       mpesa_receipt_number: payment.claimed_reference ?? payment.mpesa_receipt_number,
+      verified_by: await currentProfileId(),
       verified_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })

@@ -25,6 +25,15 @@ export function formatDate(date: string | null | undefined): string {
   }
 }
 
+export function formatDateTime(date: string | null | undefined): string {
+  if (!date) return '—';
+  try {
+    return format(parseISO(date), 'dd MMM yyyy, HH:mm');
+  } catch {
+    return date;
+  }
+}
+
 export function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('en-KE', {
     style: 'currency',

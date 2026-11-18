@@ -133,3 +133,23 @@ export interface AdmissionPayment {
   created_at: string;
   updated_at: string;
 }
+
+/** A manual M-Pesa transaction code waiting for staff verification. */
+export interface PendingAdmissionPayment {
+  id: string;
+  application_id: string;
+  amount: number;
+  phone_number: string;
+  claimed_reference: string | null;
+  created_at: string;
+  application: {
+    id: string;
+    application_number: string;
+    first_name: string;
+    last_name: string | null;
+    email: string;
+    phone: string;
+    status: AdmissionStatus;
+    program: { name: string; code: string } | null;
+  } | null;
+}
