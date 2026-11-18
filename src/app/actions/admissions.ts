@@ -830,11 +830,12 @@ export async function createApplicantAccount(input: {
   }
 
   let userId: string | null = null;
+  let createdUserId: string | null = null;
 
   if (existingUser) {
     const { data: profile } = await admin
       .from('profiles')
-      .select('role')
+      .select('id, role')
       .eq('id', existingUser.id)
       .maybeSingle();
 
@@ -856,23 +857,6 @@ export async function createApplicantAccount(input: {
     });
     if (updateError) return { error: updateError.message };
 
-    if (profile) {
-      const { error: profileError } = await admin
-        .from('profiles')
-        .update({ role: 'student', must_change_password: false })
-        .eq('id', existingUser.id);
-      if (profileError) return { error: profileError.message };
-    } else {
-      const { error: profileError } = await admin.from('profiles').insert({
-        id: existingUser.id,
-        email,
-        full_name: fullName,
-        role: 'student',
-        must_change_password: false,
-      });
-      if (profileError) return { error: profileError.message };
-    }
-
     userId = existingUser.id;
   } else {
     const { data: created, error: createError } = await authAdmin.createUser({
@@ -887,18 +871,33 @@ export async function createApplicantAccount(input: {
     }
 
     userId = created.user.id;
-    const { error: profileError } = await admin.from('profiles').insert({
+    createdUserId = created.user.id;
+  }
+
+  if (!userId) {
+    return { error: 'Could not create your account. Please try again.' };
+  }
+
+  // `on_auth_user_created` (see migration 001) already inserts a profiles row
+  // for every new auth user, so a plain insert here fails with a duplicate key
+  // on profiles_pkey. Upsert keeps this safe for new users, existing users and
+  // retried setups that were left half finished.
+  const { error: profileError } = await admin.from('profiles').upsert(
+    {
       id: userId,
       email,
       full_name: fullName,
       role: 'student',
       must_change_password: false,
-    });
+    },
+    { onConflict: 'id' }
+  );
 
-    if (profileError) {
-      await authAdmin.deleteUser(userId);
-      return { error: `Could not create your student profile: ${profileError.message}` };
+  if (profileError) {
+    if (createdUserId) {
+      await authAdmin.deleteUser(createdUserId);
     }
+    return { error: `Could not prepare your student profile: ${profileError.message}` };
   }
 
   const { error: linkError } = await admin
