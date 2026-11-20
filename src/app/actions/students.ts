@@ -548,6 +548,84 @@ export async function updateStudent(id: string, formData: FormData) {
   return { success: true };
 }
 
+/**
+ * Changes the intake a student is attached to without going through the full
+ * edit form. Keeps the student_intakes junction in step so intake filters,
+ * reports and the student list stay consistent.
+ */
+export async function updateStudentIntake(studentId: string, intakeId: string | null) {
+  const supabase = await createClient();
+
+  const { data: student, error: studentError } = await supabase
+    .from('students')
+    .select('id, first_name, last_name, intake_id, intake:intakes(name)')
+    .eq('id', studentId)
+    .single();
+
+  if (studentError || !student) return { error: 'Student not found.' };
+
+  const nextIntakeId = intakeId || null;
+  if ((student.intake_id ?? null) === nextIntakeId) {
+    return { success: true };
+  }
+
+  const { error } = await supabase
+    .from('students')
+    .update({ intake_id: nextIntakeId })
+    .eq('id', studentId);
+  if (error) return { error: error.message };
+
+  // Only one intake stays primary for the student.
+  await supabase
+    .from('student_intakes')
+    .update({ is_primary: false })
+    .eq('student_id', studentId);
+
+  if (nextIntakeId) {
+    const { error: junctionError } = await supabase
+      .from('student_intakes')
+      .upsert(
+        {
+          student_id: studentId,
+          intake_id: nextIntakeId,
+          is_primary: true,
+        },
+        { onConflict: 'student_id,intake_id' }
+      );
+
+    if (junctionError) {
+      return { error: `Intake saved, but the intake history was not updated: ${junctionError.message}` };
+    }
+  }
+
+  const { data: nextIntake } = nextIntakeId
+    ? await supabase.from('intakes').select('name').eq('id', nextIntakeId).maybeSingle()
+    : { data: null };
+
+  await logAudit({
+    action: 'update',
+    module: 'students',
+    entityType: 'student',
+    entityId: studentId,
+    entityName: `${student.first_name} ${student.last_name}`,
+    previousValue: {
+      intake_id: student.intake_id,
+      intake: (student.intake as { name?: string } | null)?.name ?? null,
+    },
+    newValue: { intake_id: nextIntakeId, intake: nextIntake?.name ?? null },
+    details: `Intake changed to ${nextIntake?.name ?? 'none'}`,
+  });
+
+  revalidatePath('/dashboard/students');
+  revalidatePath(`/dashboard/students/${studentId}`);
+  revalidatePath('/dashboard/fees');
+  revalidatePath('/dashboard/enrollments');
+  revalidatePath('/dashboard/reports');
+  revalidatePath('/student');
+
+  return { success: true };
+}
+
 export async function deleteStudent(id: string) {
   const supabase = await createClient();
 

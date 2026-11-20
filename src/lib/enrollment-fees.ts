@@ -112,13 +112,19 @@ export async function createFeeInvoiceForEnrollments(
 
   const courseLabels = enrollments.map((e) => `${e.code} — ${e.name}`).join(', ');
 
-  // Check for existing fee payment for this student + term combination
-  const { data: existingFeePayment, error: existingError } = await supabase
+  // A student can end up with more than one invoice for a term (for example a
+  // duplicate raised before migration 066). Take the oldest one instead of
+  // letting maybeSingle() fail and creating yet another invoice.
+  const { data: existingInvoices, error: existingError } = await supabase
     .from('fee_payments')
     .select('id, amount, amount_paid, status, description, discount_amount')
     .eq('student_id', studentId)
     .eq('term_id', termId)
-    .maybeSingle();
+    .order('created_at', { ascending: true })
+    .limit(1);
+
+  if (existingError) return { error: existingError.message };
+  const existingFeePayment = existingInvoices?.[0] ?? null;
 
   let feePaymentId: string;
   let finalAmount: number;

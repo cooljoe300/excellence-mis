@@ -357,11 +357,23 @@ async function billAdmissionUnits(
     .maybeSingle();
   if (!term?.id) return;
 
+  // Migration 066 exposes an atomic, idempotent billing function so a double
+  // verification cannot raise the same invoice twice.
+  const { error: rpcError } = await admin.rpc('bill_admission_units', {
+    p_student_id: studentId,
+    p_term_id: term.id,
+    p_course_ids: units.map((unit) => unit.id),
+  });
+  if (!rpcError) return;
+
+  // Fallback for databases where migration 066 has not been applied yet.
   const { data: existingInvoice } = await admin
     .from('fee_payments')
     .select('id')
     .eq('student_id', studentId)
     .eq('term_id', term.id)
+    .neq('status', 'waived')
+    .order('created_at', { ascending: true })
     .limit(1)
     .maybeSingle();
   if (existingInvoice) return;

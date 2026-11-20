@@ -40,6 +40,7 @@ export default async function StudentProfilePage({
   return (
     <StudentProfileView
       student={student}
+      intakes={await getIntakes()}
       justRegistered={registered === 'true'}
       selfRegistered={isSelfRegisteredStudent(student)}
       invoiceId={invoice ?? null}

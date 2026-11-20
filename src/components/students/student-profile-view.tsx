@@ -1,8 +1,9 @@
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { StudentWorkflow } from '@/components/students/student-workflow';
+import { StudentIntakeEditor } from '@/components/students/student-intake-editor';
 import { formatDate, formatCurrency, getAdmissionNumber } from '@/lib/utils';
-import type { Student } from '@/lib/types';
+import type { Intake, Student } from '@/lib/types';
 
 function Row({ label, value }: { label: string; value: string | null | undefined }) {
   return (
@@ -15,11 +16,13 @@ function Row({ label, value }: { label: string; value: string | null | undefined
 
 export function StudentProfileView({
   student,
+  intakes = [],
   justRegistered,
   selfRegistered,
   invoiceId,
 }: {
   student: Student;
+  intakes?: Pick<Intake, 'id' | 'code' | 'name'>[];
   justRegistered?: boolean;
   selfRegistered?: boolean;
   invoiceId?: string | null;
@@ -88,10 +91,14 @@ export function StudentProfileView({
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <Row label="Program" value={(student.program as { name: string } | null)?.name} />
-            <Row
-              label="Intake"
-              value={(student.intake as { name: string } | null)?.name}
-            />
+            <div className="flex items-start justify-between gap-4">
+              <span className="pt-1.5 text-slate-500">Intake</span>
+              <StudentIntakeEditor
+                studentId={student.id}
+                intakeId={student.intake_id ?? null}
+                intakes={intakes}
+              />
+            </div>
             <Row label="Enrollment date" value={formatDate(student.enrollment_date)} />
             <Row label="ID card issued" value={formatDate(student.id_card_issued_at)} />
             <Row
