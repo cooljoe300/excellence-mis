@@ -5,13 +5,20 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { setAdmissionNumberFormat } from '@/app/actions/system-settings';
-import { DEFAULT_ADMISSION_NUMBER_FORMAT } from '@/lib/system-settings';
+import {
+  ADMISSION_YEAR_MAX,
+  ADMISSION_YEAR_MIN,
+  DEFAULT_ADMISSION_NUMBER_FORMAT,
+  currentAdmissionYear,
+  normalizeAdmissionYear,
+} from '@/lib/system-settings';
 import type { Program } from '@/lib/types';
 
 function previewAdmissionNumber(
   format: string,
   {
     code,
+    year,
     academicYear,
     intake,
     studyMode,
@@ -19,6 +26,7 @@ function previewAdmissionNumber(
     sequence = 1,
   }: {
     code: string;
+    year: number;
     academicYear?: string;
     intake?: string;
     studyMode?: string;
@@ -26,7 +34,6 @@ function previewAdmissionNumber(
     sequence?: number;
   }
 ) {
-  const year = new Date().getFullYear();
   const sequenceText = String(Math.max(sequence, 1));
 
   // Fill the flexible {SEQ:n} tokens first so they cannot be shadowed by {SEQ}.
@@ -59,15 +66,22 @@ function previewAdmissionNumber(
 
 export function AdmissionFormatCard({
   initialFormat,
+  initialYear,
   programs,
 }: {
   initialFormat: string;
+  initialYear: number;
   programs: Program[];
 }) {
   const [format, setFormat] = useState(initialFormat);
+  const [year, setYear] = useState(String(initialYear));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  const parsedYear = normalizeAdmissionYear(year);
+  const previewYear = parsedYear ?? currentAdmissionYear();
+  const yearIsValid = year.trim() === '' || parsedYear !== null;
 
   const programPreviews = useMemo(() => {
     return programs.map((program) => {
@@ -79,25 +93,34 @@ export function AdmissionFormatCard({
         code,
         example: previewAdmissionNumber(programFormat, {
           code,
+          year: previewYear,
           studyMode: program.study_modes?.[0],
           campus: program.campus ?? undefined,
           sequence: program.admission_sequence_start ?? 1,
         }),
       };
     });
-  }, [programs, format]);
+  }, [programs, format, previewYear]);
 
   async function handleSave() {
+    if (!yearIsValid) {
+      setError(
+        `Admission year must be a four-digit year between ${ADMISSION_YEAR_MIN} and ${ADMISSION_YEAR_MAX}.`
+      );
+      return;
+    }
     setSaving(true);
     setError(null);
     setSuccess(null);
-    const res = await setAdmissionNumberFormat(format);
+    const res = await setAdmissionNumberFormat(format, year);
     if (res?.error) {
       setError(res.error);
       setSaving(false);
       return;
     }
-    setSuccess('Saved. New students will use the updated format for their program.');
+    setSuccess(
+      `Saved. New admission numbers will use the format and the ${previewYear} year.`
+    );
     setSaving(false);
   }
 
@@ -122,13 +145,39 @@ export function AdmissionFormatCard({
           required
         />
 
+        <div className="space-y-1">
+          <Input
+            label="Admission year"
+            type="number"
+            inputMode="numeric"
+            min={ADMISSION_YEAR_MIN}
+            max={ADMISSION_YEAR_MAX}
+            step={1}
+            value={year}
+            onChange={(e) => setYear(e.target.value)}
+            error={
+              yearIsValid
+                ? undefined
+                : `Enter a four-digit year between ${ADMISSION_YEAR_MIN} and ${ADMISSION_YEAR_MAX}.`
+            }
+            required
+          />
+          <p className="text-xs text-slate-500">
+            Stamped into {`{YY}`}, {`{YYYY}`} and the sequence counters. Set this to the
+            intake year before registering its students — for example 2027 for a January–April
+            2027 intake — instead of editing each number by hand.
+          </p>
+        </div>
+
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
           <p className="font-semibold">Supported tokens</p>
           <ul className="mt-1 list-disc pl-4 space-y-0.5">
             <li>{`{CODE}`} – programme admission prefix (from the programme configuration)</li>
-            <li>{`{YY}`} – short year (e.g. 26)</li>
-            <li>{`{YYYY}`} – full year (e.g. 2026)</li>
-            <li>{`{AY}`} – academic year (e.g. 2026/2027)</li>
+            <li>{`{YY}`} – short admission year (e.g. {String(previewYear).slice(-2)})</li>
+            <li>{`{YYYY}`} – full admission year (e.g. {previewYear})</li>
+            <li>
+              {`{AY}`} – academic year (e.g. {previewYear}/{previewYear + 1})
+            </li>
             <li>{`{INTAKE}`} – intake name (e.g. August2026)</li>
             <li>{`{MODE}`} – study mode selected for the enrollment</li>
             <li>{`{CAMPUS}`} – campus from the programme configuration</li>
@@ -141,7 +190,10 @@ export function AdmissionFormatCard({
             Default:{' '}
             <span className="font-mono">{DEFAULT_ADMISSION_NUMBER_FORMAT}</span> →{' '}
             <span className="font-mono">
-              {previewAdmissionNumber(DEFAULT_ADMISSION_NUMBER_FORMAT, { code: 'PRG' })}
+              {previewAdmissionNumber(DEFAULT_ADMISSION_NUMBER_FORMAT, {
+                code: 'PRG',
+                year: previewYear,
+              })}
             </span>{' '}
             <span className="text-slate-500">(example prefix: PRG)</span>
           </p>
@@ -176,7 +228,7 @@ export function AdmissionFormatCard({
         {success && <p className="text-sm text-emerald-700">{success}</p>}
 
         <div className="flex justify-end">
-          <Button onClick={handleSave} disabled={saving}>
+          <Button onClick={handleSave} disabled={saving || !yearIsValid}>
             {saving ? 'Saving...' : 'Save format'}
           </Button>
         </div>

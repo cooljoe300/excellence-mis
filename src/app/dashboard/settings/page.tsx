@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getProfile } from '@/app/actions/dashboard';
-import { getAdmissionNumberFormat, getPaymentSettings, getRecordingAccessSettings, getSystemSettings } from '@/app/actions/system-settings';
+import { getAdmissionNumberFormat, getAdmissionYear, getPaymentSettings, getRecordingAccessSettings, getSystemSettings } from '@/app/actions/system-settings';
 import { getPrograms } from '@/app/actions/programs';
 import { isPesapalConfigured, getPesapalMissingConfig } from '@/lib/pesapal';
 import { AdmissionFormatCard } from '@/components/settings/admission-format-card';
@@ -14,6 +14,7 @@ export default async function SettingsPage() {
   const profile = await getProfile();
   const isAdmin = profile?.role === 'superadmin' || profile?.role === 'admin';
   const admissionFormat = isAdmin ? await getAdmissionNumberFormat() : null;
+  const admissionYear = isAdmin ? await getAdmissionYear() : null;
   const programs = isAdmin ? await getPrograms() : [];
   const paymentSettings = isAdmin ? await getPaymentSettings() : null;
   const recordingAccessSettings = isAdmin ? await getRecordingAccessSettings() : null;
@@ -65,8 +66,12 @@ export default async function SettingsPage() {
           </CardContent>
         </Card>
 
-        {isAdmin && admissionFormat && (
-          <AdmissionFormatCard initialFormat={admissionFormat} programs={programs} />
+        {isAdmin && admissionFormat && admissionYear !== null && (
+          <AdmissionFormatCard
+            initialFormat={admissionFormat}
+            initialYear={admissionYear}
+            programs={programs}
+          />
         )}
 
         {isAdmin && paymentSettings && (

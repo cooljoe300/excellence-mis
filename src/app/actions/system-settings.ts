@@ -3,9 +3,15 @@
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import {
+  ADMISSION_FORMAT_TOKENS,
+  ADMISSION_YEAR_KEY,
+  ADMISSION_YEAR_MAX,
+  ADMISSION_YEAR_MIN,
   DEFAULT_ADMISSION_NUMBER_FORMAT,
   DEFAULT_RECORDING_ACCESS_SETTINGS,
   RECORDING_ACCESS_KEYS,
+  currentAdmissionYear,
+  normalizeAdmissionYear,
   type PaymentSettings,
   type RecordingAccessSettings,
 } from '@/lib/system-settings';
@@ -22,19 +28,80 @@ export async function getAdmissionNumberFormat(): Promise<string> {
   return data?.value ?? DEFAULT_ADMISSION_NUMBER_FORMAT;
 }
 
-export async function setAdmissionNumberFormat(value: string) {
+export async function getAdmissionYear(): Promise<number> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('system_settings')
+    .select('value')
+    .eq('key', ADMISSION_YEAR_KEY)
+    .maybeSingle();
+
+  return normalizeAdmissionYear(data?.value) ?? currentAdmissionYear();
+}
+
+export async function setAdmissionNumberFormat(
+  value: string,
+  year?: string | number | null
+) {
   const supabase = await createClient();
   const trimmed = value.trim();
   if (!trimmed) return { error: 'Format cannot be empty.' };
   if (!trimmed.includes('{CODE}')) {
     return { error: 'Format must include {CODE} — the program admission prefix (e.g. CIFA, CPAF).' };
   }
+  if (!/\{SEQ(?::\d+)?\}|\{SEQ3\}|\{SEQ4\}/.test(trimmed)) {
+    return {
+      error:
+        'Format must include a sequence token such as {SEQ3}, {SEQ4} or {SEQ:5} so numbers stay unique.',
+    };
+  }
+
+  const tokens = Array.from(trimmed.matchAll(/\{([^}]+)\}/g)).map((match) => match[1]);
+  const unknown = tokens.filter((token) => {
+    if ((ADMISSION_FORMAT_TOKENS as readonly string[]).includes(token)) return false;
+    return !/^SEQ:\d+$/.test(token);
+  });
+  if (unknown.length > 0) {
+    return {
+      error: `Unknown admission format token${unknown.length === 1 ? '' : 's'}: ${unknown
+        .map((token) => `{${token}}`)
+        .join(', ')}.`,
+    };
+  }
+
+  const rawYear = year === null || year === undefined ? '' : String(year).trim();
+  const normalizedYear = rawYear === '' ? null : normalizeAdmissionYear(rawYear);
+  if (rawYear !== '' && normalizedYear === null) {
+    return {
+      error: `Admission year must be a four-digit year between ${ADMISSION_YEAR_MIN} and ${ADMISSION_YEAR_MAX}.`,
+    };
+  }
 
   const { error } = await supabase
     .from('system_settings')
-    .upsert({ key: 'admission_number_format', value: trimmed }, { onConflict: 'key' });
-
+    .upsert(
+      { key: 'admission_number_format', value: trimmed },
+      { onConflict: 'key' }
+    );
   if (error) return { error: error.message };
+
+  if (normalizedYear === null) {
+    // Blank year means "use the current calendar year".
+    const { error: deleteError } = await supabase
+      .from('system_settings')
+      .delete()
+      .eq('key', ADMISSION_YEAR_KEY);
+    if (deleteError) return { error: deleteError.message };
+  } else {
+    const { error: yearError } = await supabase
+      .from('system_settings')
+      .upsert(
+        { key: ADMISSION_YEAR_KEY, value: String(normalizedYear) },
+        { onConflict: 'key' }
+      );
+    if (yearError) return { error: yearError.message };
+  }
+
   revalidatePath('/dashboard/settings');
   return { success: true };
 }
