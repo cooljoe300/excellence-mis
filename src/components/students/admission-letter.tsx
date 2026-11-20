@@ -83,9 +83,16 @@ export function AdmissionLetter({
         }));
 
   const unitFees = unitRows.reduce((sum, unit) => sum + unit.unitFee, 0);
-  const tuitionFee = Number(program?.tuition_fee ?? 0);
-  const totalFees = tuitionFee + unitFees;
+  const totalFees = unitFees;
   const admissionFeeAmount = Number.isFinite(admissionFee) ? admissionFee : ADMISSION_FEE;
+  const programmeDuration = program?.duration_months
+    ? `${program.duration_months} months`
+    : 'the duration set out in the programme structure';
+  const unitList = unitRows.map((unit) =>
+    unit.unitFee > 0
+      ? `${unit.name} (${unit.code}) at ${formatCurrency(unit.unitFee)}`
+      : `${unit.name} (${unit.code})`
+  );
 
   // Generate dynamic document title for print/PDF filename
   const documentTitle = `Admission Letter - ${student.first_name} ${student.last_name} - ${admissionNumber}`;
@@ -230,102 +237,44 @@ export function AdmissionLetter({
             </p>
 
             <p className="text-justify mb-2">
-              Your admission details are as follows:
+              Your admission details are as follows. You are admitted under the name{' '}
+              <span className="font-semibold">{student.first_name} {student.last_name}</span>, admission number{' '}
+              <span className="font-semibold">{admissionNumber}</span>, for{' '}
+              <span className="font-semibold">{program?.name || 'your programme'}</span>
+              {program?.code ? <> ({program.code})</> : null}. You will study{' '}
+              {modeOfStudy.toLowerCase()} under the{' '}
+              <span className="font-semibold">{intake?.name || 'current'}</span> intake for the{' '}
+              <span className="font-semibold">{academicYear}</span> academic year, and the programme runs for{' '}
+              <span className="font-semibold">{programmeDuration}</span>.
             </p>
 
-            {/* Student Details Table */}
-            <div className="my-2 border border-slate-300">
-              <table className="w-full text-[10px]">
-                <tbody>
-                  <tr className="border-b border-slate-200">
-                    <td className="py-1 px-2 font-semibold bg-slate-50 w-1/3">Student Name</td>
-                    <td className="py-1 px-2">{student.first_name} {student.last_name}</td>
-                  </tr>
-                  <tr className="border-b border-slate-200">
-                    <td className="py-1 px-2 font-semibold bg-slate-50">Admission Number</td>
-                    <td className="py-1 px-2">{admissionNumber}</td>
-                  </tr>
-                  <tr className="border-b border-slate-200">
-                    <td className="py-1 px-2 font-semibold bg-slate-50">Programme</td>
-                    <td className="py-1 px-2">{program?.name || '—'}</td>
-                  </tr>
-                  <tr className="border-b border-slate-200">
-                    <td className="py-1 px-2 font-semibold bg-slate-50">Programme Code</td>
-                    <td className="py-1 px-2">{program?.code || '—'}</td>
-                  </tr>
-                  <tr className="border-b border-slate-200">
-                    <td className="py-1 px-2 font-semibold bg-slate-50">Mode of Study</td>
-                    <td className="py-1 px-2">{modeOfStudy}</td>
-                  </tr>
-                  <tr className="border-b border-slate-200">
-                    <td className="py-1 px-2 font-semibold bg-slate-50">Intake</td>
-                    <td className="py-1 px-2">{intake?.name || '—'}</td>
-                  </tr>
-                  <tr className="border-b border-slate-200">
-                    <td className="py-1 px-2 font-semibold bg-slate-50">Academic Year</td>
-                    <td className="py-1 px-2">{academicYear}</td>
-                  </tr>
-                  <tr className="border-b border-slate-200">
-                    <td className="py-1 px-2 font-semibold bg-slate-50">Programme Duration</td>
-                    <td className="py-1 px-2">{program?.duration_months ? `${program.duration_months} months` : 'As per programme structure'}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {/* Units and fees */}
-            <div className="my-3">
-              <p className="font-semibold text-[10px] mb-1">Units and fees</p>
-              <div className="border border-slate-300">
-                <table className="w-full text-[10px]">
-                  <thead>
-                    <tr className="bg-slate-100 text-left">
-                      <th className="py-1 px-2 font-semibold w-16">Code</th>
-                      <th className="py-1 px-2 font-semibold">Unit</th>
-                      <th className="py-1 px-2 font-semibold text-right">Fee</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {unitRows.length === 0 && (
-                      <tr>
-                        <td className="py-1 px-2 text-slate-500" colSpan={3}>
-                          No units registered yet — the admissions office will confirm your units.
-                        </td>
-                      </tr>
-                    )}
-                    {unitRows.map((unit) => (
-                      <tr key={unit.id} className="border-t border-slate-200">
-                        <td className="py-1 px-2 font-mono">{unit.code || '—'}</td>
-                        <td className="py-1 px-2">{unit.name}</td>
-                        <td className="py-1 px-2 text-right">{formatCurrency(unit.unitFee)}</td>
-                      </tr>
-                    ))}
-                    {tuitionFee > 0 && (
-                      <tr className="border-t border-slate-200">
-                        <td className="py-1 px-2" colSpan={2}>Programme tuition</td>
-                        <td className="py-1 px-2 text-right">{formatCurrency(tuitionFee)}</td>
-                      </tr>
-                    )}
-                    <tr className="border-t-2 border-slate-300 font-semibold">
-                      <td className="py-1 px-2" colSpan={2}>Total tuition fees</td>
-                      <td className="py-1 px-2 text-right">{formatCurrency(totalFees)}</td>
-                    </tr>
-                    <tr className="border-t border-slate-200">
-                      <td className="py-1 px-2 text-slate-600" colSpan={2}>
-                        Admission / application fee (paid, non-refundable)
-                      </td>
-                      <td className="py-1 px-2 text-right text-slate-600">
-                        {formatCurrency(admissionFeeAmount)}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-1 text-[9px] text-slate-500">
-                Unit fees are payable per semester. The admission/application fee is separate from
-                tuition and has already been paid.
-              </p>
-            </div>
+            <p className="text-justify mb-2">
+              <span className="font-semibold">Units and fees.</span>{' '}
+              {unitRows.length > 0 ? (
+                <>
+                  Your tuition for this semester covers{' '}
+                  {unitList.map((entry, index) => (
+                    <span key={unitRows[index].id}>
+                      {index === 0
+                        ? entry
+                        : index === unitList.length - 1
+                          ? ` and ${entry}`
+                          : `, ${entry}`}
+                    </span>
+                  ))}
+                  , bringing the total tuition fees to{' '}
+                  <span className="font-semibold">{formatCurrency(totalFees)}</span>.
+                </>
+              ) : (
+                <>
+                  Your units for this semester have not been confirmed yet, and the admissions office will
+                  confirm them and advise you on the fees payable.
+                </>
+              )}{' '}
+              Unit fees are payable per semester. The admission/application fee of{' '}
+              <span className="font-semibold">{formatCurrency(admissionFeeAmount)}</span> is separate from
+              tuition, is non-refundable and has already been paid.
+            </p>
           </div>
 
           {/* Online Learning Statement */}
