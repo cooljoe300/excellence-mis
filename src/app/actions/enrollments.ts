@@ -9,6 +9,7 @@ import {
 } from '@/lib/enrollment-fees';
 import { adjustFeesForDroppedEnrollments } from '@/lib/student-deregistration-fees';
 import { logAudit } from '@/lib/audit-logger';
+import { getCurrentUserRole } from '@/lib/auth';
 
 export async function getCurrentAcademicTermId(): Promise<string | null> {
   const supabase = await createClient();
@@ -470,6 +471,102 @@ export async function deleteEnrollment(id: string) {
   revalidatePath('/dashboard/fees');
   revalidatePath(`/dashboard/students/${enrollment.student_id}`);
   revalidatePath(`/dashboard/students/${enrollment.student_id}/fees`);
+  revalidatePath('/student/fees');
+  revalidatePath('/student');
+  return { success: true };
+}
+
+/**
+ * Permanently removes a single enrollment for an administrator.
+ *
+ * The normal "deregister" path keeps the row for academic history (status
+ * `deregistered`). This action is the deliberate delete: it strips the unit's
+ * invoice line first so the student is not billed for a unit they no longer
+ * take, then removes the enrollment row itself. Graded units cannot be
+ * deleted because they form part of the academic record.
+ */
+export async function deleteEnrollmentPermanently(id: string) {
+  const role = await getCurrentUserRole();
+  if (role !== 'superadmin' && role !== 'admin') {
+    return { error: 'Only administrators can delete an enrollment permanently.' };
+  }
+
+  const supabase = await createClient();
+
+  const { data: enrollment, error: enrollmentError } = await supabase
+    .from('enrollments')
+    .select(
+      'id, student_id, course_id, term_id, status, grade, score, course:courses(code, name), student:students(first_name, last_name, student_number, admission_number)'
+    )
+    .eq('id', id)
+    .maybeSingle();
+
+  if (enrollmentError) return { error: enrollmentError.message };
+  if (!enrollment) return { error: 'Enrollment not found.' };
+  if (enrollment.grade != null || enrollment.score != null) {
+    return {
+      error:
+        'This unit already has a grade recorded, so its enrollment cannot be deleted. Reverse the grade first if this is genuinely a mistake.',
+    };
+  }
+
+  const { data: { user } } = await (supabase.auth as any).getUser();
+  const currentUserId = user?.id;
+
+  // Remove the unit's invoice line and recalculate the affected invoices. This
+  // also rejects pending payment submissions for those invoices.
+  const feeResult = await adjustFeesForDroppedEnrollments(
+    supabase,
+    [id],
+    currentUserId,
+    'Admin enrollment deletion'
+  );
+  if ('error' in feeResult) return { error: feeResult.error };
+
+  const { error: deleteError } = await supabase
+    .from('enrollments')
+    .delete()
+    .eq('id', id);
+  if (deleteError) return { error: deleteError.message };
+
+  const unwrap = <T,>(value: unknown): T | null => {
+    if (Array.isArray(value)) return (value[0] as T | undefined) ?? null;
+    return (value as T | null | undefined) ?? null;
+  };
+
+  const course = unwrap<{ code: string; name: string }>(enrollment.course);
+  const student = unwrap<{
+    first_name: string;
+    last_name: string;
+    student_number: string | null;
+    admission_number: string | null;
+  }>(enrollment.student);
+  const studentName = student
+    ? `${student.first_name} ${student.last_name}`
+    : 'Student';
+  const courseLabel = course ? `${course.code}: ${course.name}` : 'Unit';
+
+  await logAudit({
+    action: 'delete',
+    module: 'enrollments',
+    entityType: 'enrollment',
+    entityId: id,
+    entityName: `${studentName} (${student?.admission_number ?? student?.student_number ?? '—'}) - ${courseLabel}`,
+    details: `Enrollment deleted by ${role}. Previous status: ${enrollment.status}. Unit removed from the term and any related invoice line adjusted.`,
+    previousValue: {
+      status: enrollment.status,
+      grade: enrollment.grade,
+      score: enrollment.score,
+      course_id: enrollment.course_id,
+      term_id: enrollment.term_id,
+    },
+  });
+
+  revalidatePath(`/dashboard/students/${enrollment.student_id}`);
+  revalidatePath(`/dashboard/students/${enrollment.student_id}/enrollment`);
+  revalidatePath(`/dashboard/students/${enrollment.student_id}/fees`);
+  revalidatePath('/dashboard/enrollments');
+  revalidatePath('/dashboard/fees');
   revalidatePath('/student/fees');
   revalidatePath('/student');
   return { success: true };

@@ -1,13 +1,15 @@
--- Make the admission-number year an explicit, editable setting.
+-- Make the admission-number year follow the student's intake.
 --
 -- Until now the year in {YY}/{YYYY} (and the per-prefix sequence counter) was
 -- always the calendar year of the moment a student was registered. A January
 -- 2027 intake registered in November 2026 therefore received "/26".
 --
--- Settings now stores `admission_year` (edited in Settings → Admission Number
--- Format). Both the generator and the preview read it; when it is missing or
--- invalid they fall back to the current calendar year, which keeps the old
--- behaviour.
+-- The generator and the preview now take the year from the intake's start
+-- date, so the Jan–April 2027 intake produces "/27" from day one while 2026
+-- intakes keep "/26". Settings → Admission Number Format stores
+-- `admission_year` as a fallback for registrations that have no intake
+-- (and for students created without one). If neither is available the
+-- current calendar year is used.
 
 CREATE OR REPLACE FUNCTION public.admission_year()
 RETURNS INTEGER
@@ -30,7 +32,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.admission_year() IS
-  'Admission year used by {YY}/{YYYY} and the sequence counters. Reads system_settings.admission_year, falling back to the current calendar year.';
+  'Fallback admission year used by {YY}/{YYYY} and the sequence counters when a student has no intake. Reads system_settings.admission_year, falling back to the current calendar year.';
 
 -- ---------------------------------------------------------------------------
 -- Generator
@@ -79,7 +81,12 @@ BEGIN
     END IF;
   END IF;
 
-  v_year := public.admission_year();
+  -- The number is stamped with the intake's start year (Jan–April 2027 → 27)
+  -- so a 2027 registration made in 2026 still belongs to the 2027 cohort.
+  v_year := COALESCE(
+    EXTRACT(YEAR FROM v_intake.start_date)::INTEGER,
+    public.admission_year()
+  );
   v_format := public.resolve_admission_number_format(p_program_id);
   v_code := COALESCE(
     NULLIF(upper(btrim(v_program.admission_prefix)), ''),
@@ -165,7 +172,12 @@ BEGIN
     END IF;
   END IF;
 
-  v_year := public.admission_year();
+  -- Mirror the generator: the intake's start year wins, the Settings value is
+  -- only a fallback for students without an intake.
+  v_year := COALESCE(
+    EXTRACT(YEAR FROM v_intake.start_date)::INTEGER,
+    public.admission_year()
+  );
   v_format := public.resolve_admission_number_format(p_program_id);
   v_code := COALESCE(
     NULLIF(upper(btrim(v_program.admission_prefix)), ''),

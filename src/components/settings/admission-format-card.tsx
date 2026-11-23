@@ -119,7 +119,7 @@ export function AdmissionFormatCard({
       return;
     }
     setSuccess(
-      `Saved. New admission numbers will use the format and the ${previewYear} year.`
+      `Saved. Numbers follow each intake's start year; students without an intake will use ${previewYear}.`
     );
     setSaving(false);
   }
@@ -147,7 +147,7 @@ export function AdmissionFormatCard({
 
         <div className="space-y-1">
           <Input
-            label="Admission year"
+            label="Fallback admission year"
             type="number"
             inputMode="numeric"
             min={ADMISSION_YEAR_MIN}
@@ -163,9 +163,9 @@ export function AdmissionFormatCard({
             required
           />
           <p className="text-xs text-slate-500">
-            Stamped into {`{YY}`}, {`{YYYY}`} and the sequence counters. Set this to the
-            intake year before registering its students — for example 2027 for a January–April
-            2027 intake — instead of editing each number by hand.
+            Each student is numbered from their <strong>intake&apos;s start date</strong>, so the
+            Jan–April 2027 intake gets {`{YY}`}=27 even when registered in 2026. This field is only
+            used when a student has no intake.
           </p>
         </div>
 
@@ -173,7 +173,10 @@ export function AdmissionFormatCard({
           <p className="font-semibold">Supported tokens</p>
           <ul className="mt-1 list-disc pl-4 space-y-0.5">
             <li>{`{CODE}`} – programme admission prefix (from the programme configuration)</li>
-            <li>{`{YY}`} – short admission year (e.g. {String(previewYear).slice(-2)})</li>
+            <li>
+              {`{YY}`} – short admission year, from the intake (e.g.{' '}
+              {String(previewYear).slice(-2)})
+            </li>
             <li>{`{YYYY}`} – full admission year (e.g. {previewYear})</li>
             <li>
               {`{AY}`} – academic year (e.g. {previewYear}/{previewYear + 1})
@@ -208,8 +211,9 @@ export function AdmissionFormatCard({
             <p className="font-semibold text-blue-900">Preview by programme</p>
             <p className="mt-1 text-blue-800">
               Edit admission prefixes and per-programme formats under <strong>Programmes</strong>.
-              Sequence numbers are assigned separately per prefix and year. Tokens without a value
-              show as … until the student is enrolled.
+              Sequence numbers are assigned separately per prefix and intake year; this preview
+              uses the fallback year because no intake is selected. Tokens without a value show as …
+              until the student is enrolled.
             </p>
             <ul className="mt-2 space-y-1">
               {programPreviews.map((row) => (

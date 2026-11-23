@@ -2,14 +2,18 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { getEnrollmentsForStudent, deleteEnrollment } from '@/app/actions/enrollments';
+import {
+  getEnrollmentsForStudent,
+  deleteEnrollment,
+  deleteEnrollmentPermanently,
+} from '@/app/actions/enrollments';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Modal } from '@/components/ui/modal';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import type { AcademicTerm, Course, Enrollment } from '@/lib/types';
-import { X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 
 export default function StudentEnrollmentPage() {
   const router = useRouter();
@@ -21,6 +25,10 @@ export default function StudentEnrollmentPage() {
   const [enrollmentToDeregister, setEnrollmentToDeregister] = useState<Enrollment | null>(null);
   const [deregisterLoading, setDeregisterLoading] = useState(false);
   const [deregisterError, setDeregisterError] = useState<string | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [enrollmentToDelete, setEnrollmentToDelete] = useState<Enrollment | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadData() {
@@ -59,6 +67,32 @@ export default function StudentEnrollmentPage() {
     setEnrollmentToDeregister(null);
     setDeregisterLoading(false);
     setEnrollments((prev) => prev.filter((e) => e.id !== enrollmentToDeregister.id));
+    router.refresh();
+  }
+
+  function openDeleteModal(enrollment: Enrollment) {
+    setEnrollmentToDelete(enrollment);
+    setDeleteError(null);
+    setDeleteModalOpen(true);
+  }
+
+  async function handleDelete() {
+    if (!enrollmentToDelete) return;
+    setDeleteLoading(true);
+    setDeleteError(null);
+
+    const response = await deleteEnrollmentPermanently(enrollmentToDelete.id);
+
+    if (response.error) {
+      setDeleteError(response.error);
+      setDeleteLoading(false);
+      return;
+    }
+
+    setDeleteModalOpen(false);
+    setEnrollmentToDelete(null);
+    setDeleteLoading(false);
+    setEnrollments((prev) => prev.filter((e) => e.id !== enrollmentToDelete.id));
     router.refresh();
   }
 
@@ -148,18 +182,34 @@ export default function StudentEnrollmentPage() {
                       <td className="py-3 text-right font-medium">
                         {formatCurrency(course.unit_fee ?? 0)}
                       </td>
-                      <td className="py-3 text-right">
-                        {(enrollment.status === 'active' || enrollment.status === 'pending') && 
-                         enrollment.grade == null && enrollment.score == null && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openDeregisterModal(enrollment)}
-                            className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
-                            title="Deregister Unit"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </Button>
+                      <td className="py-3">
+                        {enrollment.grade == null && enrollment.score == null ? (
+                          <div className="flex items-center justify-end gap-1">
+                            {(enrollment.status === 'active' ||
+                              enrollment.status === 'pending') && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => openDeregisterModal(enrollment)}
+                                className="h-7 w-7 p-0 text-amber-600 hover:bg-amber-50 hover:text-amber-700"
+                                title="Deregister unit (keeps it in the record)"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openDeleteModal(enrollment)}
+                              className="h-7 gap-1 px-2 text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
+                              title="Delete enrollment permanently"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Delete
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="block text-right text-xs text-slate-400">Graded</span>
                         )}
                       </td>
                     </tr>
@@ -214,6 +264,46 @@ export default function StudentEnrollmentPage() {
               variant="danger"
             >
               {deregisterLoading ? 'Deregistering...' : 'Deregister Unit'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Permanent delete confirmation */}
+      <Modal
+        open={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        title="Delete enrollment permanently?"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            This permanently removes{' '}
+            <strong>
+              {enrollmentToDelete?.course?.code} — {enrollmentToDelete?.course?.name}
+            </strong>{' '}
+            from the student&apos;s records for {enrollmentToDelete?.term?.name ?? 'this term'}.
+          </p>
+          <p className="text-xs text-slate-500">
+            Any invoice line for this unit is removed and the invoice is recalculated. Fees already
+            paid are not refunded. Use <strong>Deregister</strong> instead when you want to keep the
+            unit in the student&apos;s history.
+          </p>
+          {deleteError && (
+            <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+              {deleteError}
+            </div>
+          )}
+          <div className="flex justify-end gap-3">
+            <Button
+              variant="secondary"
+              onClick={() => setDeleteModalOpen(false)}
+              disabled={deleteLoading}
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleDelete} disabled={deleteLoading} variant="danger">
+              {deleteLoading ? 'Deleting...' : 'Delete permanently'}
             </Button>
           </div>
         </div>
