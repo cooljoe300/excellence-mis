@@ -22,6 +22,7 @@ interface PaymentAvailability {
   stkConfigured: boolean;
   missingConfig: string[];
   paybill: string;
+  paybillAccount: string;
   accountLabel: string;
   bankName: string;
   bankAccount: string;
@@ -261,7 +262,9 @@ export function PaymentPanel({
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt>Account number</dt>
-                  <dd className="font-mono font-bold">{applicationNumber}</dd>
+                  <dd className="font-mono font-bold">
+                    {availability.paybillAccount || applicationNumber}
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt>Amount</dt>

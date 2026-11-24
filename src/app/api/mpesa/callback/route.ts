@@ -1,44 +1,55 @@
 import { NextResponse } from 'next/server';
-import { extractStkCallbackMetadata } from '@/lib/mpesa';
+import { parseStkCallback } from '@/lib/mpesa';
 import { createAdminClient } from '@/lib/supabase/admin';
 
-interface StkCallbackBody {
-  Body?: {
-    stkCallback?: {
-      MerchantRequestID?: string;
-      CheckoutRequestID?: string;
-      ResultCode?: number;
-      ResultDesc?: string;
-      CallbackMetadata?: {
-        Item?: { Name?: string; Value?: string | number }[];
-      };
-    };
-  };
-}
-
 export async function POST(request: Request) {
-  let body: StkCallbackBody;
+  let body: unknown;
 
   try {
-    body = (await request.json()) as StkCallbackBody;
+    body = await request.json();
   } catch {
     return NextResponse.json({ ResultCode: 1, ResultDesc: 'Invalid callback payload' });
   }
 
-  const callback = body.Body?.stkCallback;
-  if (!callback?.CheckoutRequestID) {
+  const callback = parseStkCallback(body);
+  if (!callback) {
     return NextResponse.json({ ResultCode: 0, ResultDesc: 'Accepted' });
   }
 
-  const metadata = extractStkCallbackMetadata(callback.CallbackMetadata?.Item);
-
   try {
     const supabase = createAdminClient();
+
+    // Co-op callbacks may only carry the MessageReference we stored as the
+    // merchant request id, so fall back to it when the checkout id is absent
+    // or unknown.
+    let checkoutRequestId = '';
+    if (callback.checkoutRequestId) {
+      const { data: stkRequest } = await supabase
+        .from('mpesa_stk_push_requests')
+        .select('checkout_request_id')
+        .eq('checkout_request_id', callback.checkoutRequestId)
+        .maybeSingle();
+      checkoutRequestId = stkRequest?.checkout_request_id ?? '';
+    }
+    if (!checkoutRequestId && callback.merchantRequestId) {
+      const { data: stkRequest } = await supabase
+        .from('mpesa_stk_push_requests')
+        .select('checkout_request_id')
+        .eq('merchant_request_id', callback.merchantRequestId)
+        .maybeSingle();
+      checkoutRequestId = stkRequest?.checkout_request_id ?? '';
+    }
+
+    if (!checkoutRequestId) {
+      console.warn('M-Pesa callback could not be matched:', callback.merchantRequestId);
+      return NextResponse.json({ ResultCode: 0, ResultDesc: 'Accepted' });
+    }
+
     const { data, error } = await supabase.rpc('complete_mpesa_stk_payment', {
-      p_checkout_request_id: callback.CheckoutRequestID,
-      p_result_code: callback.ResultCode ?? 1,
-      p_result_desc: callback.ResultDesc ?? 'Unknown result',
-      p_mpesa_receipt: metadata.mpesaReceiptNumber,
+      p_checkout_request_id: checkoutRequestId,
+      p_result_code: callback.resultCode,
+      p_result_desc: callback.resultDesc || 'Unknown result',
+      p_mpesa_receipt: callback.mpesaReceiptNumber,
       p_raw_callback: body,
     });
 

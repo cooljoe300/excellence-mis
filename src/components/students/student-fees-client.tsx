@@ -487,6 +487,12 @@ function PayFeeModal({
           <p className="text-blue-800">
             Paybill: <span className="font-mono font-bold text-blue-900">{paymentSettings.mpesaPaybill}</span>
           </p>
+          {paymentSettings.mpesaPaybillAccount && (
+            <p className="text-blue-800">
+              Paybill account:{' '}
+              <span className="font-mono font-bold text-blue-900">{paymentSettings.mpesaPaybillAccount}</span>
+            </p>
+          )}
           <p className="text-blue-800">
             Account No:{' '}
             <span className="font-mono font-bold text-blue-900">{paymentSettings.bankAccount}</span>
@@ -910,6 +916,12 @@ export function StudentFeesClient({
             <p>
               Paybill: <span className="font-mono font-bold">{paymentSettings.mpesaPaybill}</span>
             </p>
+            {paymentSettings.mpesaPaybillAccount && (
+              <p>
+                Paybill account:{' '}
+                <span className="font-mono font-bold">{paymentSettings.mpesaPaybillAccount}</span>
+              </p>
+            )}
             <p>
               Account No: <span className="font-mono font-bold">{paymentSettings.bankAccount}</span>
             </p>

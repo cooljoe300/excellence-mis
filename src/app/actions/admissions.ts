@@ -277,6 +277,7 @@ export async function getAdmissionPaymentAvailability() {
     stkConfigured: missing.length === 0,
     missingConfig: missing,
     paybill: settings.mpesaPaybill,
+    paybillAccount: settings.mpesaPaybillAccount,
     accountLabel: settings.mpesaAccountLabel,
     bankName: settings.bankName,
     bankAccount: settings.bankAccount,

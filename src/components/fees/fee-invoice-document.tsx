@@ -154,7 +154,10 @@ export function FeeInvoiceDocument({
           <p className="font-semibold text-slate-900">How to pay</p>
           <p className="mt-2 text-slate-600">
             M-Pesa Paybill: <span className="font-mono font-bold">{paymentSettings.mpesaPaybill}</span>{' '}
-            · Account: <span className="font-mono font-bold">{admissionNumber}</span>
+            · Account:{' '}
+            <span className="font-mono font-bold">
+              {paymentSettings.mpesaPaybillAccount || admissionNumber}
+            </span>
           </p>
           <p className="mt-1 text-slate-600">
             Bank payment: {paymentSettings.bankName} · Paybill {paymentSettings.mpesaPaybill} ·

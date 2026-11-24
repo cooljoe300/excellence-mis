@@ -108,6 +108,7 @@ export async function setAdmissionNumberFormat(
 
 const PAYMENT_SETTING_KEYS = {
   mpesaPaybill: 'mpesa_paybill',
+  mpesaPaybillAccount: 'mpesa_paybill_account',
   mpesaAccountLabel: 'mpesa_account_label',
   mpesaStkEnabled: 'mpesa_stk_enabled',
   pesapalEnabled: 'pesapal_enabled',
@@ -117,8 +118,9 @@ const PAYMENT_SETTING_KEYS = {
 } as const;
 
 const PAYMENT_DEFAULTS: PaymentSettings = {
-  mpesaPaybill: '247247',
-  mpesaAccountLabel: 'Use your admission number as account number',
+  mpesaPaybill: '400200',
+  mpesaPaybillAccount: '1224697',
+  mpesaAccountLabel: 'Use account number 1224697',
   mpesaStkEnabled: false,
   pesapalEnabled: true,
   bankName: 'EQUITY BANK',
@@ -134,6 +136,8 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
   const map = new Map((data ?? []).map((row) => [row.key, row.value]));
   return {
     mpesaPaybill: map.get(PAYMENT_SETTING_KEYS.mpesaPaybill) ?? PAYMENT_DEFAULTS.mpesaPaybill,
+    mpesaPaybillAccount:
+      map.get(PAYMENT_SETTING_KEYS.mpesaPaybillAccount) ?? PAYMENT_DEFAULTS.mpesaPaybillAccount,
     mpesaAccountLabel:
       map.get(PAYMENT_SETTING_KEYS.mpesaAccountLabel) ?? PAYMENT_DEFAULTS.mpesaAccountLabel,
     mpesaStkEnabled:
@@ -152,6 +156,10 @@ export async function setPaymentSettings(settings: PaymentSettings) {
   const supabase = await createClient();
   const rows = [
     { key: PAYMENT_SETTING_KEYS.mpesaPaybill, value: settings.mpesaPaybill.trim() },
+    {
+      key: PAYMENT_SETTING_KEYS.mpesaPaybillAccount,
+      value: settings.mpesaPaybillAccount.trim(),
+    },
     { key: PAYMENT_SETTING_KEYS.mpesaAccountLabel, value: settings.mpesaAccountLabel.trim() },
     {
       key: PAYMENT_SETTING_KEYS.mpesaStkEnabled,

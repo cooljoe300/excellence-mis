@@ -57,6 +57,7 @@ export const DEFAULT_RECORDING_ACCESS_SETTINGS: RecordingAccessSettings = {
 
 export interface PaymentSettings {
   mpesaPaybill: string;
+  mpesaPaybillAccount: string;
   mpesaAccountLabel: string;
   mpesaStkEnabled: boolean;
   pesapalEnabled: boolean;

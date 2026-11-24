@@ -1,52 +1,57 @@
 import { NextResponse } from 'next/server';
-import { extractStkCallbackMetadata, normalizeKenyanPhone } from '@/lib/mpesa';
+import { normalizeKenyanPhone, parseStkCallback } from '@/lib/mpesa';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ADMISSION_FEE, finalizeAdmission } from '@/lib/admissions';
 
-interface StkCallbackBody {
-  Body?: {
-    stkCallback?: {
-      MerchantRequestID?: string;
-      CheckoutRequestID?: string;
-      ResultCode?: number;
-      ResultDesc?: string;
-      CallbackMetadata?: {
-        Item?: { Name?: string; Value?: string | number }[];
-      };
-    };
-  };
-}
-
-// Safaricom retries callbacks; every branch must be idempotent and always
-// answer 200 so the transaction is not retried forever.
+// Safaricom (and Co-op relays) retry callbacks; every branch must be
+// idempotent and always answer 200 so the transaction is not retried forever.
 export async function POST(request: Request) {
-  let body: StkCallbackBody;
+  let body: unknown;
 
   try {
-    body = (await request.json()) as StkCallbackBody;
+    body = await request.json();
   } catch {
     return NextResponse.json({ ResultCode: 1, ResultDesc: 'Invalid callback payload' });
   }
 
-  const callback = body.Body?.stkCallback;
-  if (!callback?.CheckoutRequestID) {
+  const callback = parseStkCallback(body);
+  if (!callback) {
     return NextResponse.json({ ResultCode: 0, ResultDesc: 'Accepted' });
   }
 
-  const metadata = extractStkCallbackMetadata(callback.CallbackMetadata?.Item);
-  const succeeded = callback.ResultCode === 0 && Boolean(metadata.mpesaReceiptNumber);
+  const succeeded = callback.resultCode === 0 && Boolean(callback.mpesaReceiptNumber);
 
   try {
     const admin = createAdminClient();
 
-    const { data: payment } = await admin
-      .from('admission_application_payments')
-      .select('*')
-      .eq('checkout_request_id', callback.CheckoutRequestID)
-      .maybeSingle();
+    let payment: {
+      id: string;
+      status: string;
+      application_id: string;
+      phone_number: string;
+    } | null = null;
+    if (callback.checkoutRequestId) {
+      const { data } = await admin
+        .from('admission_application_payments')
+        .select('*')
+        .eq('checkout_request_id', callback.checkoutRequestId)
+        .maybeSingle();
+      payment = data;
+    }
+    if (!payment && callback.merchantRequestId) {
+      const { data } = await admin
+        .from('admission_application_payments')
+        .select('*')
+        .eq('merchant_request_id', callback.merchantRequestId)
+        .maybeSingle();
+      payment = data;
+    }
 
     if (!payment) {
-      console.warn('Admissions M-Pesa callback for unknown checkout:', callback.CheckoutRequestID);
+      console.warn(
+        'Admissions M-Pesa callback for unknown request:',
+        callback.checkoutRequestId || callback.merchantRequestId
+      );
       return NextResponse.json({ ResultCode: 0, ResultDesc: 'Accepted' });
     }
 
@@ -54,12 +59,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ ResultCode: 0, ResultDesc: 'Already processed' });
     }
 
-    // Only mark paid when Safaricom confirms success, the amount covers the
+    // Only mark paid when the provider confirms success, the amount covers the
     // admission fee, and the paying phone matches the number that requested
     // the prompt. Partial or mismatched callbacks stay unverified.
-    const amountCoversFee = Number(metadata.amount) >= ADMISSION_FEE;
-    const callbackPhone = metadata.phoneNumber
-      ? normalizeKenyanPhone(metadata.phoneNumber)
+    const amountCoversFee = callback.amount >= ADMISSION_FEE;
+    const callbackPhone = callback.phoneNumber
+      ? normalizeKenyanPhone(callback.phoneNumber)
       : null;
     const storedPhone = normalizeKenyanPhone(payment.phone_number);
     const phoneMatches = !callbackPhone || !storedPhone || callbackPhone === storedPhone;
@@ -69,9 +74,9 @@ export async function POST(request: Request) {
       .from('admission_application_payments')
       .update({
         status: confirmed ? 'completed' : 'failed',
-        result_code: callback.ResultCode ?? 1,
-        result_desc: callback.ResultDesc ?? 'Unknown result',
-        mpesa_receipt_number: confirmed ? metadata.mpesaReceiptNumber : null,
+        result_code: callback.resultCode,
+        result_desc: callback.resultDesc || 'Unknown result',
+        mpesa_receipt_number: confirmed ? callback.mpesaReceiptNumber : null,
         raw_callback: body,
         updated_at: new Date().toISOString(),
       })
