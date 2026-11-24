@@ -272,6 +272,8 @@ export function FeesClient({
   const [programmeFilter, setProgrammeFilter] = useState('');
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const [perPage, setPerPage] = useState<number | 'all'>(10);
+  const [page, setPage] = useState(1);
 
   const totalOutstanding = fees.reduce((sum, f) => sum + getFeeBalance(f), 0);
   const totalPaid = fees.reduce((sum, f) => sum + Number(f.amount_paid ?? 0), 0);
@@ -361,10 +363,18 @@ export function FeesClient({
       })
     : filteredFees;
 
+  const effectivePageSize = perPage === 'all' ? Math.max(sortedFees.length, 1) : perPage;
+  const totalPages = Math.max(1, Math.ceil(sortedFees.length / effectivePageSize));
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * effectivePageSize;
+  const endIndex =
+    perPage === 'all' ? sortedFees.length : Math.min(startIndex + perPage, sortedFees.length);
+  const pagedFees = sortedFees.slice(startIndex, endIndex);
+
   function SortableTh({ label, sortId, className }: { label: string; sortId: SortKey; className?: string }) {
     const active = sortKey === sortId;
     return (
-      <th className={`px-6 py-3 text-left font-medium text-slate-500 ${className ?? ''}`}>
+      <th className={`whitespace-nowrap px-2 py-2 text-left font-medium text-slate-500 ${className ?? ''}`}>
         <button
           type="button"
           onClick={() => {
@@ -374,6 +384,7 @@ export function FeesClient({
               setSortKey(sortId);
               setSortDir('asc');
             }
+            setPage(1);
           }}
           className={`inline-flex items-center gap-1 ${active ? 'text-slate-900' : 'hover:text-slate-700'}`}
         >
@@ -488,58 +499,59 @@ export function FeesClient({
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-[13px]">
               <thead className="border-b border-amber-200/80 bg-amber-100/50 text-left text-amber-900">
                 <tr>
-                  <th className="px-6 py-3 font-medium w-12">S/N</th>
-                  <th className="px-6 py-3 font-medium">Student</th>
-                  <th className="px-6 py-3 font-medium">Invoice</th>
-                  <th className="px-6 py-3 font-medium">Amount</th>
-                  <th className="px-6 py-3 font-medium">Method</th>
-                  <th className="px-6 py-3 font-medium">Reference</th>
-                  <th className="px-6 py-3 font-medium">Submitted</th>
-                  <th className="px-6 py-3 font-medium">WhatsApp</th>
-                  <th className="px-6 py-3 font-medium">Actions</th>
+                  <th className="w-8 px-2 py-2 font-medium">S/N</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-medium">Student</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-medium">Invoice</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-medium">Amount</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-medium">Method</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-medium">Reference</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-medium">Submitted</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-medium">WhatsApp</th>
+                  <th className="whitespace-nowrap px-2 py-2 font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-amber-200/60">
                 {pendingApprovals.map(({ submission, fee, student }, index) => (
                   <tr key={submission.id} className="bg-white/70">
-                    <td className="px-6 py-4 text-slate-600">{index + 1}</td>
-                    <td className="px-6 py-4 font-medium text-slate-900">
+                    <td className="px-2 py-2 text-slate-600">{index + 1}</td>
+                    <td className="whitespace-nowrap px-2 py-2 font-medium text-slate-900">
                       {student?.first_name} {student?.last_name}
                     </td>
-                    <td className="px-6 py-4 text-slate-600">{fee.description ?? 'Fee invoice'}</td>
-                    <td className="px-6 py-4 font-semibold text-slate-900">
+                    <td className="px-2 py-2 text-slate-600">{fee.description ?? 'Fee invoice'}</td>
+                    <td className="whitespace-nowrap px-2 py-2 font-semibold text-slate-900">
                       {formatCurrency(submission.amount)}
                     </td>
-                    <td className="px-6 py-4 text-slate-600">{submission.payment_method}</td>
-                    <td className="px-6 py-4 font-mono text-slate-800">{submission.reference_number}</td>
-                    <td className="px-6 py-4 text-slate-500">{formatDate(submission.created_at)}</td>
-                    <td className="px-6 py-4">
+                    <td className="whitespace-nowrap px-2 py-2 text-slate-600">{submission.payment_method}</td>
+                    <td className="whitespace-nowrap px-2 py-2 font-mono text-[11px] text-slate-800">{submission.reference_number}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-slate-500">{formatDate(submission.created_at)}</td>
+                    <td className="px-2 py-2">
                       <MessageCircle className="h-4 w-4 text-slate-400" />
                     </td>
-                    <td className="px-6 py-4">
-                      <div className="flex flex-wrap gap-2">
+                    <td className="px-2 py-2">
+                      <div className="flex flex-wrap gap-1">
                         <Button
                           size="sm"
+                          className="gap-1 px-2 bg-emerald-600 hover:bg-emerald-700"
                           disabled={approvingId === submission.id}
                           onClick={() => handleApprove(submission.id)}
-                          className="bg-emerald-600 hover:bg-emerald-700"
                         >
-                          <CheckCircle2 className="h-4 w-4" />
+                          <CheckCircle2 className="h-3.5 w-3.5" />
                           {approvingId === submission.id ? 'Approving...' : 'Approve'}
                         </Button>
                         <Button
                           size="sm"
                           variant="danger"
+                          className="gap-1 px-2"
                           onClick={() => handleRejectClick(submission.id)}
                         >
-                          <XCircle className="h-4 w-4" />
+                          <XCircle className="h-3.5 w-3.5" />
                           Reject
                         </Button>
                         <Link href={`/dashboard/fees/receipt/${submission.id}`} target="_blank">
-                          <Button size="sm" variant="secondary">
+                          <Button size="sm" variant="secondary" className="px-2">
                             Receipt
                           </Button>
                         </Link>
@@ -571,7 +583,10 @@ export function FeesClient({
               </span>
               <button
                 type="button"
-                onClick={() => setStudentFilter('')}
+                onClick={() => {
+                  setStudentFilter('');
+                  setPage(1);
+                }}
                 className="text-sm font-semibold text-primary hover:underline"
               >
                 Show all students
@@ -583,7 +598,10 @@ export function FeesClient({
               type="search"
               placeholder="Search by student name or admission no..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               className="max-w-sm"
             />
             {programmeOptions.length > 0 && (
@@ -594,7 +612,10 @@ export function FeesClient({
                   ...programmeOptions,
                 ]}
                 value={programmeFilter}
-                onChange={setProgrammeFilter}
+                onChange={(value) => {
+                  setProgrammeFilter(value);
+                  setPage(1);
+                }}
                 className="w-64"
               />
             )}
@@ -605,10 +626,10 @@ export function FeesClient({
             )}
           </div>
           <DataTable>
-            <table className="w-full text-sm">
+            <table className="w-full text-[13px]">
               <thead className="border-b border-slate-100 bg-slate-50">
                 <tr>
-                  <th className="px-6 py-3 text-left font-medium text-slate-500 w-12">S/N</th>
+                  <th className="w-8 px-2 py-2 text-left font-medium text-slate-500">S/N</th>
                   <SortableTh label="Student" sortId="student" />
                   <SortableTh label="Admission No." sortId="admission" />
                   <SortableTh label="Intake(s)" sortId="intakes" />
@@ -618,20 +639,20 @@ export function FeesClient({
                   <SortableTh label="Balance" sortId="balance" />
                   <SortableTh label="Status" sortId="status" />
                   <SortableTh label="Payment ref" sortId="paymentRef" />
-                  <th className="px-6 py-3 text-left font-medium text-slate-500">Actions</th>
+                  <th className="whitespace-nowrap px-2 py-2 text-left font-medium text-slate-500">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {sortedFees.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="px-6 py-12 text-center text-slate-500">
+                  <td colSpan={11} className="px-2 py-12 text-center text-slate-500">
                     {studentFilter
                       ? 'This applicant has no fee invoice yet. Raise one with “Record fee payment”.'
                       : `No records match “${searchQuery}”.`}
                   </td>
                 </tr>
               ) : (
-              sortedFees.map((fee, index) => {
+              pagedFees.map((fee, index) => {
                 const balance = getFeeBalance(fee);
                 const pendingSubmissions = pendingByFeeId.get(fee.id) ?? [];
                 const submissions = [...((fee.submissions ?? []) as FeePaymentSubmission[])].sort(
@@ -667,18 +688,18 @@ export function FeesClient({
                 
                 return (
                   <tr key={fee.id} className="align-top hover:bg-slate-50">
-                    <td className="px-6 py-4 text-slate-600">{index + 1}</td>
-                    <td className="px-6 py-4 font-medium">
+                    <td className="px-2 py-2 text-slate-600">{startIndex + index + 1}</td>
+                    <td className="whitespace-nowrap px-2 py-2 font-medium">
                       {(fee.student as Student)?.first_name} {(fee.student as Student)?.last_name}
                     </td>
-                    <td className="px-6 py-4 font-mono text-xs text-slate-600">
+                    <td className="whitespace-nowrap px-2 py-2 font-mono text-[11px] text-slate-600">
                       {(fee.student as Student)?.admission_number || '—'}
                     </td>
-                    <td className="px-6 py-4 text-slate-600">
+                    <td className="px-2 py-2 text-slate-600">
                       {((fee.student as any)?.intakes) && Array.isArray(((fee.student as any).intakes)) && ((fee.student as any).intakes).length > 0 ? (
                         <div className="flex flex-wrap gap-1">
                           {((fee.student as any).intakes).map((intake: any) => (
-                            <Badge key={intake.id} status="pending" variant="outline" className="text-xs">
+                            <Badge key={intake.id} status="pending" variant="outline" className="whitespace-nowrap px-1.5 text-xs">
                               {intake.name}
                             </Badge>
                           ))}
@@ -687,45 +708,47 @@ export function FeesClient({
                         '—'
                       )}
                     </td>
-                    <td className="px-6 py-4 text-slate-600">
+                    <td className="max-w-[220px] break-words px-2 py-2 text-slate-600">
                       {displayDescription ? <p>{displayDescription}</p> : null}
-                      <p className="mt-1 text-xs text-slate-500">{formatDate(fee.created_at)}</p>
+                      <p className="mt-1 text-[11px] text-slate-500">{formatDate(fee.created_at)}</p>
                       {fee.discount_amount > 0 && (
-                        <p className="mt-1 text-xs font-medium text-emerald-700">
+                        <p className="mt-1 text-[11px] font-medium text-emerald-700">
                           Discount: {formatCurrency(fee.discount_amount)}
                           {fee.discount_percentage && ` (${fee.discount_percentage}%)`}
                         </p>
                       )}
                       {pendingAmount > 0 && (
-                        <p className="mt-1 text-xs font-medium text-amber-700">
+                        <p className="mt-1 text-[11px] font-medium text-amber-700">
                           {formatCurrency(pendingAmount)} awaiting approval
                         </p>
                       )}
                       {unitDetails}
                     </td>
-                    <td className="px-6 py-4 text-slate-600">
+                    <td className="whitespace-nowrap px-2 py-2 text-slate-600">
                       {fee.discount_amount > 0 ? (
                         <div>
                           <span className="line-through text-slate-400">{formatCurrency(getOriginalFeeAmount(fee))}</span>
-                          <span className="ml-2 font-medium text-slate-900">{formatCurrency(fee.amount)}</span>
+                          <span className="ml-1 font-medium text-slate-900">{formatCurrency(fee.amount)}</span>
                         </div>
                       ) : (
                         formatCurrency(fee.amount)
                       )}
                     </td>
-                    <td className="px-6 py-4 font-medium text-emerald-700">
+                    <td className="whitespace-nowrap px-2 py-2 font-medium text-emerald-700">
                       {formatCurrency(fee.amount_paid)}
                     </td>
-                    <td className="px-6 py-4 font-semibold text-blue-700">
+                    <td className="whitespace-nowrap px-2 py-2 font-semibold text-blue-700">
                       {balance > 0 ? formatCurrency(balance) : '—'}
                     </td>
-                    <td className="px-6 py-4">
-                      <Badge status={displayStatus}>{displayStatus}</Badge>
+                    <td className="px-2 py-2">
+                      <Badge status={displayStatus} className="whitespace-nowrap">
+                        {displayStatus}
+                      </Badge>
                     </td>
-                    <td className="px-6 py-4 text-slate-600">
+                    <td className="px-2 py-2 text-slate-600">
                       {submissions.length === 0 ? (
                         fee.reference_number ? (
-                          <span>
+                          <span className="whitespace-nowrap">
                             {fee.payment_method} · {fee.reference_number}
                           </span>
                         ) : (
@@ -769,22 +792,22 @@ export function FeesClient({
                         </div>
                       )}
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-2 py-2">
                       {pendingSubmissions.length > 0 ? (
-                        <div className="space-y-2">
+                        <div className="space-y-1">
                           {pendingSubmissions.map(({ submission: s }) => (
-                            <div key={s.id} className="flex flex-wrap gap-2">
+                            <div key={s.id} className="flex flex-wrap gap-1">
                               <Button
                                 size="sm"
+                                className="gap-1 px-2 bg-emerald-600 hover:bg-emerald-700"
                                 disabled={approvingId === s.id}
                                 onClick={() => handleApprove(s.id)}
-                                className="bg-emerald-600 hover:bg-emerald-700"
                               >
-                                <CheckCircle2 className="h-4 w-4" />
+                                <CheckCircle2 className="h-3.5 w-3.5" />
                                 {approvingId === s.id ? 'Approving...' : 'Approve'}
                               </Button>
                               <Link href={`/dashboard/fees/receipt/${s.id}`} target="_blank">
-                                <Button size="sm" variant="secondary">
+                                <Button size="sm" variant="secondary" className="px-2">
                                   Receipt
                                 </Button>
                               </Link>
@@ -792,42 +815,44 @@ export function FeesClient({
                           ))}
                         </div>
                       ) : fee.status !== 'paid' ? (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap gap-1">
                           <Button
                             size="sm"
+                            className="gap-1 px-2 bg-blue-600 hover:bg-blue-700"
                             onClick={() => setMarkAsPaidFee(fee)}
-                            className="bg-blue-600 hover:bg-blue-700"
                           >
-                            <CheckCircle2 className="h-4 w-4" />
+                            <CheckCircle2 className="h-3.5 w-3.5" />
                             Mark as Paid
                           </Button>
                           <Button
                             size="sm"
                             variant="secondary"
+                            className="gap-1 px-2"
                             onClick={() => setDiscountFee(fee)}
                           >
-                            <Percent className="h-4 w-4" />
+                            <Percent className="h-3.5 w-3.5" />
                             Discount
                           </Button>
                         </div>
                       ) : (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap gap-1">
                           <Link href={`/dashboard/fees/fee-receipt/${fee.id}`} target="_blank">
-                            <Button size="sm" variant="secondary">
+                            <Button size="sm" variant="secondary" className="px-2">
                               View Receipt
                             </Button>
                           </Link>
                           <Link href={`/dashboard/fees/fee-receipt/${fee.id}`} target="_blank">
-                            <Button size="sm" variant="ghost">
+                            <Button size="sm" variant="ghost" className="px-2">
                               Download PDF
                             </Button>
                           </Link>
                           <Button
                             size="sm"
                             variant="secondary"
+                            className="gap-1 px-2"
                             onClick={() => setDiscountFee(fee)}
                           >
-                            <Percent className="h-4 w-4" />
+                            <Percent className="h-3.5 w-3.5" />
                             Discount
                           </Button>
                         </div>
@@ -840,6 +865,51 @@ export function FeesClient({
             </tbody>
           </table>
         </DataTable>
+        {sortedFees.length > 0 && (
+          <div className="mt-4 flex flex-col gap-3 text-[13px] text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+            <label className="flex items-center gap-2">
+              <span>Rows per page</span>
+              <select
+                value={String(perPage)}
+                onChange={(event) => {
+                  setPerPage(event.target.value === 'all' ? 'all' : Number(event.target.value));
+                  setPage(1);
+                }}
+                className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13px] text-slate-700 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                aria-label="Rows per page"
+              >
+                <option value="10">10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="all">All</option>
+              </select>
+            </label>
+            <span>
+              Showing {startIndex + 1}–{endIndex} of {sortedFees.length}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setPage(currentPage - 1)}
+                disabled={currentPage === 1}
+              >
+                Previous
+              </Button>
+              <span className="px-1">
+                Page {currentPage} of {totalPages}
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setPage(currentPage + 1)}
+                disabled={currentPage === totalPages}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        )}
         </>
       )}
 
