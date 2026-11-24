@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getRoleFromMetadata } from '@/lib/auth';
 import { StudentShell } from '@/components/layout/student-shell';
 import { RegisterStudentServiceWorker } from '@/components/student/register-student-sw';
+import { PresenceHeartbeat } from '@/components/student/presence-heartbeat';
 
 export const metadata: Metadata = {
   title: 'Student Portal | VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
@@ -58,6 +59,7 @@ export default async function StudentPortalLayout({
   return (
     <>
       <RegisterStudentServiceWorker />
+      <PresenceHeartbeat />
       <StudentShell userName={userName}>
         {children}
       </StudentShell>

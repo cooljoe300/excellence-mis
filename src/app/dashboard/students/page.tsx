@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/modal';
 import { getStudents, deleteStudentCompletely, deleteStudentsCompletely } from '@/app/actions/students';
 import { generateStudentLoginDetails } from '@/app/actions/students';
-import { getStudentLastSeen } from '@/app/actions/students';
+import { getStudentLastSeen, getStudentPresence } from '@/app/actions/students';
 import { setStudentRecordingAccess } from '@/app/actions/recording-access';
 import { formatCurrency, formatDate, getAdmissionNumber } from '@/lib/utils';
 import { StudentSearch } from '@/components/students/student-search';
@@ -57,6 +57,9 @@ type SortKey =
   | 'lastSeen'
   | 'enrolled';
 
+const ONLINE_WINDOW_MS = 3 * 60 * 1000;
+const PRESENCE_REFRESH_MS = 60 * 1000;
+
 export default function StudentsPage() {
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,7 +74,10 @@ export default function StudentsPage() {
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [lastSeen, setLastSeen] = useState<{ available: boolean; entries: Record<string, string | null>; error?: string } | null>(null);
+  const [presence, setPresence] = useState<{ available: boolean; entries: Record<string, string>; error?: string } | null>(null);
+  const [presenceNow, setPresenceNow] = useState(0);
   const [neverOnly, setNeverOnly] = useState(false);
+  const [onlineOnly, setOnlineOnly] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkConfirm, setBulkConfirm] = useState('');
@@ -96,6 +102,22 @@ export default function StudentsPage() {
 
   function formatLastSeenTime(value: string): string {
     return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function getPresenceValue(student: StudentRow): string | undefined {
+    if (!presence?.available) return undefined;
+    if (student.profile_id) {
+      const byProfile = presence.entries[student.profile_id];
+      if (byProfile) return byProfile;
+    }
+    const email = student.email?.toLowerCase();
+    return email ? presence.entries[email] : undefined;
+  }
+
+  function isOnline(student: StudentRow): boolean {
+    const seen = getPresenceValue(student);
+    if (!seen || !presenceNow) return false;
+    return presenceNow - new Date(seen).getTime() <= ONLINE_WINDOW_MS;
   }
 
   function getSortValue(student: StudentRow, key: SortKey): string | number {
@@ -136,7 +158,10 @@ export default function StudentsPage() {
   }
 
   const neverSignedIn = students.filter((s) => getLastSeenValue(s) === null);
-  const visibleStudents = neverOnly ? neverSignedIn : students;
+  const onlineStudents = presence?.available ? students.filter(isOnline) : [];
+  const visibleStudents = (neverOnly ? neverSignedIn : students).filter(
+    (student) => !onlineOnly || isOnline(student),
+  );
 
   const sortedStudents = sortKey
     ? [...visibleStudents].sort((a, b) => {
@@ -226,13 +251,44 @@ export default function StudentsPage() {
 
   useEffect(() => {
     async function loadStudents() {
-      const [data, seen] = await Promise.all([getStudents(), getStudentLastSeen()]);
+      const [data, seen, online] = await Promise.all([
+        getStudents(),
+        getStudentLastSeen(),
+        getStudentPresence(),
+      ]);
       setStudents(data);
       setLastSeen(seen);
+      setPresence(online);
+      setPresenceNow(Date.now());
       setLoading(false);
     }
     loadStudents();
   }, []);
+
+  useEffect(() => {
+    if (!presence?.available) return;
+    let active = true;
+
+    async function refreshPresence() {
+      const next = await getStudentPresence();
+      if (active) {
+        setPresence(next);
+        setPresenceNow(Date.now());
+      }
+    }
+
+    const interval = window.setInterval(refreshPresence, PRESENCE_REFRESH_MS);
+    const handleFocus = () => {
+      void refreshPresence();
+    };
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [presence?.available]);
 
   async function handleSendWhatsApp(studentId: string) {
     setGenerating(true);
@@ -474,24 +530,54 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
         </div>
       )}
 
-      {lastSeen?.available && (
+      {(lastSeen?.available || presence?.available) && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
-            <input
-              type="checkbox"
-              checked={neverOnly}
-              onChange={(e) => {
-                setNeverOnly(e.target.checked);
-                setSelectedIds(new Set());
-                setPage(1);
-              }}
-              className="h-4 w-4 rounded border-slate-300 accent-[#1d3d8f]"
-            />
-            Only students who never signed in
-          </label>
-          {neverOnly && (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            {lastSeen?.available && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={neverOnly}
+                  onChange={(e) => {
+                    setNeverOnly(e.target.checked);
+                    setSelectedIds(new Set());
+                    setPage(1);
+                  }}
+                  className="h-4 w-4 rounded border-slate-300 accent-[#1d3d8f]"
+                />
+                Only students who never signed in
+              </label>
+            )}
+            {presence?.available && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={onlineOnly}
+                  onChange={(e) => {
+                    setOnlineOnly(e.target.checked);
+                    setSelectedIds(new Set());
+                    setPage(1);
+                  }}
+                  className="h-4 w-4 rounded border-slate-300 accent-[#1d3d8f]"
+                />
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  </span>
+                  Online now
+                </span>
+              </label>
+            )}
+            {presence?.available && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                {onlineStudents.length} online
+              </span>
+            )}
+          </div>
+          {(neverOnly || onlineOnly) && (
             <span className="text-sm text-slate-500">
-              {neverSignedIn.length} of {students.length} students
+              {visibleStudents.length} of {students.length} students
             </span>
           )}
         </div>
@@ -575,12 +661,20 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                     {getAdmissionNumber(student)}
                   </td>
                   <td className="px-2 py-2 font-medium text-slate-900">
-                    <span
-                      className="block max-w-[140px] truncate"
-                      title={`${student.first_name} ${student.last_name}`}
-                    >
-                      {student.first_name} {student.last_name}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {isOnline(student) && (
+                        <span className="relative flex h-2 w-2 shrink-0" title="Online now">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                        </span>
+                      )}
+                      <span
+                        className="block max-w-[140px] truncate"
+                        title={`${student.first_name} ${student.last_name}`}
+                      >
+                        {student.first_name} {student.last_name}
+                      </span>
+                    </div>
                   </td>
                   <td className="px-2 py-2 text-slate-600">
                     <span className="block max-w-[130px] truncate" title={student.email ?? ''}>
@@ -696,7 +790,12 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                     </div>
                   </td>
                   <td className="px-2 py-2 text-slate-600">
-                    {!lastSeen?.available ? (
+                    {isOnline(student) ? (
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-emerald-600">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        Online now
+                      </span>
+                    ) : !lastSeen?.available ? (
                       '—'
                     ) : getLastSeenValue(student) ? (
                       <span

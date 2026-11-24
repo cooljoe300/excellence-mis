@@ -86,6 +86,38 @@ export async function getStudentLastSeen(): Promise<{
   }
 }
 
+export async function getStudentPresence(): Promise<{
+  available: boolean;
+  entries: Record<string, string>;
+  error?: string;
+}> {
+  const entries: Record<string, string> = {};
+  try {
+    const admin = createAdminClient();
+    const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const { data, error } = await admin
+      .from('profiles')
+      .select('id, email, last_seen_at')
+      .gte('last_seen_at', since);
+
+    if (error) return { available: false, entries, error: error.message };
+
+    for (const profile of data ?? []) {
+      if (!profile.last_seen_at) continue;
+      entries[profile.id] = profile.last_seen_at;
+      if (profile.email) entries[profile.email.toLowerCase()] = profile.last_seen_at;
+    }
+
+    return { available: true, entries };
+  } catch (e) {
+    return {
+      available: false,
+      entries,
+      error: e instanceof Error ? e.message : 'Unable to read presence data',
+    };
+  }
+}
+
 export async function getStudents(search?: string) {
   const supabase = await createClient();
   
