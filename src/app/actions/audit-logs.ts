@@ -76,7 +76,92 @@ export interface GroupedAuditLog {
   detailVariants: number;
 }
 
+export interface AuditLogStats {
+  totalEvents: number;
+  uniqueEntries: number;
+  success: number;
+  failure: number;
+  pending: number;
+  activeUsers: number;
+  lastActivity: string | null;
+  daily: { date: string; count: number }[];
+  byModule: { module: string; count: number }[];
+  byActor: { actor: string; count: number }[];
+}
+
 const AUDIT_LOGS_BATCH_SIZE = 1000;
+
+const DAILY_TREND_DAYS = 7;
+
+function localDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function buildDashboardStats(logs: AuditLog[], uniqueEntries: number): AuditLogStats {
+  const statusCounts = { success: 0, failure: 0, pending: 0 };
+  const moduleCounts = new Map<string, number>();
+  const actorCounts = new Map<string, number>();
+  const actorKeys = new Set<string>();
+
+  const trendStart = new Date();
+  trendStart.setHours(0, 0, 0, 0);
+  trendStart.setDate(trendStart.getDate() - (DAILY_TREND_DAYS - 1));
+
+  const dailyCounts = new Map<string, number>();
+  for (let i = 0; i < DAILY_TREND_DAYS; i += 1) {
+    const day = new Date(trendStart);
+    day.setDate(trendStart.getDate() + i);
+    dailyCounts.set(localDateKey(day), 0);
+  }
+
+  let lastActivity: string | null = null;
+
+  for (const log of logs) {
+    if (log.status === 'failure') statusCounts.failure += 1;
+    else if (log.status === 'pending') statusCounts.pending += 1;
+    else statusCounts.success += 1;
+
+    moduleCounts.set(log.module, (moduleCounts.get(log.module) ?? 0) + 1);
+    const actor = log.actor_type || 'SYSTEM';
+    actorCounts.set(actor, (actorCounts.get(actor) ?? 0) + 1);
+
+    const actorKey = log.user_id || log.user_email || log.user_name;
+    if (actorKey) actorKeys.add(actorKey);
+
+    if (log.created_at && (!lastActivity || log.created_at > lastActivity)) {
+      lastActivity = log.created_at;
+    }
+
+    const created = new Date(log.created_at);
+    if (!Number.isNaN(created.getTime())) {
+      const key = localDateKey(created);
+      if (dailyCounts.has(key)) {
+        dailyCounts.set(key, (dailyCounts.get(key) ?? 0) + 1);
+      }
+    }
+  }
+
+  return {
+    totalEvents: logs.length,
+    uniqueEntries,
+    success: statusCounts.success,
+    failure: statusCounts.failure,
+    pending: statusCounts.pending,
+    activeUsers: actorKeys.size,
+    lastActivity,
+    daily: Array.from(dailyCounts.entries()).map(([date, count]) => ({ date, count })),
+    byModule: Array.from(moduleCounts.entries())
+      .map(([module, count]) => ({ module, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 6),
+    byActor: Array.from(actorCounts.entries())
+      .map(([actor, count]) => ({ actor, count }))
+      .sort((a, b) => b.count - a.count),
+  };
+}
 
 function auditLogGroupKey(log: AuditLog): string {
   const day = log.created_at.slice(0, 10);
@@ -160,6 +245,7 @@ export async function getGroupedAuditLogs(filters: AuditLogsFilters = {}, limit 
     entries: grouped.slice(offset, offset + limit),
     totalCount: grouped.length,
     rawCount: all.length,
+    stats: buildDashboardStats(all, grouped.length),
   };
 }
 
