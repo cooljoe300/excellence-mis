@@ -76,6 +76,8 @@ export default function StudentsPage() {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [bulkConfirm, setBulkConfirm] = useState('');
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [perPage, setPerPage] = useState<number | 'all'>(10);
+  const [page, setPage] = useState(1);
   const selectAllRef = useRef<HTMLInputElement>(null);
 
   function getLastSeenValue(student: StudentRow): string | null | undefined {
@@ -90,6 +92,10 @@ export default function StudentsPage() {
   function formatLastSeen(value: string): string {
     const time = new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     return `${formatDate(value)} · ${time}`;
+  }
+
+  function formatLastSeenTime(value: string): string {
+    return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
   function getSortValue(student: StudentRow, key: SortKey): string | number {
@@ -148,6 +154,14 @@ export default function StudentsPage() {
     sortedStudents.length > 0 && sortedStudents.every((student) => selectedIds.has(student.id));
   const someVisibleSelected = sortedStudents.some((student) => selectedIds.has(student.id));
 
+  const effectivePageSize = perPage === 'all' ? Math.max(sortedStudents.length, 1) : perPage;
+  const totalPages = Math.max(1, Math.ceil(sortedStudents.length / effectivePageSize));
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * effectivePageSize;
+  const endIndex =
+    perPage === 'all' ? sortedStudents.length : Math.min(startIndex + perPage, sortedStudents.length);
+  const pagedStudents = sortedStudents.slice(startIndex, endIndex);
+
   useEffect(() => {
     if (selectAllRef.current) {
       selectAllRef.current.indeterminate = someVisibleSelected && !allVisibleSelected;
@@ -181,7 +195,7 @@ export default function StudentsPage() {
   function SortableTh({ label, sortId, align }: { label: string; sortId: SortKey; align?: 'right' }) {
     const active = sortKey === sortId;
     return (
-      <th className={`px-4 py-2 text-${align ?? 'left'} font-medium text-slate-500`}>
+      <th className={`whitespace-nowrap px-2 py-2 text-${align ?? 'left'} font-medium text-slate-500`}>
         <button
           type="button"
           onClick={() => {
@@ -191,6 +205,7 @@ export default function StudentsPage() {
               setSortKey(sortId);
               setSortDir('asc');
             }
+            setPage(1);
           }}
           className={`inline-flex items-center gap-1 ${active ? 'text-slate-900' : 'hover:text-slate-700'}`}
         >
@@ -468,6 +483,7 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
               onChange={(e) => {
                 setNeverOnly(e.target.checked);
                 setSelectedIds(new Set());
+                setPage(1);
               }}
               className="h-4 w-4 rounded border-slate-300 accent-[#1d3d8f]"
             />
@@ -506,11 +522,12 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
           </Link>
         </div>
       ) : (
+        <>
         <DataTable>
-          <table className="w-full text-sm">
+          <table className="w-full text-[13px]">
             <thead className="border-b border-slate-100 bg-slate-50">
               <tr>
-                <th className="w-10 px-4 py-2 text-left font-medium text-slate-500">
+                <th className="w-8 px-2 py-2 text-left font-medium text-slate-500">
                   <input
                     ref={selectAllRef}
                     type="checkbox"
@@ -522,7 +539,7 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                     className="h-4 w-4 rounded border-slate-300 accent-[#1d3d8f]"
                   />
                 </th>
-                <th className="px-4 py-2 text-left font-medium text-slate-500 w-16">S/N</th>
+                <th className="w-10 px-2 py-2 text-left font-medium text-slate-500">S/N</th>
                 <SortableTh label="Admission #" sortId="admission" />
                 <SortableTh label="Name" sortId="name" />
                 <SortableTh label="Email" sortId="email" />
@@ -535,16 +552,16 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                 <SortableTh label="Recordings" sortId="recordings" />
                 <SortableTh label="Last Seen" sortId="lastSeen" />
                 <SortableTh label="Enrolled" sortId="enrolled" />
-                <th className="px-4 py-2 text-right font-medium text-slate-500">Actions</th>
+                <th className="px-2 py-2 text-right font-medium text-slate-500">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {sortedStudents.map((student, index) => (
+              {pagedStudents.map((student, index) => (
                 <tr
                   key={student.id}
                   className={`hover:bg-slate-50 ${selectedIds.has(student.id) ? 'bg-blue-50/60' : ''}`}
                 >
-                  <td className="px-4 py-2">
+                  <td className="px-2 py-2">
                     <input
                       type="checkbox"
                       checked={selectedIds.has(student.id)}
@@ -553,20 +570,31 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                       className="h-4 w-4 rounded border-slate-300 accent-[#1d3d8f]"
                     />
                   </td>
-                  <td className="px-4 py-2 text-slate-600">{index + 1}</td>
-                  <td className="px-4 py-2 font-mono text-xs">{getAdmissionNumber(student)}</td>
-                  <td className="px-4 py-2 font-medium text-slate-900">
-                    {student.first_name} {student.last_name}
+                  <td className="px-2 py-2 text-slate-600">{startIndex + index + 1}</td>
+                  <td className="whitespace-nowrap px-2 py-2 font-mono text-[11px]">
+                    {getAdmissionNumber(student)}
                   </td>
-                  <td className="px-4 py-2 text-slate-600">{student.email}</td>
-                  <td className="px-4 py-2 text-slate-600">
+                  <td className="px-2 py-2 font-medium text-slate-900">
+                    <span
+                      className="block max-w-[140px] truncate"
+                      title={`${student.first_name} ${student.last_name}`}
+                    >
+                      {student.first_name} {student.last_name}
+                    </span>
+                  </td>
+                  <td className="px-2 py-2 text-slate-600">
+                    <span className="block max-w-[130px] truncate" title={student.email ?? ''}>
+                      {student.email}
+                    </span>
+                  </td>
+                  <td className="px-2 py-2 text-slate-600">
                     {student.program && typeof student.program === 'object' && 'name' in student.program ? (student.program as { name: string }).name : '—'}
                   </td>
-                  <td className="px-4 py-2 text-slate-600">
+                  <td className="px-2 py-2 text-slate-600">
                     {student.intakes && Array.isArray(student.intakes) && student.intakes.length > 0 ? (
                       <div className="flex flex-wrap gap-1">
                         {student.intakes.map((intake: { id: string; name: string }) => (
-                          <Badge key={intake.id} status="pending" variant="outline">
+                          <Badge key={intake.id} status="pending" variant="outline" className="whitespace-nowrap px-1.5">
                             {intake.name}
                           </Badge>
                         ))}
@@ -575,14 +603,15 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                       '—'
                     )}
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="whitespace-nowrap px-2 py-2">
                     <Badge
                       status={student.registration_source === 'self_registered' ? 'pending' : 'active'}
+                      className="whitespace-nowrap px-1.5"
                     >
                       {getRegistrationSourceLabel(student.registration_source)}
                     </Badge>
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="px-2 py-2">
                     <Badge
                       status={
                         student.lms_sync_status === 'synced'
@@ -599,22 +628,22 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                           : 'Pending'}
                     </Badge>
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="px-2 py-2">
                     {student.provisional ? (
                       <div className="flex flex-col items-start gap-1">
                         <Badge status="pending">Provisional</Badge>
-                        <span className="text-[11px] text-slate-400">Fees not cleared</span>
+                        <span className="text-[10px] text-slate-400">Fees not cleared</span>
                       </div>
                     ) : (
                       <Badge status={student.status}>{student.status}</Badge>
                     )}
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="px-2 py-2">
                     <div className="whitespace-nowrap">
                       {student.feeSummary.billed <= 0 ? (
                         <>
                           <span className="font-medium text-amber-600">Not billed</span>
-                          <span className="block text-xs text-slate-400">
+                          <span className="block text-[10px] text-slate-400">
                             No fee invoice raised yet
                           </span>
                         </>
@@ -627,7 +656,7 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                           ) : (
                             <span className="font-medium text-emerald-600">Cleared</span>
                           )}
-                          <span className="block text-xs text-slate-400">
+                          <span className="block text-[10px] text-slate-400">
                             Paid {formatCurrency(student.feeSummary.paid)} of{' '}
                             {formatCurrency(student.feeSummary.billed)}
                           </span>
@@ -635,7 +664,7 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="px-2 py-2">
                     <div className="flex flex-col items-start gap-1">
                       {student.recordingAccess?.override === 'block' ? (
                         <Badge status="withdrawn">Restricted</Badge>
@@ -666,22 +695,33 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                       </button>
                     </div>
                   </td>
-                  <td className="px-4 py-2 text-slate-600">
+                  <td className="px-2 py-2 text-slate-600">
                     {!lastSeen?.available ? (
                       '—'
                     ) : getLastSeenValue(student) ? (
-                      <span className="whitespace-nowrap">{formatLastSeen(getLastSeenValue(student) as string)}</span>
+                      <span
+                        className="block whitespace-nowrap"
+                        title={formatLastSeen(getLastSeenValue(student) as string)}
+                      >
+                        <span className="block">{formatDate(getLastSeenValue(student) as string)}</span>
+                        <span className="block text-[10px] text-slate-400">
+                          {formatLastSeenTime(getLastSeenValue(student) as string)}
+                        </span>
+                      </span>
                     ) : (
                       <span className="font-medium text-amber-600">Never</span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-slate-500">{formatDate(student.enrollment_date)}</td>
-                  <td className="px-4 py-2 text-right">
-                    <div className="flex justify-end gap-2">
+                  <td className="whitespace-nowrap px-2 py-2 text-slate-500">
+                    {formatDate(student.enrollment_date)}
+                  </td>
+                  <td className="px-2 py-2 text-right">
+                    <div className="flex justify-end gap-0.5">
                       {student.profile_id && (
                         <Button
                           variant="ghost"
                           size="sm"
+                          className="px-1.5"
                           onClick={() => handleSendWhatsApp(student.id)}
                           disabled={generating}
                           title="Send login details via WhatsApp"
@@ -690,14 +730,14 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                         </Button>
                       )}
                       <Link href={`/dashboard/students/${student.id}`}>
-                        <Button variant="ghost" size="sm">View</Button>
+                        <Button variant="ghost" size="sm" className="px-2">View</Button>
                       </Link>
                       <Button
                         variant="ghost"
                         size="sm"
+                        className="px-1.5 text-red-600 hover:bg-red-50 hover:text-red-700"
                         onClick={() => openDeleteModal(student)}
                         title="Delete student permanently"
-                        className="text-red-600 hover:bg-red-50 hover:text-red-700"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -708,6 +748,51 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
             </tbody>
           </table>
         </DataTable>
+        <div className="mt-4 flex flex-col gap-3 text-[13px] text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+          <label className="flex items-center gap-2">
+            <span>Rows per page</span>
+            <select
+              value={String(perPage)}
+              onChange={(event) => {
+                setPerPage(event.target.value === 'all' ? 'all' : Number(event.target.value));
+                setPage(1);
+              }}
+              className="h-8 rounded-md border border-slate-300 bg-white px-2 text-[13px] text-slate-700 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+              aria-label="Rows per page"
+            >
+              <option value="10">10</option>
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="all">All</option>
+            </select>
+          </label>
+          <span>
+            Showing {sortedStudents.length === 0 ? 0 : startIndex + 1}–{endIndex} of{' '}
+            {sortedStudents.length}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPage(currentPage - 1)}
+              disabled={currentPage === 1}
+            >
+              Previous
+            </Button>
+            <span className="px-1">
+              Page {currentPage} of {totalPages}
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPage(currentPage + 1)}
+              disabled={currentPage === totalPages}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+        </>
       )}
 
       {/* WhatsApp Modal */}
