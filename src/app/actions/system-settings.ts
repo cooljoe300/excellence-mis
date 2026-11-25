@@ -117,38 +117,28 @@ const PAYMENT_SETTING_KEYS = {
   bankBranch: 'bank_branch',
 } as const;
 
-const PAYMENT_DEFAULTS: PaymentSettings = {
-  mpesaPaybill: '400200',
-  mpesaPaybillAccount: '1224697',
-  mpesaAccountLabel: 'Use account number 1224697',
-  mpesaStkEnabled: false,
-  pesapalEnabled: true,
-  bankName: 'EQUITY BANK',
-  bankAccount: '0711552570',
-  bankBranch: 'Excellence Online Tuition',
-};
-
 export async function getPaymentSettings(): Promise<PaymentSettings> {
   const supabase = await createClient();
   const keys = Object.values(PAYMENT_SETTING_KEYS);
-  const { data } = await supabase.from('system_settings').select('key, value').in('key', keys);
+  const { data, error } = await supabase
+    .from('system_settings')
+    .select('key, value')
+    .in('key', keys);
+
+  if (error) {
+    console.error('Failed to load payment settings:', error);
+  }
 
   const map = new Map((data ?? []).map((row) => [row.key, row.value]));
   return {
-    mpesaPaybill: map.get(PAYMENT_SETTING_KEYS.mpesaPaybill) ?? PAYMENT_DEFAULTS.mpesaPaybill,
-    mpesaPaybillAccount:
-      map.get(PAYMENT_SETTING_KEYS.mpesaPaybillAccount) ?? PAYMENT_DEFAULTS.mpesaPaybillAccount,
-    mpesaAccountLabel:
-      map.get(PAYMENT_SETTING_KEYS.mpesaAccountLabel) ?? PAYMENT_DEFAULTS.mpesaAccountLabel,
-    mpesaStkEnabled:
-      (map.get(PAYMENT_SETTING_KEYS.mpesaStkEnabled) ??
-        String(PAYMENT_DEFAULTS.mpesaStkEnabled)) === 'true',
-    pesapalEnabled:
-      (map.get(PAYMENT_SETTING_KEYS.pesapalEnabled) ?? String(PAYMENT_DEFAULTS.pesapalEnabled)) ===
-      'true',
-    bankName: map.get(PAYMENT_SETTING_KEYS.bankName) ?? PAYMENT_DEFAULTS.bankName,
-    bankAccount: map.get(PAYMENT_SETTING_KEYS.bankAccount) ?? PAYMENT_DEFAULTS.bankAccount,
-    bankBranch: map.get(PAYMENT_SETTING_KEYS.bankBranch) ?? PAYMENT_DEFAULTS.bankBranch,
+    mpesaPaybill: map.get(PAYMENT_SETTING_KEYS.mpesaPaybill) ?? '',
+    mpesaPaybillAccount: map.get(PAYMENT_SETTING_KEYS.mpesaPaybillAccount) ?? '',
+    mpesaAccountLabel: map.get(PAYMENT_SETTING_KEYS.mpesaAccountLabel) ?? '',
+    mpesaStkEnabled: map.get(PAYMENT_SETTING_KEYS.mpesaStkEnabled) === 'true',
+    pesapalEnabled: map.get(PAYMENT_SETTING_KEYS.pesapalEnabled) === 'true',
+    bankName: map.get(PAYMENT_SETTING_KEYS.bankName) ?? '',
+    bankAccount: map.get(PAYMENT_SETTING_KEYS.bankAccount) ?? '',
+    bankBranch: map.get(PAYMENT_SETTING_KEYS.bankBranch) ?? '',
   };
 }
 
@@ -179,7 +169,9 @@ export async function setPaymentSettings(settings: PaymentSettings) {
   const { error } = await supabase.from('system_settings').upsert(rows, { onConflict: 'key' });
   if (error) return { error: error.message };
 
-  revalidatePath('/student/fees');
+  revalidatePath('/student/fees', 'layout');
+  revalidatePath('/dashboard/fees', 'layout');
+  revalidatePath('/apply', 'layout');
   revalidatePath('/dashboard/settings');
   return { success: true };
 }

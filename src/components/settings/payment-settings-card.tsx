@@ -88,7 +88,7 @@ export function PaymentSettingsCard({
             <span className="mt-1 block text-slate-600">
               Students can enter their phone number and receive an M-Pesa prompt directly on their
               handset. Requires M-Pesa STK credentials in server environment variables (Safaricom
-              Daraja, or Co-op Bank merchant API credentials for paybill 400200).
+              Daraja, or Co-op Bank merchant API credentials for the paybill above).
             </span>
           </span>
         </label>
