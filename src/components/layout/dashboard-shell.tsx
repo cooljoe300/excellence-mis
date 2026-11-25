@@ -5,6 +5,7 @@ import { Menu } from 'lucide-react';
 import { Sidebar } from './sidebar';
 import { NotificationDropdown } from '@/components/notifications/notification-dropdown';
 import { PendingApprovalToaster } from '@/components/notifications/pending-approval-toaster';
+import { AnnouncementPopup } from '@/components/notifications/announcement-popup';
 import type { UserRole } from '@/lib/types';
 
 export function DashboardShell({
@@ -62,6 +63,7 @@ export function DashboardShell({
       </div>
 
       {userRole !== 'student' && <PendingApprovalToaster />}
+      <AnnouncementPopup />
     </div>
   );
 }

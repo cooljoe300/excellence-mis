@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Menu } from 'lucide-react';
 import { Sidebar } from './sidebar';
 import { NotificationDropdown } from '@/components/notifications/notification-dropdown';
+import { AnnouncementPopup } from '@/components/notifications/announcement-popup';
 import type { UserRole } from '@/lib/types';
 import { InstallAppButton } from '@/components/student/install-app-button';
 import { InstallAppPrompt } from '@/components/student/install-app-prompt';
@@ -70,6 +71,7 @@ export function StudentShell({
         </main>
       </div>
       <InstallAppPrompt />
+      <AnnouncementPopup />
     </div>
   );
 }

@@ -34,6 +34,7 @@ import {
   TrendingUp,
   Lock,
   Database,
+  Megaphone,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
@@ -82,6 +83,7 @@ const allNavItems: NavItem[] = [
   { href: '/dashboard/reports?category=finance-reports', label: 'Finance Reports', icon: DollarSign, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'REPORTING' },
   { href: '/dashboard/reports?category=administrative-reports', label: 'Administrative Reports', icon: Building2, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'REPORTING' },
   // Admin navigation - ADMINISTRATION
+  { href: '/dashboard/announcements', label: 'Announcements', icon: Megaphone, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'ADMINISTRATION' },
   { href: '/dashboard/users', label: 'Users & Roles', icon: Shield, roles: ['superadmin', 'admin'] as UserRole[], section: 'ADMINISTRATION' },
   { href: '/dashboard/audit-logs', label: 'Audit Logs', icon: FileText, roles: ['superadmin', 'admin'] as UserRole[], section: 'ADMINISTRATION' },
   { href: '/dashboard/database', label: 'Database', icon: Database, roles: ['superadmin', 'admin'] as UserRole[], section: 'ADMINISTRATION' },
