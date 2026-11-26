@@ -1,6 +1,7 @@
 import { DocumentLetterhead } from '@/components/documents/document-letterhead';
 import { formatCurrency, formatDate, getAdmissionNumber, getOriginalFeeAmount, getDiscountAmount } from '@/lib/utils';
 import type { FeePayment, FeePaymentSubmission, Student } from '@/lib/types';
+import { PaidStamp } from '@/components/fees/paid-stamp';
 
 function getReceiptStatusLabel(status: FeePaymentSubmission['status']) {
   if (status === 'approved') return 'Approved';
@@ -34,8 +35,9 @@ export function FeePaymentReceiptDocument({
   return (
     <div
       id="fee-payment-receipt"
-      className="print-document mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none"
+      className="print-document relative mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none"
     >
+      {submission.status === 'approved' && <PaidStamp />}
       <DocumentLetterhead
         documentTitle="Payment Receipt"
         documentSubtitle={`Receipt #${submission.id.slice(0, 8).toUpperCase()}`}

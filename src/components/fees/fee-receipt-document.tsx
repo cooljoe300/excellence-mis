@@ -4,6 +4,7 @@ import { DocumentLetterhead } from '@/components/documents/document-letterhead';
 import { formatCurrency, formatDate, getAdmissionNumber, numberToWords, getOriginalFeeAmount, getDiscountAmount } from '@/lib/utils';
 import type { FeePayment, Student } from '@/lib/types';
 import { FinanceStamp } from '@/components/fees/finance-stamp';
+import { PaidStamp } from '@/components/fees/paid-stamp';
 
 export function FeeReceiptDocument({
   fee,
@@ -20,6 +21,7 @@ export function FeeReceiptDocument({
   const discountAmount = getDiscountAmount(fee);
   const hasDiscount = discountAmount > 0;
   const balance = fee.amount - (fee.amount_paid || 0);
+  const isPaid = balance <= 0 && Number(fee.amount_paid ?? 0) > 0;
   const amountInWords = numberToWords(fee.amount_paid || 0);
   
   // Use receipt_date from database, or current date if viewing
@@ -51,8 +53,9 @@ export function FeeReceiptDocument({
       
       <div
         id="fee-receipt"
-        className="print-document mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none"
+        className="print-document relative mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none"
       >
+        {isPaid && <PaidStamp />}
         <DocumentLetterhead
           documentTitle="OFFICIAL FEE RECEIPT"
           documentSubtitle={`Receipt #${receiptNumber}`}
@@ -100,8 +103,14 @@ export function FeeReceiptDocument({
           </div>
         </div>
 
-        <div className="mb-6 inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-emerald-700">
-          PAID
+        <div
+          className={`mb-6 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
+            isPaid
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+              : 'border-amber-200 bg-amber-50 text-amber-700'
+          }`}
+        >
+          {isPaid ? 'PAID' : 'PART PAYMENT'}
         </div>
 
         <table className="w-full text-sm">

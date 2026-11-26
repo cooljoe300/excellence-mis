@@ -3,6 +3,7 @@ import { formatCurrency, formatDate, getAdmissionNumber, getFeeBalance, getOrigi
 import type { FeePayment, Student } from '@/lib/types';
 import type { PaymentSettings } from '@/lib/system-settings';
 import { FinanceStamp } from '@/components/fees/finance-stamp';
+import { PaidStamp } from '@/components/fees/paid-stamp';
 
 export function FeeInvoiceDocument({
   fee,
@@ -21,6 +22,7 @@ export function FeeInvoiceDocument({
   const originalAmount = getOriginalFeeAmount(fee);
   const discountAmount = getDiscountAmount(fee);
   const hasDiscount = discountAmount > 0;
+  const isPaid = balance <= 0 && Number(fee.amount_paid ?? 0) > 0;
   
   // Fixed invoice date: the date this invoice was generated. Never resolves to "today".
   const invoiceDate = fee.invoice_date || fee.created_at;
@@ -28,8 +30,9 @@ export function FeeInvoiceDocument({
   return (
     <div
       id="fee-invoice"
-      className="print-document mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none"
+      className="print-document relative mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none"
     >
+      {isPaid && <PaidStamp />}
       <DocumentLetterhead
         documentTitle="OFFICIAL FEE INVOICE"
         documentSubtitle={`Invoice #${fee.id.slice(0, 8).toUpperCase()}`}
