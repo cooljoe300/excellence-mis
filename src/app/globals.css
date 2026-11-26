@@ -124,6 +124,15 @@ body *::after {
     margin: 1cm;
   }
 
+  @page a5-receipt {
+    size: A5 portrait;
+    margin: 0;
+  }
+
+  .print-a5-receipt {
+    page: a5-receipt;
+  }
+
   body.print-reports-landscape .print-report-document {
     page: landscape-report;
   }

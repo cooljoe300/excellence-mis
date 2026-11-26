@@ -35,8 +35,9 @@ export function FeePaymentReceiptDocument({
   return (
     <div
       id="fee-payment-receipt"
-      className="print-document relative mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none"
+      className="print-document print-a5-receipt relative mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm print:rounded-none print:border-0 print:p-0 print:shadow-none"
     >
+      <style>{`@media print { @page { size: A5 portrait; margin: 0; } body { margin: 0; padding: 0; } }`}</style>
       {submission.status === 'approved' && <PaidStamp />}
       <DocumentLetterhead
         documentTitle="Payment Receipt"
