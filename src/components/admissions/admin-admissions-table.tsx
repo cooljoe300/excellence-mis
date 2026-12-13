@@ -2,12 +2,15 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Search, Eye } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Search, Eye, Loader2, Trash2 } from 'lucide-react';
 import {
   ADMISSION_PAYMENT_LABELS,
   ADMISSION_STATUS_LABELS,
   type AdmissionApplication,
 } from '@/lib/admissions-constants';
+import { deleteAdmissionApplication } from '@/app/actions/admissions';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { formatCurrency, formatDate, cn } from '@/lib/utils';
 
 const statusOptions: { value: string; label: string }[] = [
@@ -42,8 +45,29 @@ export function AdminAdmissionsTable({
 }: {
   applications: AdmissionApplication[];
 }) {
+  const router = useRouter();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
+  const [pendingDelete, setPendingDelete] = useState<AdmissionApplication | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  async function handleDelete() {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setActionError(null);
+
+    const result = await deleteAdmissionApplication(pendingDelete.id);
+    if (result.error) {
+      setActionError(result.error);
+      setDeleting(false);
+      return;
+    }
+
+    setPendingDelete(null);
+    setDeleting(false);
+    router.refresh();
+  }
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { all: applications.length };
@@ -103,6 +127,12 @@ export function AdminAdmissionsTable({
           ))}
         </div>
       </div>
+
+      {actionError && (
+        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {actionError}
+        </div>
+      )}
 
       <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full min-w-[820px] text-left text-sm">
@@ -167,13 +197,32 @@ export function AdminAdmissionsTable({
                   )}
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <Link
-                    href={`/dashboard/admissions/${application.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    Review
-                  </Link>
+                  <div className="inline-flex items-center gap-2">
+                    <Link
+                      href={`/dashboard/admissions/${application.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Review
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionError(null);
+                        setPendingDelete(application);
+                      }}
+                      aria-label={`Delete application ${application.application_number}`}
+                      title="Delete application"
+                      className="inline-flex items-center justify-center rounded-lg border border-red-200 p-1.5 text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={deleting}
+                    >
+                      {deleting && pendingDelete?.id === application.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -190,6 +239,24 @@ export function AdminAdmissionsTable({
       <p className="mt-3 text-xs text-slate-500">
         Showing {filtered.length} of {applications.length} applications.
       </p>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onClose={() => {
+          if (!deleting) setPendingDelete(null);
+        }}
+        onConfirm={handleDelete}
+        title="Delete application?"
+        description={
+          pendingDelete
+            ? `Application ${pendingDelete.application_number} for ${pendingDelete.first_name} ${
+                pendingDelete.last_name ?? ''
+              } will be permanently deleted. Payment attempts recorded against it are also removed. Any student record already created from this application is kept in the Student Register.`
+            : ''
+        }
+        confirmLabel="Delete application"
+        loading={deleting}
+      />
     </div>
   );
 }

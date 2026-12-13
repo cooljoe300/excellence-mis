@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getMpesaStkMissingConfig, initiateStkPush, normalizeKenyanPhone } from '@/lib/mpesa';
 import { getPaymentSettings } from '@/app/actions/system-settings';
 import { getCurrentUserRole } from '@/lib/auth';
+import { logAudit } from '@/lib/audit-logger';
 import {
   ADMISSION_FEE,
   createApplicationToken,
@@ -537,6 +538,51 @@ async function requireStaff() {
     return { error: 'You do not have permission to review admissions.' as string, role: null };
   }
   return { error: null, role };
+}
+
+export async function deleteAdmissionApplication(applicationId: string) {
+  const guard = await requireStaff();
+  if (guard.error) return { error: guard.error };
+
+  const admin = createAdminClient();
+  const { data: application, error: fetchError } = await admin
+    .from('admission_applications')
+    .select(
+      'id, application_number, first_name, last_name, email, phone, status, payment_status, student_id, admission_number'
+    )
+    .eq('id', applicationId)
+    .maybeSingle();
+
+  if (fetchError) return { error: fetchError.message };
+  if (!application) return { error: 'Application not found.' };
+
+  // Payment attempts reference the application with ON DELETE CASCADE, so they
+  // are removed with it. Student records are independent and are kept.
+  const { error } = await admin
+    .from('admission_applications')
+    .delete()
+    .eq('id', applicationId);
+
+  if (error) return { error: error.message };
+
+  const applicantName = [application.first_name, application.last_name]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+
+  await logAudit({
+    action: 'delete',
+    module: 'admissions',
+    entityType: 'admission_application',
+    entityId: applicationId,
+    entityName: `${applicantName} (${application.application_number})`.trim(),
+    details: `Deleted admission application — status ${application.status}, payment ${application.payment_status}`,
+    previousValue: application,
+  });
+
+  revalidatePath('/dashboard/admissions');
+  revalidatePath('/dashboard/students');
+  return { success: true };
 }
 
 export async function getAdmissionApplications(search?: string, status?: string) {
