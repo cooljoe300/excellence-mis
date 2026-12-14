@@ -7,9 +7,7 @@ import { getMyStudentRecord } from '@/app/actions/student-self';
 import { getFeePayment } from '@/app/actions/fees';
 import type { FeePayment } from '@/lib/types';
 import { isRestrictedStudentStatus } from '@/lib/student-deregistration-fees';
-import { logWhatsAppNotification, getWhatsAppService } from '@/app/actions/whatsapp-notifications';
-import { getSystemSettings } from '@/app/actions/system-settings';
-import { whatsappService } from '@/lib/whatsapp-service';
+import { notifyApprovers } from '@/lib/approval-notifications';
 import { logAudit } from '@/lib/audit-logger';
 
 export async function getMyFeesPageData() {
@@ -125,73 +123,31 @@ export async function submitMyFeePayment(
     actorType: 'STUDENT',
   });
 
-  // Send WhatsApp notification to Finance about pending payment
-  let whatsappNotified = false;
-  let whatsappError = null;
-  
-  try {
-    const settings = await getSystemSettings();
-    const whatsappEnabled = settings.find((s: any) => s.key === 'whatsapp_enabled')?.value === 'true';
-    const financePhone = settings.find((s: any) => s.key === 'whatsapp_finance_phone')?.value;
-    const enablePending = settings.find((s: any) => s.key === 'whatsapp_enable_payment_pending')?.value === 'true';
+  // Alert approvers on WhatsApp and email with a link to the approval queue.
+  // The helper reads settings with the service-role client, so it works even
+  // though students cannot read the WhatsApp system settings directly.
+  const currentDate = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 
-    if (whatsappEnabled && financePhone && enablePending && result.submission_id) {
-      // Get fee payment details for the notification
-      const feePayment = await getFeePayment(feePaymentId);
-      
-      if (feePayment && student) {
-        const admissionNumber = student.student_number || 'N/A';
-        const currentDate = new Date().toLocaleDateString('en-GB', { 
-          day: '2-digit', 
-          month: 'short', 
-          year: 'numeric' 
-        });
-        
-        const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://excellence-mis.vercel.app';
-        const reviewLink = `${baseUrl}/dashboard/fees?submission=${result.submission_id}`;
-
-        // Use settings-based service if credentials are configured, otherwise fallback to env vars
-        const hasDbCredentials = settings.some((s: any) => 
-          s.key.startsWith('whatsapp_twilio_') || 
-          s.key.startsWith('whatsapp_messagebird_') || 
-          s.key.startsWith('whatsapp_meta_')
-        );
-        
-        const service = hasDbCredentials ? await getWhatsAppService() : whatsappService;
-        const notificationResult = await service.sendPaymentPendingNotification({
-          recipientPhone: financePhone,
-          templateName: 'payment_pending_approval',
-          templateData: {
-            student_name: `${student.first_name} ${student.last_name}`,
-            admission_number: admissionNumber,
-            amount: feePayment.amount?.toString() || '0',
-            payment_method: paymentMethod,
-            reference_number: referenceNumber,
-            date: currentDate,
-            review_link: reviewLink,
-          },
-        });
-
-        // Log the notification
-        await logWhatsAppNotification({
-          paymentId: feePaymentId,
-          studentId: student.id,
-          recipientPhone: financePhone,
-          notificationType: 'PAYMENT_PENDING_APPROVAL',
-          templateName: 'payment_pending_approval',
-          result: notificationResult,
-        });
-
-        whatsappNotified = notificationResult.success;
-        if (!notificationResult.success) {
-          whatsappError = notificationResult.error;
-        }
-      }
-    }
-  } catch (error) {
-    console.error('WhatsApp notification error:', error);
-    whatsappError = error instanceof Error ? error.message : 'Unknown error';
-  }
+  const approvalNotify = await notifyApprovers({
+    kind: 'fee_payment',
+    title: 'Fee payment awaiting approval',
+    summary: `${student.first_name} ${student.last_name} submitted a fee payment for approval.`,
+    details: [
+      { label: 'Student', value: `${student.first_name} ${student.last_name}` },
+      { label: 'Admission No', value: student.student_number || 'N/A' },
+      { label: 'Amount', value: `KES ${Number(amount).toLocaleString('en-KE')}` },
+      { label: 'Payment Method', value: paymentMethod },
+      { label: 'Reference', value: referenceNumber },
+      { label: 'Date', value: currentDate },
+    ],
+    linkPath: `/dashboard/fees?submission=${result.submission_id}`,
+    paymentId: feePaymentId,
+    studentId: student.id,
+  });
 
   revalidatePath('/student/fees');
   revalidatePath('/student');
@@ -203,8 +159,10 @@ export async function submitMyFeePayment(
     pendingAmount: result.pending_amount,
     balance: result.balance,
     status: result.status,
-    whatsappNotified,
-    whatsappError,
+    whatsappNotified: approvalNotify.whatsapp.success,
+    whatsappError: approvalNotify.whatsapp.error,
+    emailNotified: approvalNotify.email.success,
+    emailError: approvalNotify.email.error,
   };
 }
 

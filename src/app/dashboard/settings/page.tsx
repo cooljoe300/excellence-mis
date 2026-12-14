@@ -7,6 +7,8 @@ import { isPesapalConfigured, getPesapalMissingConfig } from '@/lib/pesapal';
 import { AdmissionFormatCard } from '@/components/settings/admission-format-card';
 import { PaymentSettingsCard } from '@/components/settings/payment-settings-card';
 import { WhatsAppSettingsCard } from '@/components/settings/whatsapp-settings-card';
+import { ApprovalNotificationsCard } from '@/components/settings/approval-notifications-card';
+import { getApprovalNotificationSettings } from '@/app/actions/approval-notifications';
 import { RecordingAccessSettingsCard } from '@/components/settings/recording-access-settings-card';
 import { ExternalLink } from 'lucide-react';
 
@@ -21,6 +23,7 @@ export default async function SettingsPage() {
   const systemSettings = isAdmin ? await getSystemSettings() : [];
   const pesapalConfigured = isPesapalConfigured();
   const pesapalMissingConfig = getPesapalMissingConfig();
+  const approvalNotificationSettings = isAdmin ? await getApprovalNotificationSettings() : null;
 
   // Extract WhatsApp settings
   const whatsappSettings = isAdmin ? {
@@ -88,6 +91,10 @@ export default async function SettingsPage() {
 
         {isAdmin && (
           <WhatsAppSettingsCard initialSettings={whatsappSettings || undefined} />
+        )}
+
+        {isAdmin && approvalNotificationSettings && (
+          <ApprovalNotificationsCard initialSettings={approvalNotificationSettings} />
         )}
 
         <Card>

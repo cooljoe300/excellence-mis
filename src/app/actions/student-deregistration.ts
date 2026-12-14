@@ -17,6 +17,7 @@ import type {
   StudentDeregistrationRequest,
 } from '@/lib/types';
 import { logAudit } from '@/lib/audit-logger';
+import { notifyApprovers } from '@/lib/approval-notifications';
 
 export interface EnrolledUnitForDeregistration {
   courseId: string;
@@ -210,6 +211,32 @@ export async function submitMyDeregistrationRequest(input: {
     details: `Student submitted ${requestType === 'full_withdrawal' ? 'full withdrawal' : 'unit deregistration'} request`,
     newValue: { requestType, courseIds, reason },
     actorType: 'STUDENT',
+  });
+
+  // Alert approvers on WhatsApp and email with a link to the review queue.
+  await notifyApprovers({
+    kind: 'deregistration',
+    title: 'Deregistration request awaiting review',
+    summary: `${student.first_name} ${student.last_name} submitted a ${
+      requestType === 'full_withdrawal' ? 'full withdrawal' : 'unit deregistration'
+    } request.`,
+    details: [
+      { label: 'Student', value: `${student.first_name} ${student.last_name}` },
+      { label: 'Admission No', value: student.student_number || 'N/A' },
+      {
+        label: 'Request',
+        value: requestType === 'full_withdrawal' ? 'Full withdrawal' : 'Unit deregistration',
+      },
+      {
+        label: 'Units',
+        value: requestType === 'full_withdrawal' ? 'All registered units' : String(courseIds.length),
+      },
+      {
+        label: 'Reason',
+        value: reason.length > 160 ? `${reason.slice(0, 157)}...` : reason,
+      },
+    ],
+    linkPath: '/dashboard/enrollments',
   });
 
   return { success: true, requestType };

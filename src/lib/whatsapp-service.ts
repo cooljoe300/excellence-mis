@@ -143,6 +143,19 @@ class WhatsAppService {
     return this.sendMessage(notification.recipientPhone, message, 'PAYMENT_REJECTED');
   }
 
+  // Send an approval-required notification to an approver (any approval queue)
+  async sendApprovalRequiredNotification(notification: WhatsAppNotification): Promise<NotificationResult> {
+    const templateData = {
+      title: notification.templateData.title || 'Approval required',
+      summary: notification.templateData.summary || '',
+      details: notification.templateData.details || '',
+      review_link: notification.templateData.review_link || '',
+    };
+
+    const message = this.formatApprovalRequiredMessage(templateData);
+    return this.sendMessage(notification.recipientPhone, message, 'APPROVAL_REQUIRED');
+  }
+
   // Format pending approval message
   private formatPendingApprovalMessage(data: Record<string, string>): string {
     return `*VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED*
@@ -162,6 +175,22 @@ Status: *Pending Approval*
 
 Please log in to the Finance Portal to review and approve/reject this payment.
 
+${data.review_link}`;
+  }
+
+  // Format generic approval-required message
+  private formatApprovalRequiredMessage(data: Record<string, string>): string {
+    return `*VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED*
+
+🔔 *Approval Required*
+
+*${data.title}*
+
+${data.summary}
+${data.details ? `\n${data.details}\n` : ''}
+Status: *Pending Approval*
+
+Review and approve:
 ${data.review_link}`;
   }
 

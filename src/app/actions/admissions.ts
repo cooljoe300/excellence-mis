@@ -7,6 +7,7 @@ import { getMpesaStkMissingConfig, initiateStkPush, normalizeKenyanPhone } from 
 import { getPaymentSettings } from '@/app/actions/system-settings';
 import { getCurrentUserRole } from '@/lib/auth';
 import { logAudit } from '@/lib/audit-logger';
+import { notifyApprovers } from '@/lib/approval-notifications';
 import {
   ADMISSION_FEE,
   createApplicationToken,
@@ -492,6 +493,21 @@ export async function claimManualPayment(
       updated_at: new Date().toISOString(),
     })
     .eq('id', application.id);
+
+  // Alert the admissions team on WhatsApp and email so the code is verified.
+  await notifyApprovers({
+    kind: 'admission_payment',
+    title: 'Admission payment awaiting verification',
+    summary: `${application.first_name} ${application.last_name} submitted an M-Pesa code for the admission fee.`,
+    details: [
+      { label: 'Applicant', value: `${application.first_name} ${application.last_name}` },
+      { label: 'Application No', value: application.application_number },
+      { label: 'Amount', value: `KES ${Number(ADMISSION_FEE).toLocaleString('en-KE')}` },
+      { label: 'M-Pesa code', value: claimed },
+      { label: 'Phone', value: application.phone },
+    ],
+    linkPath: '/dashboard/admissions',
+  });
 
   return {
     success: true,
