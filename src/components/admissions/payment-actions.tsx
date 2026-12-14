@@ -26,7 +26,7 @@ export function PaymentActions({
     const label = reference ? `transaction ${reference}` : 'this payment';
     if (
       !window.confirm(
-        `Approve ${label}? Confirm you have checked it against the M-Pesa statement. ` +
+        `Approve ${label}? Confirm you have checked it against the Co-op Bank transaction feed. ` +
           'Approving marks the application as paid and issues the admission letter.'
       )
     ) {
@@ -52,7 +52,7 @@ export function PaymentActions({
   async function reject() {
     const reason = window.prompt(
       'Reject this payment? Optionally enter the reason — it is recorded on the payment and shown to admissions staff.',
-      'Transaction code not found on the M-Pesa statement'
+      'Transaction code not found on the bank statement'
     );
     if (reason === null) return;
 

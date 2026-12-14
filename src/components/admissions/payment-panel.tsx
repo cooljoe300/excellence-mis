@@ -2,20 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  AlertCircle,
-  CheckCircle2,
-  CreditCard,
-  Loader2,
-  Smartphone,
-  Wallet,
-} from 'lucide-react';
-import {
-  claimManualPayment,
-  getAdmissionPaymentStatus,
-  startAdmissionPayment,
-} from '@/app/actions/admissions';
-import { formatCurrency, cn } from '@/lib/utils';
+import { AlertCircle, CheckCircle2, Loader2, Wallet } from 'lucide-react';
+import { claimManualPayment, getAdmissionPaymentStatus } from '@/app/actions/admissions';
+import { formatCurrency } from '@/lib/utils';
 
 interface PaymentAvailability {
   stkEnabled: boolean;
@@ -47,23 +36,20 @@ export function PaymentPanel({
   availability: PaymentAvailability;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<'stk' | 'manual'>(
-    availability.stkEnabled && availability.stkConfigured ? 'stk' : 'manual'
-  );
-  const [phoneNumber, setPhoneNumber] = useState(phone);
-  const [sending, setSending] = useState(false);
-  const [awaiting, setAwaiting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reference, setReference] = useState('');
   const [claiming, setClaiming] = useState(false);
   const [claimed, setClaimed] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const pollCount = useRef(0);
 
   const statusHref = `/apply/${encodeURIComponent(applicationNumber)}?t=${encodeURIComponent(token)}`;
 
+  void phone;
+
   useEffect(() => {
-    if (!awaiting) return;
+    if (!waiting) return;
 
     const interval = setInterval(async () => {
       pollCount.current += 1;
@@ -73,20 +59,21 @@ export function PaymentPanel({
 
         if (result.paymentStatus === 'paid' || result.status === 'admitted') {
           clearInterval(interval);
+          setWaiting(false);
           router.push(statusHref);
           router.refresh();
         } else if (result.latestPaymentStatus === 'failed') {
           clearInterval(interval);
-          setAwaiting(false);
+          setWaiting(false);
           setError(
             result.latestPaymentMessage ||
-              'The M-Pesa payment did not go through. You can try again.'
+              'We could not match that transaction code. Check the code and try again.'
           );
         } else if (pollCount.current > 24) {
           clearInterval(interval);
-          setAwaiting(false);
+          setWaiting(false);
           setMessage(
-            'Still waiting for M-Pesa. If you completed the payment, check your application status in a few minutes.'
+            'The payment is not visible on our bank feed yet. If you have paid with the correct code it will be verified automatically — check your application status again in a few minutes.'
           );
         }
       } catch {
@@ -95,34 +82,10 @@ export function PaymentPanel({
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [awaiting, applicationNumber, token, router, statusHref]);
+  }, [waiting, applicationNumber, token, router, statusHref]);
 
-  async function handleStk() {
-    setError(null);
-    setMessage(null);
-    setSending(true);
-
-    try {
-      const result = await startAdmissionPayment(applicationNumber, token, phoneNumber);
-      if ('error' in result && result.error) {
-        setError(result.error);
-      } else if ('alreadyPaid' in result && result.alreadyPaid) {
-        router.push(statusHref);
-        router.refresh();
-      } else {
-        setAwaiting(true);
-        setMessage(
-          'Payment prompt sent. Enter your M-Pesa PIN on your phone to complete the payment. Do not close this page.'
-        );
-      }
-    } catch {
-      setError('We could not reach the payment service. Check your connection and try again.');
-    } finally {
-      setSending(false);
-    }
-  }
-
-  async function handleClaim() {
+  async function handleClaim(e: React.FormEvent) {
+    e.preventDefault();
     setError(null);
     setMessage(null);
     setClaiming(true);
@@ -137,8 +100,19 @@ export function PaymentPanel({
       } else {
         setClaimed(true);
         setMessage(
-          'Transaction code received. The admissions office will verify the payment and issue your admission letter.'
+          result.message ??
+            'Transaction code received. It will be verified automatically from our bank feed.'
         );
+        if ('autoApproved' in result && result.autoApproved) {
+          router.refresh();
+          setTimeout(() => {
+            router.push(statusHref);
+            router.refresh();
+          }, 1200);
+        } else {
+          pollCount.current = 0;
+          setWaiting(true);
+        }
       }
     } catch {
       setError('We could not submit the transaction code. Check your connection and try again.');
@@ -152,34 +126,9 @@ export function PaymentPanel({
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <h2 className="text-xl font-bold text-slate-900">Pay the admission fee</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Your place is confirmed automatically after the payment is verified on our servers.
+          Pay via M-Pesa Paybill or bank, then submit the transaction code. Payments are matched
+          automatically against our bank feed and your admission letter is issued immediately.
         </p>
-
-        <div className="mt-6 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => setTab('stk')}
-            disabled={!availability.stkEnabled || !availability.stkConfigured}
-            className={cn(
-              'flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-              tab === 'stk' ? 'bg-white text-primary shadow-sm' : 'text-slate-600'
-            )}
-          >
-            <Smartphone className="h-4 w-4" />
-            M-Pesa prompt
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('manual')}
-            className={cn(
-              'flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors',
-              tab === 'manual' ? 'bg-white text-primary shadow-sm' : 'text-slate-600'
-            )}
-          >
-            <Wallet className="h-4 w-4" />
-            Paybill / manual
-          </button>
-        </div>
 
         {error && (
           <div className="mt-5 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
@@ -190,98 +139,50 @@ export function PaymentPanel({
 
         {message && (
           <div className="mt-5 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            {waiting ? (
+              <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
+            ) : (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            )}
             {message}
           </div>
         )}
 
-        {tab === 'stk' && (
-          <div className="mt-6 space-y-4">
-            {!availability.stkEnabled || !availability.stkConfigured ? (
-              <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
-                The M-Pesa prompt is not available right now
-                {availability.missingConfig.length > 0
-                  ? ` (${availability.missingConfig.join(', ')} missing)`
-                  : ''}
-                . Use the Paybill option instead.
+        <div className="mt-6 space-y-5">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+            <p className="flex items-center gap-2 font-semibold text-slate-900">
+              <Wallet className="h-4 w-4" />
+              Payment details
+            </p>
+            <dl className="mt-3 space-y-2">
+              <div className="flex justify-between gap-4">
+                <dt>Paybill number</dt>
+                <dd className="font-mono font-bold">{availability.paybill || '—'}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt>Account number</dt>
+                <dd className="font-mono font-bold">
+                  {availability.paybillAccount || applicationNumber}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt>Amount</dt>
+                <dd className="font-bold">{formatCurrency(fee)}</dd>
+              </div>
+            </dl>
+            {availability.bankName && (
+              <p className="mt-3 border-t border-slate-200 pt-3 text-xs text-slate-500">
+                Bank: {availability.bankName} · Account {availability.bankAccount} · Branch{' '}
+                {availability.bankBranch}
               </p>
-            ) : (
-              <>
-                <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-slate-700">
-                    M-Pesa phone number
-                  </label>
-                  <input
-                    type="tel"
-                    value={phoneNumber}
-                    onChange={(event) => setPhoneNumber(event.target.value)}
-                    placeholder="0712 345 678"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                  />
-                  <p className="text-xs text-slate-500">
-                    Enter the number that will receive the STK prompt.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleStk}
-                  disabled={sending || awaiting}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-bold text-primary hover:bg-accent-hover disabled:opacity-60"
-                >
-                  {sending ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Sending prompt…
-                    </>
-                  ) : awaiting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Waiting for M-Pesa…
-                    </>
-                  ) : (
-                    <>
-                      <CreditCard className="h-4 w-4" />
-                      Pay {formatCurrency(fee)} with M-Pesa
-                    </>
-                  )}
-                </button>
-              </>
             )}
           </div>
-        )}
 
-        {tab === 'manual' && (
-          <div className="mt-6 space-y-5">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-              <p className="font-semibold text-slate-900">Pay via M-Pesa Paybill</p>
-              <dl className="mt-3 space-y-2">
-                <div className="flex justify-between gap-4">
-                  <dt>Paybill number</dt>
-                  <dd className="font-mono font-bold">{availability.paybill || '—'}</dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt>Account number</dt>
-                  <dd className="font-mono font-bold">
-                    {availability.paybillAccount || applicationNumber}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt>Amount</dt>
-                  <dd className="font-bold">{formatCurrency(fee)}</dd>
-                </div>
-              </dl>
-              {availability.bankName && (
-                <p className="mt-3 border-t border-slate-200 pt-3 text-xs text-slate-500">
-                  Bank: {availability.bankName} · Account {availability.bankAccount} · Branch{' '}
-                  {availability.bankBranch}
-                </p>
-              )}
-            </div>
-
+          <form onSubmit={handleClaim} className="space-y-4">
             <p className="text-sm text-slate-600">
-              After paying, enter the M-Pesa transaction code below. Staff verify every manual
-              payment before admission is confirmed.
+              After paying, enter the M-Pesa transaction code below. We check incoming payments
+              from the bank feed and approve matching codes automatically — no staff action
+              needed.
             </p>
 
             <div className="space-y-1.5">
@@ -298,8 +199,7 @@ export function PaymentPanel({
             </div>
 
             <button
-              type="button"
-              onClick={handleClaim}
+              type="submit"
               disabled={claiming || claimed || reference.trim().length < 6}
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
             >
@@ -314,8 +214,8 @@ export function PaymentPanel({
                 'Submit transaction code'
               )}
             </button>
-          </div>
-        )}
+          </form>
+        </div>
       </div>
 
       <aside className="space-y-4">
@@ -341,7 +241,7 @@ export function PaymentPanel({
           </dl>
           <p className="mt-4 text-xs leading-relaxed text-slate-500">
             This one-time fee is non-refundable and is separate from tuition. Payment is verified
-            server-side — the page cannot confirm the payment by itself.
+            automatically against the bank feed — the page cannot confirm the payment by itself.
           </p>
         </div>
 

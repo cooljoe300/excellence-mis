@@ -11,6 +11,7 @@ import {
 } from '@/app/actions/admissions';
 import { getCurrentUserRole } from '@/lib/auth';
 import { ADMISSION_FEE } from '@/lib/admissions';
+import { isCoopPaymentsConfigured } from '@/lib/coop-payments';
 import { formatCurrency } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -65,7 +66,7 @@ export default async function AdmissionsAdminPage() {
     <div>
       <PageHeader
         title="Admissions"
-        description={`Online applications from the public admissions website. Approve submitted M-Pesa transaction codes in Payment approvals — each application carries a ${formatCurrency(ADMISSION_FEE)} admission fee that must be verified before admission.`}
+        description={`Online applications from the public admissions website. Submitted M-Pesa transaction codes are matched automatically against fetched Co-op Bank transactions — each application carries a ${formatCurrency(ADMISSION_FEE)} admission fee that must be verified before admission.`}
       />
 
       {error && (
@@ -79,7 +80,10 @@ export default async function AdmissionsAdminPage() {
           Could not load the payment approval queue: {pendingPayments.error}
         </div>
       ) : (
-        <PendingPaymentsQueue payments={pendingPayments.payments} />
+        <PendingPaymentsQueue
+          payments={pendingPayments.payments}
+          coopConfigured={isCoopPaymentsConfigured()}
+        />
       )}
 
       {waiting.error ? (

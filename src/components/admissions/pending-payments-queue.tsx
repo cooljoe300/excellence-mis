@@ -4,15 +4,23 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, ExternalLink, Search, ShieldAlert } from 'lucide-react';
 import { PaymentActions } from '@/components/admissions/payment-actions';
+import { CoopSyncButton } from '@/components/payments/coop-sync-button';
 import type { PendingAdmissionPayment } from '@/lib/admissions-constants';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 
 /**
  * Admission payments waiting for staff approval. Applicants who pay through
- * M-Pesa Paybill submit a transaction code here; staff check the code against
- * the M-Pesa statement and approve (or reject) it.
+ * M-Pesa Paybill submit a transaction code here; matching bank feed
+ * transactions are approved automatically, with manual approve/reject as a
+ * fallback.
  */
-export function PendingPaymentsQueue({ payments }: { payments: PendingAdmissionPayment[] }) {
+export function PendingPaymentsQueue({
+  payments,
+  coopConfigured = false,
+}: {
+  payments: PendingAdmissionPayment[];
+  coopConfigured?: boolean;
+}) {
   const [query, setQuery] = useState('');
 
   const filtered = useMemo(() => {
@@ -48,25 +56,33 @@ export function PendingPaymentsQueue({ payments }: { payments: PendingAdmissionP
                 </span>
               </h2>
               <p className="mt-0.5 text-sm text-slate-600">
-                M-Pesa transaction codes submitted by applicants. Check each code on the M-Pesa
-                statement, then approve to mark the application paid and issue the admission letter.
+                M-Pesa transaction codes submitted by applicants are matched automatically against
+                fetched Co-op Bank transactions; matching codes are approved and the admission
+                letter issued. You can still verify and approve or reject manually.
               </p>
             </div>
           </div>
 
-          {payments.length > 0 && (
-            <div className="relative w-full lg:max-w-xs">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search code, name or application"
-                className="w-full rounded-lg border border-amber-200 bg-white py-2 pl-9 pr-3 text-sm focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-200"
-                aria-label="Search pending payments"
-              />
-            </div>
-          )}
+          <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start lg:max-w-xl">
+            <CoopSyncButton
+              configured={coopConfigured}
+              autoRun={payments.length > 0}
+              compact
+            />
+            {payments.length > 0 && (
+              <div className="relative w-full lg:max-w-xs">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search code, name or application"
+                  className="w-full rounded-lg border border-amber-200 bg-white py-2 pl-9 pr-3 text-sm focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-200"
+                  aria-label="Search pending payments"
+                />
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

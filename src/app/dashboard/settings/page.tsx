@@ -4,6 +4,7 @@ import { getProfile } from '@/app/actions/dashboard';
 import { getAdmissionNumberFormat, getAdmissionYear, getPaymentSettings, getRecordingAccessSettings, getSystemSettings } from '@/app/actions/system-settings';
 import { getPrograms } from '@/app/actions/programs';
 import { isPesapalConfigured, getPesapalMissingConfig } from '@/lib/pesapal';
+import { getCoopPaymentsMissingConfig, isCoopPaymentsConfigured } from '@/lib/coop-payments';
 import { AdmissionFormatCard } from '@/components/settings/admission-format-card';
 import { PaymentSettingsCard } from '@/components/settings/payment-settings-card';
 import { WhatsAppSettingsCard } from '@/components/settings/whatsapp-settings-card';
@@ -23,6 +24,8 @@ export default async function SettingsPage() {
   const systemSettings = isAdmin ? await getSystemSettings() : [];
   const pesapalConfigured = isPesapalConfigured();
   const pesapalMissingConfig = getPesapalMissingConfig();
+  const coopConfigured = isCoopPaymentsConfigured();
+  const coopMissingConfig = getCoopPaymentsMissingConfig();
   const approvalNotificationSettings = isAdmin ? await getApprovalNotificationSettings() : null;
 
   // Extract WhatsApp settings
@@ -82,6 +85,8 @@ export default async function SettingsPage() {
             initialSettings={paymentSettings}
             pesapalConfigured={pesapalConfigured}
             pesapalMissingConfig={pesapalMissingConfig}
+            coopConfigured={coopConfigured}
+            coopMissingConfig={coopMissingConfig}
           />
         )}
 

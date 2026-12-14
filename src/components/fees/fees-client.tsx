@@ -13,6 +13,7 @@ import { Alert } from '@/components/ui/alert';
 import { useToast } from '@/components/ui/toast';
 import { FeeDiscountModal } from '@/components/fees/fee-discount-modal';
 import { createFeePayment, approveFeePaymentSubmission, markFeeAsPaid, rejectFeePaymentSubmission } from '@/app/actions/fees';
+import { CoopSyncButton } from '@/components/payments/coop-sync-button';
 import type { AcademicTerm, FeePayment, FeePaymentSubmission, Student } from '@/lib/types';
 import {
   formatCurrency,
@@ -248,6 +249,7 @@ export function FeesClient({
   pendingApprovals,
   approvalSetup,
   initialStudentId,
+  coopConfigured = false,
 }: {
   fees: FeePayment[];
   students: Student[];
@@ -255,6 +257,7 @@ export function FeesClient({
   pendingApprovals: PendingApproval[];
   approvalSetup: { ready: boolean; message?: string };
   initialStudentId?: string;
+  coopConfigured?: boolean;
 }) {
   const router = useRouter();
   const [showForm, setShowForm] = useState(false);
@@ -484,13 +487,23 @@ export function FeesClient({
 
       <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50/60">
         <div className="border-b border-amber-200 px-6 py-4">
-          <h2 className="font-semibold text-amber-900">
-            Pending approval{pendingCount > 0 ? ` (${pendingCount})` : ''}
-          </h2>
-          <p className="mt-1 text-sm text-amber-800">
-            When students submit M-Pesa or bank payment codes, verify the reference and click{' '}
-            <strong>Approve</strong>.
-          </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 className="font-semibold text-amber-900">
+                Pending approval{pendingCount > 0 ? ` (${pendingCount})` : ''}
+              </h2>
+              <p className="mt-1 text-sm text-amber-800">
+                Student payment codes are matched automatically against fetched Co-op Bank
+                transactions and approved when the code and amount match. You can still verify a
+                reference and click <strong>Approve</strong> manually.
+              </p>
+            </div>
+            <CoopSyncButton
+              configured={coopConfigured}
+              autoRun={pendingCount > 0}
+              compact
+            />
+          </div>
         </div>
 
         {pendingCount === 0 ? (

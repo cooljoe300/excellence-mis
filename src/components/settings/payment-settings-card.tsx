@@ -15,10 +15,14 @@ export function PaymentSettingsCard({
   initialSettings,
   pesapalConfigured,
   pesapalMissingConfig = [],
+  coopConfigured = false,
+  coopMissingConfig = [],
 }: {
   initialSettings: PaymentSettings;
   pesapalConfigured: boolean;
   pesapalMissingConfig?: string[];
+  coopConfigured?: boolean;
+  coopMissingConfig?: string[];
 }) {
   const [settings, setSettings] = useState(initialSettings);
   const [saving, setSaving] = useState(false);
@@ -76,22 +80,24 @@ export function PaymentSettingsCard({
           </label>
         )}
 
-        <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-4">
-          <input
-            type="checkbox"
-            className="mt-1"
-            checked={settings.mpesaStkEnabled}
-            onChange={(e) => setSettings((s) => ({ ...s, mpesaStkEnabled: e.target.checked }))}
-          />
-          <span>
-            <span className="font-medium text-slate-900">Enable M-Pesa STK Push</span>
-            <span className="mt-1 block text-slate-600">
-              Students can enter their phone number and receive an M-Pesa prompt directly on their
-              handset. Requires M-Pesa STK credentials in server environment variables (Safaricom
-              Daraja, or Co-op Bank merchant API credentials for the paybill above).
-            </span>
+        <div className="rounded-lg border border-slate-200 p-4">
+          <span className="font-medium text-slate-900">Automatic payment verification</span>
+          <span className="mt-1 block text-slate-600">
+            Students and applicants pay via the M-Pesa paybill or bank details below and submit
+            their transaction code. The system fetches recent Co-op Bank account transactions and
+            automatically approves payments whose code and amount match, issuing receipts and
+            admission letters without manual approval. M-Pesa STK Push is no longer used.
           </span>
-        </label>
+          <span
+            className={`mt-2 inline-block text-xs font-medium ${
+              coopConfigured ? 'text-emerald-700' : 'text-amber-700'
+            }`}
+          >
+            {coopConfigured
+              ? 'Co-op Bank API credentials detected on server.'
+              : `Missing on server: ${coopMissingConfig.join(', ') || 'COOP_* env vars'}`}
+          </span>
+        </div>
 
         <Input
           label="M-Pesa paybill number (manual payments)"

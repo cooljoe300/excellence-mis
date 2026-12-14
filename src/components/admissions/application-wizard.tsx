@@ -565,7 +565,7 @@ export function ApplicationWizard({
                   placeholder="you@example.com"
                 />
               </Field>
-              <Field label="Mobile number" error={fieldErrors.phone} hint="This number receives the M-Pesa prompt.">
+              <Field label="Mobile number" error={fieldErrors.phone} hint="We use this number to contact you about your application.">
                 <input
                   type="tel"
                   value={form.phone}

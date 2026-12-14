@@ -83,7 +83,7 @@ const faqs = [
   {
     question: 'How long does the application take?',
     answer:
-      'The form takes about five minutes. M-Pesa payments are usually confirmed within a minute, and your admission letter is issued automatically once the payment is verified.',
+      'The form takes about five minutes. Payments are matched automatically from our bank feed and your admission letter is issued as soon as the payment is verified.',
   },
   {
     question: 'Can I pay tuition in instalments?',
@@ -96,9 +96,9 @@ const faqs = [
       'Yes. All lessons, learning materials, assessments and academic communication happen through the student portal and LMS. You only need a smartphone or laptop and internet access.',
   },
   {
-    question: 'What if I do not receive the M-Pesa prompt?',
+    question: 'How do I pay the application fee?',
     answer:
-      'Check that your phone has network coverage and that the number you entered is correct. You can retry, or pay via Paybill and submit the transaction code for verification.',
+      'After applying, pay the admission fee via M-Pesa Paybill or bank transfer using the details shown, then submit the transaction code. Incoming payments are checked automatically and your admission letter is issued once the code matches.',
   },
   {
     question: 'How do I track my application?',
@@ -323,7 +323,7 @@ export default async function AdmissionsHomePage() {
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                Pay by M-Pesa Paybill or securely through the STK prompt
+                Pay by M-Pesa Paybill or bank transfer — verified automatically
               </li>
             </ul>
           </div>
@@ -335,7 +335,7 @@ export default async function AdmissionsHomePage() {
             <div className="mt-6 space-y-3 border-t border-white/10 pt-6 text-sm text-slate-200">
               <p className="flex items-center gap-2">
                 <CreditCard className="h-4 w-4 text-accent" />
-                M-Pesa STK push or Paybill
+                M-Pesa Paybill or bank transfer
               </p>
               <p className="flex items-center gap-2">
                 <CalendarDays className="h-4 w-4 text-accent" />

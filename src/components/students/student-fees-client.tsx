@@ -38,6 +38,9 @@ import {
 // Pesapal temporarily disabled from frontend
 // Re-enable when Pesapal payment integration is ready
 const ENABLE_PESAPAL = false;
+// M-Pesa STK Push replaced by automatic verification from fetched Co-op Bank
+// transactions. Backend STK code is kept for reference but hidden from students.
+const ENABLE_MPESA_STK = false;
 
 function StatTile({
   label,
@@ -234,7 +237,7 @@ function PayFeeModal({
   );
   const onlineVisible = ENABLE_PESAPAL && (paymentSettings.pesapalEnabled || pesapalConfigured);
   const onlineReady = onlineVisible && pesapalConfigured;
-  const stkVisible = paymentSettings.mpesaStkEnabled;
+  const stkVisible = ENABLE_MPESA_STK && paymentSettings.mpesaStkEnabled;
 
   const [mode, setMode] = useState<'online' | 'manual' | 'stk'>(() => {
     if (initialMode === 'stk' && stkVisible) return 'stk';
@@ -354,12 +357,21 @@ function PayFeeModal({
 
     const partial = paidAmount < availableBalance;
     const remaining = Math.max(0, availableBalance - paidAmount);
+    const methodLabel = paymentMethod === 'mpesa' ? 'M-Pesa' : 'bank';
 
-    setSuccess(
-      partial
-        ? `Partial payment of ${formatCurrency(paidAmount)} submitted for approval. Remaining balance: ${formatCurrency(remaining)} — you can pay the rest anytime.`
-        : `Payment of ${formatCurrency(paidAmount)} submitted for approval. An admin will verify your ${paymentMethod === 'mpesa' ? 'M-Pesa' : 'bank'} code.`
-    );
+    if (result.autoApproved) {
+      setSuccess(
+        partial
+          ? `Payment of ${formatCurrency(paidAmount)} verified automatically from our bank feed. Remaining balance: ${formatCurrency(remaining)} — you can pay the rest anytime.`
+          : `Payment of ${formatCurrency(paidAmount)} verified automatically from our bank feed.`
+      );
+    } else {
+      setSuccess(
+        partial
+          ? `Partial payment of ${formatCurrency(paidAmount)} submitted. It will be verified automatically from our bank feed shortly. Remaining balance: ${formatCurrency(remaining)} — you can pay the rest anytime.`
+          : `Payment of ${formatCurrency(paidAmount)} submitted. Your ${methodLabel} payment will be verified automatically from our bank feed shortly.`
+      );
+    }
     setReceiptId(result.submissionId ?? null);
     setLoading(false);
     router.refresh();
@@ -441,8 +453,8 @@ function PayFeeModal({
       title="Pay fees"
       description={
         onlineVisible || stkVisible
-          ? 'Pay online with PesaPal or M-Pesa STK Push, or submit a manual payment'
-          : 'Pay what you have — partial payments are welcome'
+          ? 'Pay online, or submit a manual payment'
+          : 'Pay via M-Pesa paybill or bank — confirmed automatically from our bank feed'
       }
       size="md"
     >
@@ -809,7 +821,8 @@ export function StudentFeesClient({
               {student.first_name}&apos;s fee account
             </h1>
             <p className="mt-1.5 max-w-xl text-xs text-blue-100/90">
-              Pay any amount — M-Pesa STK, paybill, or bank. Partial payments welcome.
+              Pay any amount — M-Pesa paybill or bank transfer. Partial payments welcome.
+              Payments are verified automatically from our bank feed.
             </p>
             <p className="mt-2 inline-block rounded-lg bg-white/10 px-2 py-1 font-mono text-xs text-white">
               {admissionNumber}
@@ -899,7 +912,7 @@ export function StudentFeesClient({
               )}
             </PaymentMethodCard>
           )}
-          {paymentSettings.mpesaStkEnabled && (
+          {ENABLE_MPESA_STK && paymentSettings.mpesaStkEnabled && (
             <PaymentMethodCard
               title="M-Pesa STK Push"
               description="Receive a payment prompt on your phone."
@@ -995,7 +1008,7 @@ export function StudentFeesClient({
                       )}
                       {hasPending && (
                         <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-                          {formatCurrency(pendingAmount)} pending approval
+                          {formatCurrency(pendingAmount)} pending verification
                         </p>
                       )}
                     </div>
@@ -1056,7 +1069,7 @@ export function StudentFeesClient({
                         <Button size="sm" onClick={() => openPayModal(fee, 'online')}>
                           {balance < fee.amount ? 'Pay remainder' : 'Pay fees'}
                         </Button>
-                        {paymentSettings.mpesaStkEnabled && (
+                        {ENABLE_MPESA_STK && paymentSettings.mpesaStkEnabled && (
                           <Button size="sm" variant="secondary" onClick={() => openPayModal(fee, 'stk')}>
                             <Smartphone className="mr-1.5 h-4 w-4" />
                             STK Push

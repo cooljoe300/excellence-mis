@@ -241,9 +241,9 @@ export default async function AdmissionDetailPage({
               </div>
             )}
             <p className="mt-4 text-xs text-slate-500">
-              STK payments are confirmed automatically by the M-Pesa callback. For manual payments,
-              check the transaction code on the M-Pesa statement, then approve or reject it.
-              Approving marks the application paid and issues the admission letter.
+              Manual payment codes are matched automatically against fetched Co-op Bank
+              transactions; matching codes are approved and the admission letter issued. You can
+              still verify a code and approve or reject it manually.
             </p>
           </section>
         </div>

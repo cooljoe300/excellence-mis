@@ -9,6 +9,8 @@ import type { FeePayment } from '@/lib/types';
 import { isRestrictedStudentStatus } from '@/lib/student-deregistration-fees';
 import { notifyApprovers } from '@/lib/approval-notifications';
 import { logAudit } from '@/lib/audit-logger';
+import { isCoopPaymentsConfigured } from '@/lib/coop-payments';
+import { reconcileCoopPayments } from '@/lib/coop-reconciliation';
 
 export async function getMyFeesPageData() {
   const student = await getMyStudentRecord();
@@ -123,31 +125,61 @@ export async function submitMyFeePayment(
     actorType: 'STUDENT',
   });
 
-  // Alert approvers on WhatsApp and email with a link to the approval queue.
-  // The helper reads settings with the service-role client, so it works even
-  // though students cannot read the WhatsApp system settings directly.
+  // Try to verify the payment immediately against the Co-op Bank transaction
+  // feed. If the credit is not visible yet the submission stays pending and
+  // the dashboard/cron fetch will approve it later.
+  let autoApproved = false;
+  let autoReceiptNumber: string | null = null;
+  let autoApprovalError: string | null = null;
+
+  if (isCoopPaymentsConfigured()) {
+    try {
+      const sync = await reconcileCoopPayments({ references: [referenceNumber] });
+      if (sync.error) autoApprovalError = sync.error;
+      const match = sync.approvals.find(
+        (approval) =>
+          approval.kind === 'fee' &&
+          result.submission_id &&
+          approval.id === result.submission_id
+      );
+      if (match) {
+        autoApproved = true;
+        autoReceiptNumber = match.receiptNumber ?? null;
+      }
+    } catch (error) {
+      console.error('Automatic Co-op payment verification failed:', error);
+      autoApprovalError =
+        error instanceof Error ? error.message : 'Automatic verification failed.';
+    }
+  }
+
+  // Alert approvers on WhatsApp and email only when manual verification is
+  // still needed.
   const currentDate = new Date().toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
 
-  const approvalNotify = await notifyApprovers({
-    kind: 'fee_payment',
-    title: 'Fee payment awaiting approval',
-    summary: `${student.first_name} ${student.last_name} submitted a fee payment for approval.`,
-    details: [
-      { label: 'Student', value: `${student.first_name} ${student.last_name}` },
-      { label: 'Admission No', value: student.student_number || 'N/A' },
-      { label: 'Amount', value: `KES ${Number(amount).toLocaleString('en-KE')}` },
-      { label: 'Payment Method', value: paymentMethod },
-      { label: 'Reference', value: referenceNumber },
-      { label: 'Date', value: currentDate },
-    ],
-    linkPath: `/dashboard/fees?submission=${result.submission_id}`,
-    paymentId: feePaymentId,
-    studentId: student.id,
-  });
+  let approvalNotify: Awaited<ReturnType<typeof notifyApprovers>> | null = null;
+  if (!autoApproved) {
+    approvalNotify = await notifyApprovers({
+      kind: 'fee_payment',
+      title: 'Fee payment awaiting approval',
+      summary: `${student.first_name} ${student.last_name} submitted a fee payment for approval.`,
+      details: [
+        { label: 'Student', value: `${student.first_name} ${student.last_name}` },
+        { label: 'Admission No', value: student.student_number || 'N/A' },
+        { label: 'Amount', value: `KES ${Number(amount).toLocaleString('en-KE')}` },
+        { label: 'Payment Method', value: paymentMethod },
+        { label: 'Reference', value: referenceNumber },
+        { label: 'Date', value: currentDate },
+      ],
+      linkPath: `/dashboard/fees?submission=${result.submission_id}`,
+      paymentId: feePaymentId,
+      studentId: student.id,
+    });
+  }
 
   revalidatePath('/student/fees');
   revalidatePath('/student');
@@ -159,10 +191,13 @@ export async function submitMyFeePayment(
     pendingAmount: result.pending_amount,
     balance: result.balance,
     status: result.status,
-    whatsappNotified: approvalNotify.whatsapp.success,
-    whatsappError: approvalNotify.whatsapp.error,
-    emailNotified: approvalNotify.email.success,
-    emailError: approvalNotify.email.error,
+    autoApproved,
+    autoReceiptNumber,
+    autoApprovalError,
+    whatsappNotified: approvalNotify?.whatsapp.success ?? false,
+    whatsappError: approvalNotify?.whatsapp.error,
+    emailNotified: approvalNotify?.email.success ?? false,
+    emailError: approvalNotify?.email.error,
   };
 }
 

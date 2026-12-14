@@ -8,6 +8,8 @@ import { getPaymentSettings } from '@/app/actions/system-settings';
 import { getCurrentUserRole } from '@/lib/auth';
 import { logAudit } from '@/lib/audit-logger';
 import { notifyApprovers } from '@/lib/approval-notifications';
+import { isCoopPaymentsConfigured } from '@/lib/coop-payments';
+import { reconcileCoopPayments } from '@/lib/coop-reconciliation';
 import {
   ADMISSION_FEE,
   createApplicationToken,
@@ -494,25 +496,58 @@ export async function claimManualPayment(
     })
     .eq('id', application.id);
 
-  // Alert the admissions team on WhatsApp and email so the code is verified.
-  await notifyApprovers({
-    kind: 'admission_payment',
-    title: 'Admission payment awaiting verification',
-    summary: `${application.first_name} ${application.last_name} submitted an M-Pesa code for the admission fee.`,
-    details: [
-      { label: 'Applicant', value: `${application.first_name} ${application.last_name}` },
-      { label: 'Application No', value: application.application_number },
-      { label: 'Amount', value: `KES ${Number(ADMISSION_FEE).toLocaleString('en-KE')}` },
-      { label: 'M-Pesa code', value: claimed },
-      { label: 'Phone', value: application.phone },
-    ],
-    linkPath: '/dashboard/admissions',
-  });
+  // Try to confirm the claimed code immediately from the Co-op Bank feed.
+  let autoApproved = false;
+  let autoAdmissionNumber: string | null = null;
+  let autoApprovalError: string | null = null;
+  if (isCoopPaymentsConfigured()) {
+    try {
+      const sync = await reconcileCoopPayments({ references: [claimed] });
+      if (sync.error) autoApprovalError = sync.error;
+      const match = sync.approvals.find(
+        (approval) =>
+          approval.kind === 'admission' &&
+          approval.reference.toUpperCase() === claimed
+      );
+      if (match) {
+        autoApproved = true;
+        autoAdmissionNumber = match.admissionNumber ?? null;
+      }
+    } catch (error) {
+      console.error('Automatic Co-op admission payment verification failed:', error);
+      autoApprovalError =
+        error instanceof Error ? error.message : 'Automatic verification failed.';
+    }
+  }
+
+  if (!autoApproved) {
+    // Alert the admissions team on WhatsApp and email so the code is verified.
+    await notifyApprovers({
+      kind: 'admission_payment',
+      title: 'Admission payment awaiting verification',
+      summary: `${application.first_name} ${application.last_name} submitted an M-Pesa code for the admission fee.`,
+      details: [
+        { label: 'Applicant', value: `${application.first_name} ${application.last_name}` },
+        { label: 'Application No', value: application.application_number },
+        { label: 'Amount', value: `KES ${Number(ADMISSION_FEE).toLocaleString('en-KE')}` },
+        { label: 'M-Pesa code', value: claimed },
+        { label: 'Phone', value: application.phone },
+      ],
+      linkPath: '/dashboard/admissions',
+    });
+  } else {
+    revalidatePath('/dashboard/admissions');
+    revalidatePath(`/dashboard/admissions/${application.id}`);
+  }
 
   return {
     success: true,
-    message:
-      'Transaction code received. The admissions office will verify the payment and issue your admission letter.',
+    autoApproved,
+    admissionNumber: autoAdmissionNumber,
+    autoApprovalError,
+    message: autoApproved
+      ? 'Payment verified from our bank feed. Your admission letter has been issued.'
+      : 'Transaction code received. It will be verified automatically from our bank feed and your admission letter issued.',
   };
 }
 

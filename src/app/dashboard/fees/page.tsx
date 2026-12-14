@@ -6,6 +6,7 @@ import {
 import { getStudents } from '@/app/actions/students';
 import { getAcademicTerms } from '@/app/actions/academic-terms';
 import { FeesClient } from '@/components/fees/fees-client';
+import { isCoopPaymentsConfigured } from '@/lib/coop-payments';
 import type { FeePayment, FeePaymentSubmission, Student } from '@/lib/types';
 
 export default async function FeesPage({
@@ -38,6 +39,7 @@ export default async function FeesPage({
       pendingApprovals={pendingApprovals}
       approvalSetup={approvalSetup}
       initialStudentId={studentFilter}
+      coopConfigured={isCoopPaymentsConfigured()}
     />
   );
 }
