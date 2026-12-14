@@ -302,7 +302,7 @@ async function sendApprovalWhatsApp(
     };
   }
 
-  const service = createWhatsAppService(whatsappCredentials(rows));
+  const service = createWhatsAppService(whatsappCredentials(rows), settings.whatsappProvider);
   let result: NotificationResult;
   try {
     result = await service.sendApprovalRequiredNotification({

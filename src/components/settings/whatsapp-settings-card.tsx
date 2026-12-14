@@ -7,8 +7,7 @@ import { Input } from '@/components/ui/input';
 import Select from '@/components/ui/select';
 import { Alert } from '@/components/ui/alert';
 import { useToast } from '@/components/ui/toast';
-import { whatsappService } from '@/lib/whatsapp-service';
-import { saveWhatsAppSettings } from '@/app/actions/whatsapp-notifications';
+import { saveWhatsAppSettings, sendTestWhatsAppNotification } from '@/app/actions/whatsapp-notifications';
 import { Bell, CheckCircle2, XCircle, MessageCircle } from 'lucide-react';
 
 interface WhatsAppSettingsCardProps {
@@ -51,7 +50,17 @@ export function WhatsAppSettingsCard({ initialSettings }: WhatsAppSettingsCardPr
     metaPhoneNumberId: initialSettings?.metaPhoneNumberId || '',
   });
 
-  const isConfigured = whatsappService.isConfigured();
+  const isConfigured =
+    settings.enabled &&
+    (settings.provider === 'twilio'
+      ? Boolean(
+          settings.twilioAccountSid.trim() &&
+            settings.twilioAuthToken.trim() &&
+            settings.twilioWhatsappNumber.trim()
+        )
+      : settings.provider === 'messagebird'
+        ? Boolean(settings.messagebirdApiKey.trim())
+        : Boolean(settings.metaAccessToken.trim() && settings.metaPhoneNumberId.trim()));
 
   async function handleSave() {
     setLoading(true);
@@ -63,7 +72,7 @@ export function WhatsAppSettingsCard({ initialSettings }: WhatsAppSettingsCardPr
       } else {
         toastError(result.error || 'Failed to save settings');
       }
-    } catch (err) {
+    } catch {
       toastError('Failed to save settings');
     } finally {
       setLoading(false);
@@ -75,33 +84,29 @@ export function WhatsAppSettingsCard({ initialSettings }: WhatsAppSettingsCardPr
     setTestResult(null);
     
     try {
-      const result = await whatsappService.sendPaymentPendingNotification({
-        recipientPhone: settings.financePhone || process.env.WHATSAPP_TEST_PHONE || '',
-        templateName: 'test_notification',
-        templateData: {
-          student_name: 'Test Student',
-          admission_number: 'TEST/2026/001',
-          amount: 'KES 1,000',
-          payment_method: 'Test',
-          reference_number: 'TEST123',
-          date: new Date().toLocaleDateString('en-GB'),
-          review_link: 'https://test.com',
-        },
-      });
-
-      setTestResult({
-        success: result.success,
-        message: result.success 
-          ? 'Test notification sent successfully' 
-          : `Failed: ${result.error}`,
+      const result = await sendTestWhatsAppNotification({
+        provider: settings.provider,
+        phone: settings.financePhone,
+        twilioAccountSid: settings.twilioAccountSid,
+        twilioAuthToken: settings.twilioAuthToken,
+        twilioWhatsappNumber: settings.twilioWhatsappNumber,
+        messagebirdApiKey: settings.messagebirdApiKey,
+        metaAccessToken: settings.metaAccessToken,
+        metaPhoneNumberId: settings.metaPhoneNumberId,
       });
 
       if (result.success) {
-        success('Test notification sent successfully');
+        setTestResult({
+          success: true,
+          message: result.message || 'Test notification sent successfully',
+        });
+        success(result.message || 'Test notification sent successfully');
       } else {
-        toastError(result.error || 'Failed to send test notification');
+        const errorMessage = result.error || 'Failed to send test notification';
+        setTestResult({ success: false, message: errorMessage });
+        toastError(errorMessage);
       }
-    } catch (err) {
+    } catch {
       setTestResult({
         success: false,
         message: 'Failed to send test notification',

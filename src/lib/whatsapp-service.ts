@@ -83,15 +83,19 @@ class WhatsAppService {
     metaPhoneNumberId?: string;
   };
 
-  constructor(credentials?: {
-    twilioAccountSid?: string;
-    twilioAuthToken?: string;
-    twilioWhatsappNumber?: string;
-    messagebirdApiKey?: string;
-    metaAccessToken?: string;
-    metaPhoneNumberId?: string;
-  }) {
-    this.provider = process.env.WHATSAPP_PROVIDER || 'twilio';
+  constructor(
+    credentials?: {
+      twilioAccountSid?: string;
+      twilioAuthToken?: string;
+      twilioWhatsappNumber?: string;
+      messagebirdApiKey?: string;
+      metaAccessToken?: string;
+      metaPhoneNumberId?: string;
+    },
+    provider?: string
+  ) {
+    // Saved provider setting wins; fall back to env, then Twilio.
+    this.provider = (provider || process.env.WHATSAPP_PROVIDER || 'twilio').toLowerCase();
     this.isDevelopment = process.env.WHATSAPP_MODE === 'development';
     this.testPhoneNumber = process.env.WHATSAPP_TEST_PHONE;
     this.credentials = credentials || {};
@@ -456,13 +460,16 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
 export const whatsappService = new WhatsAppService();
 
 // Factory function to create service with credentials from settings
-export function createWhatsAppService(credentials: {
-  twilioAccountSid?: string;
-  twilioAuthToken?: string;
-  twilioWhatsappNumber?: string;
-  messagebirdApiKey?: string;
-  metaAccessToken?: string;
-  metaPhoneNumberId?: string;
-}): WhatsAppService {
-  return new WhatsAppService(credentials);
+export function createWhatsAppService(
+  credentials: {
+    twilioAccountSid?: string;
+    twilioAuthToken?: string;
+    twilioWhatsappNumber?: string;
+    messagebirdApiKey?: string;
+    metaAccessToken?: string;
+    metaPhoneNumberId?: string;
+  },
+  provider?: string
+): WhatsAppService {
+  return new WhatsAppService(credentials, provider);
 }

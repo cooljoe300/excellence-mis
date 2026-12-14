@@ -1,8 +1,9 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { whatsappService, createWhatsAppService, NotificationResult, normalizePhoneNumber } from '@/lib/whatsapp-service';
+import { createWhatsAppService, NotificationResult, normalizePhoneNumber } from '@/lib/whatsapp-service';
 import { getSystemSettings } from '@/app/actions/system-settings';
+import { getCurrentUserRole } from '@/lib/auth';
 
 // Get WhatsApp service with credentials from settings
 export async function getWhatsAppService() {
@@ -15,8 +16,78 @@ export async function getWhatsAppService() {
     metaAccessToken: settings.find((s: any) => s.key === 'whatsapp_meta_access_token')?.value,
     metaPhoneNumberId: settings.find((s: any) => s.key === 'whatsapp_meta_phone_number_id')?.value,
   };
+  const provider = settings.find((s: any) => s.key === 'whatsapp_provider')?.value || undefined;
   
-  return createWhatsAppService(credentials);
+  return createWhatsAppService(credentials, provider);
+}
+
+export interface WhatsAppTestSettings {
+  provider: string;
+  phone: string;
+  twilioAccountSid?: string;
+  twilioAuthToken?: string;
+  twilioWhatsappNumber?: string;
+  messagebirdApiKey?: string;
+  metaAccessToken?: string;
+  metaPhoneNumberId?: string;
+}
+
+// Send a test WhatsApp message from the server using the values in the form.
+export async function sendTestWhatsAppNotification(
+  settings: WhatsAppTestSettings
+): Promise<{ success: boolean; message?: string; error?: string }> {
+  const role = await getCurrentUserRole();
+  if (role !== 'superadmin' && role !== 'admin') {
+    return { success: false, error: 'Only administrators can send test notifications.' };
+  }
+
+  const phone = normalizePhoneNumber(settings.phone || '');
+  if (!/^\d{9,15}$/.test(phone)) {
+    return { success: false, error: 'Enter a valid phone number, e.g. 254712345678.' };
+  }
+
+  const provider = (settings.provider || 'twilio').toLowerCase();
+  const service = createWhatsAppService(
+    {
+      twilioAccountSid: settings.twilioAccountSid?.trim() || undefined,
+      twilioAuthToken: settings.twilioAuthToken?.trim() || undefined,
+      twilioWhatsappNumber: settings.twilioWhatsappNumber?.trim() || undefined,
+      messagebirdApiKey: settings.messagebirdApiKey?.trim() || undefined,
+      metaAccessToken: settings.metaAccessToken?.trim() || undefined,
+      metaPhoneNumberId: settings.metaPhoneNumberId?.trim() || undefined,
+    },
+    provider
+  );
+
+  if (!service.isConfigured()) {
+    const missing =
+      provider === 'twilio'
+        ? 'Twilio Account SID, Auth Token and WhatsApp number'
+        : provider === 'messagebird'
+          ? 'the MessageBird API key'
+          : 'the Meta access token and phone number ID';
+    return { success: false, error: `Add ${missing} before sending a test.` };
+  }
+
+  const result = await service.sendPaymentPendingNotification({
+    recipientPhone: phone,
+    templateName: 'test_notification',
+    templateData: {
+      student_name: 'Test Student',
+      admission_number: 'TEST/2026/001',
+      amount: 'KES 1,000',
+      payment_method: 'Test',
+      reference_number: 'TEST123',
+      date: new Date().toLocaleDateString('en-GB'),
+      review_link: 'https://excellence-mis.vercel.app/dashboard/settings',
+    },
+  });
+
+  if (!result.success) {
+    return { success: false, error: result.error || 'Failed to send test notification.' };
+  }
+
+  return { success: true, message: 'Test notification sent successfully.' };
 }
 
 export interface NotificationLog {
@@ -140,7 +211,6 @@ export async function retryNotification(notificationId: string): Promise<Notific
 
   // Retry based on notification type
   let result: NotificationResult;
-  const service = await getWhatsAppService();
   
   switch (notification.notification_type) {
     case 'PAYMENT_PENDING_APPROVAL':
