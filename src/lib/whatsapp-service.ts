@@ -408,7 +408,7 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
 
     try {
       const response = await fetch(
-        `https://graph.facebook.com/v18.0/${phoneNumberId}/messages`,
+        `https://graph.facebook.com/v27.0/${phoneNumberId}/messages`,
         {
           method: 'POST',
           headers: {
