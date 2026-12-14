@@ -57,6 +57,14 @@ export function normalizePhoneNumber(phone: string): string {
   return cleaned;
 }
 
+// Twilio requires E.164 numbers with the whatsapp: prefix, e.g. whatsapp:+254712345678.
+// Accept values saved with or without the prefix and with or without the leading +.
+export function toTwilioWhatsAppAddress(value: string): string {
+  const withoutScheme = value.trim().replace(/^whatsapp:/i, '').trim();
+  const digits = withoutScheme.replace(/\D/g, '');
+  return `whatsapp:+${digits}`;
+}
+
 // Generate formatted Kenyan phone number for display
 export function formatPhoneNumberForDisplay(phone: string): string {
   if (!phone) return '';
@@ -302,8 +310,8 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
 
     try {
       const params = new URLSearchParams();
-      params.append('From', `whatsapp:${whatsappNumber}`);
-      params.append('To', `whatsapp:${phone}`);
+      params.append('From', toTwilioWhatsAppAddress(whatsappNumber));
+      params.append('To', toTwilioWhatsAppAddress(phone));
       params.append('Body', message);
 
       const response = await fetch(
