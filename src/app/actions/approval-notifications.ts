@@ -25,11 +25,14 @@ export interface ApprovalNotificationSettingsView {
   enabled: boolean;
   whatsappEnabled: boolean;
   emailEnabled: boolean;
+  telegramEnabled: boolean;
   phone: string;
   emailTo: string;
   emailFrom: string;
   emailConfigured: boolean;
   whatsappConfigured: boolean;
+  telegramChatId: string;
+  telegramConfigured: boolean;
 }
 
 export async function getApprovalNotificationSettings(): Promise<ApprovalNotificationSettingsView> {
@@ -39,11 +42,14 @@ export async function getApprovalNotificationSettings(): Promise<ApprovalNotific
       enabled: settings.enabled,
       whatsappEnabled: settings.whatsappEnabled,
       emailEnabled: settings.emailEnabled,
+      telegramEnabled: settings.telegramEnabled,
       phone: settings.phone,
       emailTo: settings.emailTo,
       emailFrom: settings.emailFrom,
       emailConfigured: Boolean(settings.resendApiKey),
       whatsappConfigured: settings.whatsappConfigured,
+      telegramChatId: settings.telegramChatId,
+      telegramConfigured: Boolean(settings.telegramBotToken),
     };
   } catch (error) {
     console.error('[approval-notifications] Could not load settings:', error);
@@ -51,11 +57,14 @@ export async function getApprovalNotificationSettings(): Promise<ApprovalNotific
       enabled: true,
       whatsappEnabled: true,
       emailEnabled: true,
+      telegramEnabled: true,
       phone: '',
       emailTo: '',
       emailFrom: '',
       emailConfigured: false,
       whatsappConfigured: false,
+      telegramChatId: '',
+      telegramConfigured: false,
     };
   }
 }
@@ -64,10 +73,13 @@ export async function saveApprovalNotificationSettings(input: {
   enabled: boolean;
   whatsappEnabled: boolean;
   emailEnabled: boolean;
+  telegramEnabled: boolean;
   phone: string;
   emailTo: string;
   emailFrom: string;
   resendApiKey?: string;
+  telegramChatId: string;
+  telegramBotToken?: string;
 }): Promise<{ success: true } | { error: string }> {
   const guard = await requireAdmin();
   if (guard.error) return { error: guard.error };
@@ -90,6 +102,11 @@ export async function saveApprovalNotificationSettings(input: {
     return { error: 'Enter a valid sender address, e.g. College <alerts@example.com>.' };
   }
 
+  const telegramChatId = input.telegramChatId.trim();
+  if (telegramChatId && !/^(-?\d+|@[A-Za-z0-9_]{5,})$/.test(telegramChatId)) {
+    return { error: 'Enter a valid Telegram chat ID (e.g. 123456789 or -1001234567890).' };
+  }
+
   const rows: Array<{ key: string; value: string }> = [
     { key: APPROVAL_NOTIFICATION_KEYS.enabled, value: input.enabled ? 'true' : 'false' },
     {
@@ -100,17 +117,27 @@ export async function saveApprovalNotificationSettings(input: {
       key: APPROVAL_NOTIFICATION_KEYS.emailEnabled,
       value: input.emailEnabled ? 'true' : 'false',
     },
+    {
+      key: APPROVAL_NOTIFICATION_KEYS.telegramEnabled,
+      value: input.telegramEnabled ? 'true' : 'false',
+    },
     { key: APPROVAL_NOTIFICATION_KEYS.phone, value: phone ? normalizePhoneNumber(phone) : '' },
     {
       key: APPROVAL_NOTIFICATION_KEYS.emailTo,
       value: parseEmailRecipients(emailTo).join(', '),
     },
     { key: APPROVAL_NOTIFICATION_KEYS.emailFrom, value: emailFrom },
+    { key: APPROVAL_NOTIFICATION_KEYS.telegramChatId, value: telegramChatId },
   ];
 
   const apiKey = input.resendApiKey?.trim();
   if (apiKey) {
     rows.push({ key: APPROVAL_NOTIFICATION_KEYS.resendApiKey, value: apiKey });
+  }
+
+  const botToken = input.telegramBotToken?.trim();
+  if (botToken) {
+    rows.push({ key: APPROVAL_NOTIFICATION_KEYS.telegramBotToken, value: botToken });
   }
 
   try {
@@ -142,7 +169,7 @@ export async function sendTestApprovalNotification(): Promise<
       kind: 'test',
       title: 'Test approval alert',
       summary:
-        'This is a test from Settings. If you received this on WhatsApp and email, approval alerts are working.',
+        'This is a test from Settings. If you received this on WhatsApp, Telegram or email, approval alerts are working.',
       details: [
         { label: 'Sent', value: new Date().toLocaleString('en-GB') },
         { label: 'Source', value: 'College MIS settings' },

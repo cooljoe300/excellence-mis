@@ -13,13 +13,14 @@ import {
   type ApprovalNotificationSettingsView,
   type TestApprovalNotificationResult,
 } from '@/app/actions/approval-notifications';
-import { Bell, CheckCircle2, Mail, MessageCircle, Send, XCircle } from 'lucide-react';
+import { Bell, CheckCircle2, Mail, MessageCircle, MessageSquare, Send, XCircle } from 'lucide-react';
 
 function channelMessage(result: TestApprovalNotificationResult) {
   const parts: string[] = [];
   for (const [channel, value] of [
     ['WhatsApp', result.whatsapp],
     ['Email', result.email],
+    ['Telegram', result.telegram],
   ] as const) {
     if (value.success) {
       parts.push(`${channel}: sent`);
@@ -41,6 +42,7 @@ export function ApprovalNotificationsCard({
   const [loading, setLoading] = useState(false);
   const [settings, setSettings] = useState(initialSettings);
   const [resendApiKey, setResendApiKey] = useState('');
+  const [telegramBotToken, setTelegramBotToken] = useState('');
   const [testResult, setTestResult] = useState<{
     ok: boolean;
     message: string;
@@ -54,10 +56,13 @@ export function ApprovalNotificationsCard({
         enabled: settings.enabled,
         whatsappEnabled: settings.whatsappEnabled,
         emailEnabled: settings.emailEnabled,
+        telegramEnabled: settings.telegramEnabled,
         phone: settings.phone,
         emailTo: settings.emailTo,
         emailFrom: settings.emailFrom,
         resendApiKey: resendApiKey || undefined,
+        telegramChatId: settings.telegramChatId,
+        telegramBotToken: telegramBotToken || undefined,
       });
 
       if ('error' in result) {
@@ -67,6 +72,7 @@ export function ApprovalNotificationsCard({
 
       success('Approval notification settings saved');
       setResendApiKey('');
+      setTelegramBotToken('');
       const refreshed = await getApprovalNotificationSettings();
       setSettings(refreshed);
     } catch {
@@ -86,7 +92,10 @@ export function ApprovalNotificationsCard({
         return;
       }
       const message = channelMessage(result.result);
-      const ok = result.result.whatsapp.success || result.result.email.success;
+      const ok =
+        result.result.whatsapp.success ||
+        result.result.email.success ||
+        result.result.telegram.success;
       setTestResult({ ok, message });
       if (ok) {
         success('Test alert processed');
@@ -111,7 +120,9 @@ export function ApprovalNotificationsCard({
       <CardContent className="space-y-4">
         <p className="text-sm text-slate-600">
           When something needs approval — fee payments, admission payments or deregistration requests —
-          the approver gets a WhatsApp message and an email with a link straight to the approval queue.
+          the approver gets a WhatsApp message, a Telegram message and an email with a link straight to
+          the approval queue. Email (Resend free tier) and Telegram (free bot API) work long-term for
+          free.
         </p>
 
         <div className="flex flex-wrap gap-4 text-sm">
@@ -134,6 +145,17 @@ export function ApprovalNotificationsCard({
             ) : (
               <span className="flex items-center gap-1 text-amber-600">
                 <XCircle className="h-4 w-4" /> Email not configured
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {settings.telegramConfigured && settings.telegramChatId.trim() ? (
+              <span className="flex items-center gap-1 text-emerald-600">
+                <CheckCircle2 className="h-4 w-4" /> Telegram ready
+              </span>
+            ) : (
+              <span className="flex items-center gap-1 text-amber-600">
+                <XCircle className="h-4 w-4" /> Telegram not configured
               </span>
             )}
           </div>
@@ -166,6 +188,15 @@ export function ApprovalNotificationsCard({
               className="rounded"
             />
             <span>By email</span>
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={settings.telegramEnabled}
+              onChange={(e) => setSettings({ ...settings, telegramEnabled: e.target.checked })}
+              className="rounded"
+            />
+            <span>By Telegram (free unlimited alerts)</span>
           </label>
         </div>
 
@@ -210,6 +241,30 @@ export function ApprovalNotificationsCard({
           />
           <p className="text-xs text-slate-500">
             Create a free key at resend.com and verify the sender domain. The key is stored in the
+            database, not in the browser.
+          </p>
+        </div>
+
+        <div className="space-y-3 border-t pt-3">
+          <p className="flex items-center gap-2 text-sm font-medium text-slate-700">
+            <MessageSquare className="h-4 w-4" /> Telegram
+          </p>
+          <Input
+            label="Telegram chat ID"
+            value={settings.telegramChatId}
+            onChange={(e) => setSettings({ ...settings, telegramChatId: e.target.value })}
+            placeholder="123456789 or -1001234567890"
+          />
+          <Input
+            label="Telegram bot token"
+            type="password"
+            value={telegramBotToken}
+            onChange={(e) => setTelegramBotToken(e.target.value)}
+            placeholder={settings.telegramConfigured ? '•••••••• (already configured)' : '123456:ABC...'}
+          />
+          <p className="text-xs text-slate-500">
+            Free forever. Create a bot with @BotFather in Telegram to get a token, send any message to
+            the bot, then get your numeric chat ID from @userinfobot. The token is stored in the
             database, not in the browser.
           </p>
         </div>

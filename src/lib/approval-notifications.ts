@@ -18,10 +18,13 @@ export const APPROVAL_NOTIFICATION_KEYS = {
   enabled: 'notifications_approvals_enabled',
   whatsappEnabled: 'notifications_approvals_whatsapp_enabled',
   emailEnabled: 'notifications_approvals_email_enabled',
+  telegramEnabled: 'notifications_approvals_telegram_enabled',
   phone: 'notifications_approvals_phone',
   emailTo: 'notifications_approvals_email_to',
   emailFrom: 'notifications_approvals_email_from',
   resendApiKey: 'notifications_resend_api_key',
+  telegramBotToken: 'notifications_approvals_telegram_bot_token',
+  telegramChatId: 'notifications_approvals_telegram_chat_id',
 } as const;
 
 const WHATSAPP_KEYS = [
@@ -72,12 +75,14 @@ export interface ChannelResult {
 export interface ApprovalNotificationResult {
   whatsapp: ChannelResult;
   email: ChannelResult;
+  telegram: ChannelResult;
 }
 
 export interface ApprovalNotificationSettings {
   enabled: boolean;
   whatsappEnabled: boolean;
   emailEnabled: boolean;
+  telegramEnabled: boolean;
   phone: string;
   emailTo: string;
   emailFrom: string;
@@ -85,6 +90,8 @@ export interface ApprovalNotificationSettings {
   whatsappProvider: string;
   whatsappFinancePhone: string;
   whatsappConfigured: boolean;
+  telegramBotToken: string;
+  telegramChatId: string;
 }
 
 type SettingsRow = { key: string; value: string | null };
@@ -133,6 +140,7 @@ function settingsFromRows(rows: SettingsRow[]): ApprovalNotificationSettings {
     enabled: isTruthy(valueOf(rows, APPROVAL_NOTIFICATION_KEYS.enabled), true),
     whatsappEnabled: isTruthy(valueOf(rows, APPROVAL_NOTIFICATION_KEYS.whatsappEnabled), true),
     emailEnabled: isTruthy(valueOf(rows, APPROVAL_NOTIFICATION_KEYS.emailEnabled), true),
+    telegramEnabled: isTruthy(valueOf(rows, APPROVAL_NOTIFICATION_KEYS.telegramEnabled), true),
     phone: financePhone,
     emailTo: valueOf(rows, APPROVAL_NOTIFICATION_KEYS.emailTo),
     emailFrom: valueOf(rows, APPROVAL_NOTIFICATION_KEYS.emailFrom),
@@ -151,6 +159,8 @@ function settingsFromRows(rows: SettingsRow[]): ApprovalNotificationSettings {
             : valueOf(rows, 'whatsapp_meta_access_token') &&
               valueOf(rows, 'whatsapp_meta_phone_number_id'))
     ),
+    telegramBotToken: valueOf(rows, APPROVAL_NOTIFICATION_KEYS.telegramBotToken),
+    telegramChatId: valueOf(rows, APPROVAL_NOTIFICATION_KEYS.telegramChatId),
   };
 }
 
@@ -427,8 +437,66 @@ async function sendApprovalEmail(
   }
 }
 
+async function sendApprovalTelegram(
+  payload: ApprovalNotificationPayload,
+  settings: ApprovalNotificationSettings,
+  link: string,
+  force: boolean
+): Promise<ChannelResult> {
+  if (!force && !settings.telegramEnabled) {
+    return {
+      attempted: false,
+      success: false,
+      skippedReason: 'Approval Telegram alerts are turned off.',
+    };
+  }
+
+  if (!settings.telegramBotToken || !settings.telegramChatId) {
+    return {
+      attempted: false,
+      success: false,
+      skippedReason: 'Telegram is not configured yet (add a bot token and chat ID in Settings).',
+    };
+  }
+
+  try {
+    const response = await fetch(
+      `https://api.telegram.org/bot${settings.telegramBotToken}/sendMessage`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: settings.telegramChatId,
+          text: approvalText(payload, link),
+          disable_web_page_preview: true,
+        }),
+      }
+    );
+
+    const body = (await response.json().catch(() => null)) as
+      | { ok?: boolean; description?: string }
+      | null;
+
+    if (!response.ok || body?.ok === false) {
+      return {
+        attempted: true,
+        success: false,
+        error: body?.description || `Telegram returned ${response.status}.`,
+      };
+    }
+
+    return { attempted: true, success: true };
+  } catch (error) {
+    return {
+      attempted: true,
+      success: false,
+      error: error instanceof Error ? error.message : 'Telegram send failed.',
+    };
+  }
+}
+
 /**
- * Notifies approvers over WhatsApp and email. Never throws, so callers can
+ * Notifies approvers over WhatsApp, email and Telegram. Never throws, so callers can
  * record the action first and treat notification problems as non-fatal.
  */
 export async function notifyApprovers(
@@ -455,29 +523,24 @@ export async function notifyApprovers(
     settings = settingsFromRows(rows);
   } catch (error) {
     console.error('[approval-notifications] Settings unavailable:', error);
-    return { whatsapp: skipped, email: skipped };
+    return { whatsapp: skipped, email: skipped, telegram: skipped };
   }
 
   if (!settings.enabled && !options.force) {
-    return {
-      whatsapp: {
-        attempted: false,
-        success: false,
-        skippedReason: 'Approval notifications are turned off.',
-      },
-      email: {
-        attempted: false,
-        success: false,
-        skippedReason: 'Approval notifications are turned off.',
-      },
+    const off: ChannelResult = {
+      attempted: false,
+      success: false,
+      skippedReason: 'Approval notifications are turned off.',
     };
+    return { whatsapp: off, email: off, telegram: off };
   }
 
   const link = buildApprovalLink(payload.linkPath);
-  const [whatsapp, email] = await Promise.all([
+  const [whatsapp, email, telegram] = await Promise.all([
     sendApprovalWhatsApp(payload, settings, rows, link, Boolean(options.force)),
     sendApprovalEmail(payload, settings, link, Boolean(options.force)),
+    sendApprovalTelegram(payload, settings, link, Boolean(options.force)),
   ]);
 
-  return { whatsapp, email };
+  return { whatsapp, email, telegram };
 }
