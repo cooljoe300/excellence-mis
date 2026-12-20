@@ -48,7 +48,7 @@ BEGIN
     IF v_existing_id IS NOT NULL THEN
       RETURN v_existing_id;
     END IF;
-  END;
+  END IF;
 
   INSERT INTO public.user_notifications (user_id, title, message, type, link, reference_id)
   VALUES (p_user_id, p_title, p_message, p_type, p_link, p_reference_id)

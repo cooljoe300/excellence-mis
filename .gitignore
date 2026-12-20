@@ -46,3 +46,6 @@ next-env.d.ts
 # local scratch/temp data
 /Python/_cache/
 *.tmp
+
+# bundled Python runtime (not part of the app)
+/Python/

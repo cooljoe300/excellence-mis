@@ -11,6 +11,8 @@ import { WhatsAppSettingsCard } from '@/components/settings/whatsapp-settings-ca
 import { ApprovalNotificationsCard } from '@/components/settings/approval-notifications-card';
 import { getApprovalNotificationSettings } from '@/app/actions/approval-notifications';
 import { RecordingAccessSettingsCard } from '@/components/settings/recording-access-settings-card';
+import { PopupAdSettingsCard } from '@/components/settings/popup-ad-settings-card';
+import { loadPopupAdSettings } from '@/lib/popup-ad-server';
 import { ExternalLink } from 'lucide-react';
 
 export default async function SettingsPage() {
@@ -27,6 +29,7 @@ export default async function SettingsPage() {
   const coopConfigured = isCoopPaymentsConfigured();
   const coopMissingConfig = getCoopPaymentsMissingConfig();
   const approvalNotificationSettings = isAdmin ? await getApprovalNotificationSettings() : null;
+  const popupAdSettings = isAdmin ? await loadPopupAdSettings() : null;
 
   // Extract WhatsApp settings
   const whatsappSettings = isAdmin ? {
@@ -100,6 +103,10 @@ export default async function SettingsPage() {
 
         {isAdmin && approvalNotificationSettings && (
           <ApprovalNotificationsCard initialSettings={approvalNotificationSettings} />
+        )}
+
+        {isAdmin && popupAdSettings && (
+          <PopupAdSettingsCard initialSettings={popupAdSettings} />
         )}
 
         <Card>
