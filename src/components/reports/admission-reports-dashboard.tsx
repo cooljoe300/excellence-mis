@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import {
   Banknote,
   Briefcase,
@@ -28,7 +27,6 @@ import { buildReportsCatalog } from '@/lib/reports/catalog';
 import { formatCurrency } from '@/lib/utils';
 import type { ReportKpi } from './report-blocks';
 import {
-  AvailableReportsGrid,
   REPORT_BAR_COLORS,
   ReportCategoryHeader,
   ReportDistributionCard,
@@ -40,7 +38,6 @@ interface AdmissionReportsDashboardProps {
 }
 
 export function AdmissionReportsDashboard({ data }: AdmissionReportsDashboardProps) {
-  const router = useRouter();
   const catalog = buildReportsCatalog(data)['admission-reports'];
   const applications = data.admissionApplications ?? [];
 
@@ -131,10 +128,6 @@ export function AdmissionReportsDashboard({ data }: AdmissionReportsDashboardPro
     },
   ];
 
-  function openReport(reportKey: string) {
-    router.push(`/dashboard/reports?category=admission-reports&report=${reportKey}`);
-  }
-
   return (
     <div className="space-y-6">
       <ReportCategoryHeader title={catalog.title} description={catalog.description} />
@@ -183,13 +176,11 @@ export function AdmissionReportsDashboard({ data }: AdmissionReportsDashboardPro
       <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
         <FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
         <p>
-          Admission reports cover applications submitted through the public admissions website. Open
-          any report to filter by programme, intake, status, payment, gender or date — then print or
-          export it to CSV.
+          Admission reports cover applications submitted through the public admissions website. Use
+          the report menu to run individual reports — filter by programme, intake, status, payment,
+          gender or date, then print or export to CSV.
         </p>
       </div>
-
-      <AvailableReportsGrid reports={catalog.reports} accent="teal" onOpen={openReport} />
     </div>
   );
 }
