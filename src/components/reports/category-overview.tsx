@@ -30,6 +30,11 @@ const CATEGORY_STYLES: Record<ReportAccent, { border: string; icon: string; butt
     icon: 'bg-orange-50 text-orange-600',
     button: 'bg-orange-600 hover:bg-orange-700',
   },
+  teal: {
+    border: 'border-teal-200 hover:border-teal-300',
+    icon: 'bg-teal-50 text-teal-600',
+    button: 'bg-teal-600 hover:bg-teal-700',
+  },
 };
 
 interface CategoryOverviewProps {
@@ -44,6 +49,10 @@ export function CategoryOverview({ data }: CategoryOverviewProps) {
     'student-reports': {
       count: data.stats.totalStudents || data.students.length,
       statLabel: 'Total Students',
+    },
+    'admission-reports': {
+      count: data.admissionApplications.length,
+      statLabel: 'Applications',
     },
     'academic-reports': { count: data.enrollments.length, statLabel: 'Total Enrollments' },
     'finance-reports': { count: data.fees.length, statLabel: 'Fee Records' },

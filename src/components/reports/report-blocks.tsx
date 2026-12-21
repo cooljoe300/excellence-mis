@@ -13,6 +13,7 @@ const TILE_ACCENTS: Record<ReportAccent, string> = {
   green: 'bg-emerald-50 text-emerald-600',
   purple: 'bg-purple-50 text-purple-600',
   orange: 'bg-orange-50 text-orange-600',
+  teal: 'bg-teal-50 text-teal-600',
 };
 
 export const REPORT_BAR_COLORS: Record<ReportAccent, string> = {
@@ -20,6 +21,7 @@ export const REPORT_BAR_COLORS: Record<ReportAccent, string> = {
   green: 'bg-emerald-600',
   purple: 'bg-purple-600',
   orange: 'bg-orange-500',
+  teal: 'bg-teal-600',
 };
 
 export function ReportCategoryHeader({

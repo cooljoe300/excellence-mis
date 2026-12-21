@@ -1,10 +1,13 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { getCurrentUserRole } from '@/lib/auth';
 import { getDashboardStats } from '@/app/actions/dashboard';
 import { getPrograms } from '@/app/actions/programs';
 import { getCourses } from '@/app/actions/courses';
 import { getIntakes } from '@/app/actions/intakes';
+import type { AdmissionApplication } from '@/lib/admissions-constants';
 import type {
   Attendance,
   Course,
@@ -29,6 +32,7 @@ export interface ReportsBundle {
   enrollments: Enrollment[];
   attendance: Attendance[];
   intakes: Intake[];
+  admissionApplications: AdmissionApplication[];
 }
 
 const STUDENT_SELECT =
@@ -102,10 +106,56 @@ async function loadReportStudents() {
   });
 }
 
+const ADMISSION_REPORT_SELECT =
+  '*, program:programs(id, name, code, tuition_fee, duration_months), intake:intakes(id, name, code)';
+
+async function loadReportAdmissionApplications(): Promise<AdmissionApplication[]> {
+  const admin = createAdminClient();
+  const pageSize = 1000;
+  const all: AdmissionApplication[] = [];
+
+  for (let from = 0; from < 50000; from += pageSize) {
+    const { data, error } = await admin
+      .from('admission_applications')
+      .select(ADMISSION_REPORT_SELECT)
+      .order('created_at', { ascending: false })
+      .range(from, from + pageSize - 1);
+
+    if (error) {
+      console.error('[reports] admission applications', error);
+      throw new Error('Unable to load admission applications.');
+    }
+
+    const rows = asList<AdmissionApplication>(data).map((application) => ({
+      ...application,
+      program: firstRelation(application.program) ?? null,
+      intake: firstRelation(application.intake) ?? null,
+    }));
+    all.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+
+  return all;
+}
+
 export async function getReportsBundle(): Promise<ReportsBundle> {
   try {
     const supabase = await createClient();
-    const [stats, students, programs, courses, intakes, feesResult, enrollmentsResult, attendanceResult] =
+    const role = await getCurrentUserRole().catch(() => null);
+    const canViewAdmissionApplications =
+      role === 'superadmin' || role === 'admin' || role === 'staff';
+
+    const [
+      stats,
+      students,
+      programs,
+      courses,
+      intakes,
+      feesResult,
+      enrollmentsResult,
+      attendanceResult,
+      admissionApplications,
+    ] =
       await Promise.all([
         getDashboardStats(),
         loadReportStudents(),
@@ -124,6 +174,9 @@ export async function getReportsBundle(): Promise<ReportsBundle> {
           .from('attendance')
           .select('*, enrollment:enrollments(*, student:students(*), course:courses(*))')
           .order('date', { ascending: false }),
+        canViewAdmissionApplications
+          ? loadReportAdmissionApplications()
+          : Promise.resolve([] as AdmissionApplication[]),
       ]);
 
     if (feesResult.error) {
@@ -205,6 +258,7 @@ export async function getReportsBundle(): Promise<ReportsBundle> {
       enrollments,
       attendance,
       intakes: intakes as Intake[],
+      admissionApplications,
     };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('Unable to load')) {

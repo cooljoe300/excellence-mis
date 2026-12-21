@@ -3,8 +3,14 @@
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import Select from '@/components/ui/select';
-import { DEFAULT_REPORT_FILTERS, type ReportFilters, type ReportKey } from '@/lib/reports/build-report-table';
+import { DEFAULT_REPORT_FILTERS, isAdmissionReportKey, type ReportFilters, type ReportKey } from '@/lib/reports/build-report-table';
 import type { ReportsBundle } from '@/app/actions/reports';
+import {
+  ADMISSION_PAYMENT_LABELS,
+  ADMISSION_PAYMENT_STATUSES,
+  ADMISSION_STATUSES,
+  ADMISSION_STATUS_LABELS,
+} from '@/lib/admissions-constants';
 import { ChevronDown } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
@@ -30,18 +36,25 @@ export function ReportFilterPanel({
 }) {
   const [open, setOpen] = useState(true);
 
-  const isStudent = reportKey.includes('student') || ['active-students', 'inactive-students', 'new-admissions', 'graduated-students', 'withdrawn-students'].includes(reportKey);
-  const isFinance = reportKey.includes('fee') || reportKey.includes('paid') || reportKey.includes('balances') || reportKey.includes('payment');
+  const isAdmission = isAdmissionReportKey(reportKey);
+  const isStudent = !isAdmission && (reportKey.includes('student') || ['active-students', 'inactive-students', 'new-admissions', 'graduated-students', 'withdrawn-students'].includes(reportKey));
+  const isFinance = !isAdmission && (reportKey.includes('fee') || reportKey.includes('paid') || reportKey.includes('balances') || reportKey.includes('payment'));
   const isEnrollment = reportKey.includes('enrollment') || reportKey === 'student-academic-records' || reportKey === 'unit-enrollments';
   const isAttendance = reportKey === 'attendance';
-  const showDates = isFinance || isAttendance || isStudent || isEnrollment;
+  const showDates = isAdmission || isFinance || isAttendance || isStudent || isEnrollment;
   const showProgram = reportKey !== 'executive-summary';
-  const showIntake = isStudent || isFinance || isEnrollment || isAttendance;
-  const showGender = isStudent;
-  const showPayment = isFinance;
-  const showStatus = reportKey !== 'executive-summary' && reportKey !== 'programs' && reportKey !== 'courses' && !isFinance;
+  const showIntake = isAdmission || isStudent || isFinance || isEnrollment || isAttendance;
+  const showGender = isAdmission || isStudent;
+  const showPayment = isAdmission || isFinance;
+  const showStatus = isAdmission || (reportKey !== 'executive-summary' && reportKey !== 'programs' && reportKey !== 'courses' && !isFinance);
 
   const statusOptions = useMemo(() => {
+    if (isAdmission) {
+      return [
+        { value: '', label: 'All application statuses' },
+        ...ADMISSION_STATUSES.map((value) => ({ value, label: ADMISSION_STATUS_LABELS[value] })),
+      ];
+    }
     const values = isFinance
       ? PAYMENT_STATUS
       : isEnrollment
@@ -50,7 +63,17 @@ export function ReportFilterPanel({
           ? ATTENDANCE_STATUS
           : STUDENT_STATUS;
     return [{ value: '', label: 'All statuses' }, ...values.map((value) => ({ value, label: value }))];
-  }, [isAttendance, isEnrollment, isFinance]);
+  }, [isAdmission, isAttendance, isEnrollment, isFinance]);
+
+  const paymentOptions = isAdmission
+    ? [
+        { value: '', label: 'All admission payment statuses' },
+        ...ADMISSION_PAYMENT_STATUSES.map((value) => ({ value, label: ADMISSION_PAYMENT_LABELS[value] })),
+      ]
+    : [
+        { value: '', label: 'All payment statuses' },
+        ...PAYMENT_STATUS.map((value) => ({ value, label: value })),
+      ];
 
   function update<K extends keyof ReportFilters>(key: K, value: ReportFilters[K]) {
     onDraftChange({ ...draft, [key]: value });
@@ -92,7 +115,7 @@ export function ReportFilterPanel({
           )}
           {showStatus && (
             <Select
-              label="Student / Record Status"
+              label={isAdmission ? 'Application Status' : 'Student / Record Status'}
               value={draft.status}
               onChange={(value) => update('status', value)}
               options={statusOptions}
@@ -113,23 +136,23 @@ export function ReportFilterPanel({
           )}
           {showPayment && (
             <Select
-              label="Payment Status"
+              label={isAdmission ? 'Admission Payment Status' : 'Payment Status'}
               value={draft.paymentStatus}
               onChange={(value) => update('paymentStatus', value)}
-              options={[{ value: '', label: 'All payment statuses' }, ...PAYMENT_STATUS.map((value) => ({ value, label: value }))]}
+              options={paymentOptions}
             />
           )}
           <Input
-            label="Student Name"
+            label={isAdmission ? 'Applicant Name' : 'Student Name'}
             value={draft.studentName}
             onChange={(event) => update('studentName', event.target.value)}
             placeholder="First or last name"
           />
           <Input
-            label="Admission Number"
+            label={isAdmission ? 'Application / Admission No.' : 'Admission Number'}
             value={draft.admissionNumber}
             onChange={(event) => update('admissionNumber', event.target.value)}
-            placeholder="Admission no."
+            placeholder={isAdmission ? 'Application or admission no.' : 'Admission no.'}
           />
           {showDates && (
             <>
@@ -141,7 +164,7 @@ export function ReportFilterPanel({
             label="Search"
             value={draft.search}
             onChange={(event) => update('search', event.target.value)}
-            placeholder="Name, admission no., email..."
+            placeholder={isAdmission ? 'Name, application no., email, receipt...' : 'Name, admission no., email...'}
             className="sm:col-span-2"
           />
         </div>

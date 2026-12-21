@@ -18,6 +18,7 @@ import {
   X,
   UserMinus,
   UserCheck,
+  UserPlus,
   IdCard,
   User,
   ChevronDown,
@@ -79,6 +80,7 @@ const allNavItems: NavItem[] = [
   { href: 'https://lms.excellenceonlinecollege.com', label: 'Open LMS', icon: ExternalLink, roles: ['superadmin', 'admin', 'staff', 'teacher'] as UserRole[], section: 'LMS & ONLINE LEARNING', external: true },
   // Admin navigation - REPORTING
   { href: '/dashboard/reports?category=student-reports', label: 'Student Reports', icon: Users, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'REPORTING' },
+  { href: '/dashboard/reports?category=admission-reports', label: 'Admission Reports', icon: UserPlus, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'REPORTING' },
   { href: '/dashboard/reports?category=academic-reports', label: 'Academic Reports', icon: BookOpen, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'REPORTING' },
   { href: '/dashboard/reports?category=finance-reports', label: 'Finance Reports', icon: DollarSign, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'REPORTING' },
   { href: '/dashboard/reports?category=administrative-reports', label: 'Administrative Reports', icon: Building2, roles: ['superadmin', 'admin', 'staff'] as UserRole[], section: 'REPORTING' },

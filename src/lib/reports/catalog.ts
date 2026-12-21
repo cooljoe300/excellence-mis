@@ -2,6 +2,12 @@ import type { ReportsBundle } from '@/app/actions/reports';
 import { invoicePaid, summarizeFeeTotals, summarizeFeesByStudent } from '@/lib/fee-money';
 import { REPORT_OPTIONS, type ReportKey } from '@/lib/reports/build-report-table';
 import {
+  admissionIsAdmitted,
+  admissionIsPaid,
+  admissionIsPendingPayment,
+  admissionIsRejected,
+} from '@/lib/reports/admission-helpers';
+import {
   AlertCircle,
   AlertTriangle,
   Banknote,
@@ -20,16 +26,18 @@ import {
   Phone,
   TrendingUp,
   UserCheck,
+  UserPlus,
   UserX,
   Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
 
-export type ReportAccent = 'blue' | 'green' | 'purple' | 'orange';
+export type ReportAccent = 'blue' | 'green' | 'purple' | 'orange' | 'teal';
 
 export type ReportCategoryKey =
   | 'student-reports'
+  | 'admission-reports'
   | 'academic-reports'
   | 'finance-reports'
   | 'administrative-reports';
@@ -53,6 +61,7 @@ export interface ReportCategoryCatalog {
 
 const CATEGORY_BY_NAME: Record<string, ReportCategoryKey> = {
   'Student Reports': 'student-reports',
+  'Admission Reports': 'admission-reports',
   'Academic Reports': 'academic-reports',
   'Finance Reports': 'finance-reports',
   'Administrative Reports': 'administrative-reports',
@@ -60,6 +69,7 @@ const CATEGORY_BY_NAME: Record<string, ReportCategoryKey> = {
 
 export const REPORT_CATEGORY_KEYS: ReportCategoryKey[] = [
   'student-reports',
+  'admission-reports',
   'academic-reports',
   'finance-reports',
   'administrative-reports',
@@ -96,6 +106,19 @@ export function buildReportsCatalog(
   );
   const intakeCount = new Set(
     data.students.map((student) => student.intake?.name).filter(Boolean)
+  ).size;
+
+  const admissionApplications = data.admissionApplications ?? [];
+  const admissionCount = admissionApplications.length;
+  const admissionPaidCount = admissionApplications.filter(admissionIsPaid).length;
+  const admissionAdmittedCount = admissionApplications.filter(admissionIsAdmitted).length;
+  const admissionPendingCount = admissionApplications.filter(admissionIsPendingPayment).length;
+  const admissionRejectedCount = admissionApplications.filter(admissionIsRejected).length;
+  const admissionProgramCount = new Set(
+    admissionApplications.map((application) => application.program_id).filter(Boolean)
+  ).size;
+  const admissionIntakeCount = new Set(
+    admissionApplications.map((application) => application.intake_id).filter(Boolean)
   ).size;
 
   return {
@@ -176,6 +199,72 @@ export function buildReportsCatalog(
           description: 'Students missing programme, intake, phone or email',
           count: incompleteProfiles,
           icon: AlertCircle,
+        },
+      ],
+    },
+    'admission-reports': {
+      key: 'admission-reports',
+      title: 'Admission Reports',
+      description:
+        'Online applications, admission fee payments, admitted applicants and conversion by programme and intake.',
+      accent: 'teal',
+      icon: UserPlus,
+      reports: [
+        {
+          key: 'admission-applications',
+          title: 'All Applications',
+          description: 'Complete list of online admission applications with contacts and status',
+          count: admissionCount,
+          icon: FileText,
+        },
+        {
+          key: 'admission-pending-payments',
+          title: 'Awaiting Payment',
+          description: 'Applications whose admission fee has not yet been verified',
+          count: admissionPendingCount,
+          icon: Clock,
+        },
+        {
+          key: 'admission-paid',
+          title: 'Payment Verified',
+          description: 'Applicants whose admission fee payment is verified',
+          count: admissionPaidCount,
+          icon: CreditCard,
+        },
+        {
+          key: 'admission-admitted',
+          title: 'Admitted Applicants',
+          description: 'Applicants marked as admitted with admission numbers',
+          count: admissionAdmittedCount,
+          icon: UserCheck,
+        },
+        {
+          key: 'admission-rejected',
+          title: 'Rejected / Withdrawn',
+          description: 'Applications marked not successful or withdrawn',
+          count: admissionRejectedCount,
+          icon: UserX,
+        },
+        {
+          key: 'admission-by-program',
+          title: 'Applications by Programme',
+          description: 'Application, payment and admission conversion by programme',
+          count: admissionProgramCount,
+          icon: Briefcase,
+        },
+        {
+          key: 'admission-by-intake',
+          title: 'Applications by Intake',
+          description: 'Application, payment and admission conversion by intake',
+          count: admissionIntakeCount,
+          icon: Calendar,
+        },
+        {
+          key: 'admission-fee-payments',
+          title: 'Admission Fee Payments',
+          description: 'Admission fee amounts, payment status, receipts and dates',
+          count: admissionCount,
+          icon: Banknote,
         },
       ],
     },
@@ -308,7 +397,7 @@ export function buildReportsCatalog(
       key: 'administrative-reports',
       title: 'Administrative Reports',
       description:
-        'Executive summary, admission statistics, programme statistics and data quality reports.',
+        `Executive summary, student admission statistics, programme statistics and data quality reports.`,
       accent: 'orange',
       icon: ClipboardList,
       reports: [

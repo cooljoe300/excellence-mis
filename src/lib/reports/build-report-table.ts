@@ -13,6 +13,20 @@ import {
 } from '@/lib/fee-money';
 import type { Attendance, Course, Enrollment, FeePayment, Program, Student } from '@/lib/types';
 import {
+  ADMISSION_PAYMENT_LABELS,
+  ADMISSION_STATUS_LABELS,
+  type AdmissionApplication,
+} from '@/lib/admissions-constants';
+import {
+  admissionApplicantName,
+  admissionFeeAmount,
+  admissionFeesCollected,
+  admissionIsAdmitted,
+  admissionIsPaid,
+  admissionIsPendingPayment,
+  admissionIsRejected,
+} from '@/lib/reports/admission-helpers';
+import {
   STUDENT_LIST_HEADERS,
   admissionNo,
   displayValue,
@@ -59,7 +73,30 @@ export type ReportKey =
   | 'data-quality-students-without-programs'
   | 'data-quality-students-without-intake'
   | 'data-quality-students-without-phone'
-  | 'data-quality-students-without-email';
+  | 'data-quality-students-without-email'
+  | 'admission-applications'
+  | 'admission-pending-payments'
+  | 'admission-paid'
+  | 'admission-admitted'
+  | 'admission-rejected'
+  | 'admission-by-program'
+  | 'admission-by-intake'
+  | 'admission-fee-payments';
+
+export const ADMISSION_REPORT_KEYS: ReportKey[] = [
+  'admission-applications',
+  'admission-pending-payments',
+  'admission-paid',
+  'admission-admitted',
+  'admission-rejected',
+  'admission-by-program',
+  'admission-by-intake',
+  'admission-fee-payments',
+];
+
+export function isAdmissionReportKey(key: ReportKey): boolean {
+  return ADMISSION_REPORT_KEYS.includes(key);
+}
 
 export interface ReportFilters {
   search: string;
@@ -171,6 +208,53 @@ export function filterStudents(students: Student[], filters: ReportFilters) {
       if (!inDateRange(student.created_at, filters.dateFrom, filters.dateTo)) return false;
     }
     if (!matchesSearch(studentSearchHaystack(student), filters.search)) return false;
+    return true;
+  });
+}
+
+function admissionSearchHaystack(application: AdmissionApplication) {
+  return [
+    application.application_number,
+    admissionApplicantName(application),
+    application.email,
+    application.phone,
+    application.program?.name ?? '',
+    application.intake?.name ?? '',
+    application.mpesa_receipt_number ?? '',
+    application.admission_number ?? '',
+    application.county ?? '',
+    ADMISSION_STATUS_LABELS[application.status] ?? application.status,
+    ADMISSION_PAYMENT_LABELS[application.payment_status] ?? application.payment_status,
+  ];
+}
+
+export function filterAdmissionApplications(
+  applications: AdmissionApplication[],
+  filters: ReportFilters
+) {
+  return applications.filter((application) => {
+    if (filters.programId && application.program_id !== filters.programId) return false;
+    if (filters.intakeId && application.intake_id !== filters.intakeId) return false;
+    if (filters.status && application.status !== filters.status) return false;
+    if (
+      filters.gender &&
+      (application.gender || '').toLowerCase() !== filters.gender.toLowerCase()
+    ) {
+      return false;
+    }
+    if (filters.paymentStatus && application.payment_status !== filters.paymentStatus) return false;
+    if (filters.studentName) {
+      const name = admissionApplicantName(application).toLowerCase();
+      if (!name.includes(filters.studentName.trim().toLowerCase())) return false;
+    }
+    if (filters.admissionNumber) {
+      const query = filters.admissionNumber.trim().toLowerCase();
+      const applicationNumber = (application.application_number ?? '').toLowerCase();
+      const admissionNumber = (application.admission_number ?? '').toLowerCase();
+      if (!applicationNumber.includes(query) && !admissionNumber.includes(query)) return false;
+    }
+    if (!inDateRange(application.created_at, filters.dateFrom, filters.dateTo)) return false;
+    if (!matchesSearch(admissionSearchHaystack(application), filters.search)) return false;
     return true;
   });
 }
@@ -388,6 +472,143 @@ function studentFeeReport(
   };
 }
 
+const ADMISSION_LIST_HEADERS = [
+  'Application No.',
+  'Applicant',
+  'Email',
+  'Phone',
+  'Gender',
+  'Programme',
+  'Intake',
+  'Status',
+  'Payment',
+  'Admission Fee',
+  'Receipt No.',
+  'Paid At',
+  'Admission No.',
+  'Applied',
+];
+
+function formatReportDate(value: string | null | undefined) {
+  if (!value) return 'N/A';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value.slice(0, 10);
+  return date.toLocaleDateString('en-GB');
+}
+
+function admissionListRow(application: AdmissionApplication): string[] {
+  return [
+    displayValue(application.application_number),
+    displayValue(admissionApplicantName(application)),
+    displayValue(application.email),
+    displayValue(application.phone),
+    displayValue(application.gender),
+    displayValue(application.program?.name),
+    displayValue(application.intake?.name),
+    ADMISSION_STATUS_LABELS[application.status] ?? application.status,
+    ADMISSION_PAYMENT_LABELS[application.payment_status] ?? application.payment_status,
+    formatCurrency(admissionFeeAmount(application)),
+    displayValue(application.mpesa_receipt_number),
+    formatReportDate(application.paid_at),
+    displayValue(application.admission_number),
+    formatReportDate(application.created_at),
+  ];
+}
+
+function admissionStats(applications: AdmissionApplication[]): ReportStat[] {
+  const paid = applications.filter(admissionIsPaid).length;
+  const admitted = applications.filter(admissionIsAdmitted).length;
+  const pending = applications.filter(admissionIsPendingPayment).length;
+  const rejected = applications.filter(admissionIsRejected).length;
+  const conversion = applications.length > 0 ? `${((admitted / applications.length) * 100).toFixed(1)}%` : 'N/A';
+  return [
+    { label: 'Total Applications', value: String(applications.length) },
+    { label: 'Payment Verified', value: String(paid) },
+    { label: 'Admitted', value: String(admitted) },
+    { label: 'Awaiting Payment', value: String(pending) },
+    { label: 'Rejected / Withdrawn', value: String(rejected) },
+    { label: 'Admission Fees Collected', value: formatCurrency(admissionFeesCollected(applications)) },
+    { label: 'Admission Rate', value: conversion },
+  ];
+}
+
+function admissionListing(
+  title: string,
+  applications: AdmissionApplication[],
+  generated: string,
+  applied: string[]
+): ReportTable {
+  return {
+    title,
+    headers: ADMISSION_LIST_HEADERS,
+    rows: applications.map(admissionListRow),
+    rowStudentIds: applications.map((application) => application.student_id),
+    summary: `${applications.length} applications · Generated ${generated}`,
+    appliedFilters: applied,
+    landscape: true,
+    stats: admissionStats(applications),
+  };
+}
+
+function admissionGroupSummary(
+  title: string,
+  applications: AdmissionApplication[],
+  groupBy: 'program' | 'intake',
+  generated: string,
+  applied: string[]
+): ReportTable {
+  const groups = new Map<
+    string,
+    { total: number; paid: number; admitted: number; pending: number; rejected: number }
+  >();
+  for (const application of applications) {
+    const label =
+      groupBy === 'program'
+        ? application.program?.name ?? 'Unassigned'
+        : application.intake?.name ?? 'Unassigned';
+    const entry = groups.get(label) ?? {
+      total: 0,
+      paid: 0,
+      admitted: 0,
+      pending: 0,
+      rejected: 0,
+    };
+    entry.total += 1;
+    if (admissionIsPaid(application)) entry.paid += 1;
+    if (admissionIsAdmitted(application)) entry.admitted += 1;
+    if (admissionIsPendingPayment(application)) entry.pending += 1;
+    if (admissionIsRejected(application)) entry.rejected += 1;
+    groups.set(label, entry);
+  }
+
+  const headers =
+    groupBy === 'program'
+      ? ['Programme', 'Applications', 'Payment Verified', 'Admitted', 'Awaiting Payment', 'Rejected / Withdrawn', 'Admission Rate']
+      : ['Intake', 'Applications', 'Payment Verified', 'Admitted', 'Awaiting Payment', 'Rejected / Withdrawn', 'Admission Rate'];
+
+  const rows = [...groups.entries()]
+    .sort(([, a], [, b]) => b.total - a.total)
+    .map(([label, entry]) => [
+      label,
+      String(entry.total),
+      String(entry.paid),
+      String(entry.admitted),
+      String(entry.pending),
+      String(entry.rejected),
+      entry.total > 0 ? `${((entry.admitted / entry.total) * 100).toFixed(1)}%` : 'N/A',
+    ]);
+
+  return {
+    title,
+    headers,
+    rows,
+    summary: `${applications.length} applications across ${groups.size} ${groupBy === 'program' ? 'programmes' : 'intakes'} · Generated ${generated}`,
+    appliedFilters: applied,
+    landscape: true,
+    stats: admissionStats(applications),
+  };
+}
+
 export function buildReportTable(
   key: ReportKey,
   data: ReportsBundle,
@@ -398,6 +619,10 @@ export function buildReportTable(
   const students = filterStudents(data.students, filters);
   const fees = filterFees(data.fees, filters);
   const enrollments = filterEnrollments(data.enrollments, filters);
+  const admissionApplications = filterAdmissionApplications(
+    data.admissionApplications ?? [],
+    filters
+  );
 
   switch (key) {
     case 'executive-summary':
@@ -917,6 +1142,67 @@ export function buildReportTable(
       };
     }
 
+    case 'admission-applications':
+      return admissionListing('All Admission Applications', admissionApplications, generated, applied);
+
+    case 'admission-pending-payments':
+      return admissionListing(
+        'Admission Applications Awaiting Payment',
+        admissionApplications.filter(admissionIsPendingPayment),
+        generated,
+        applied
+      );
+
+    case 'admission-paid':
+      return admissionListing(
+        'Admission Applications with Payment Verified',
+        admissionApplications.filter(admissionIsPaid),
+        generated,
+        applied
+      );
+
+    case 'admission-admitted':
+      return admissionListing(
+        'Admitted Applicants',
+        admissionApplications.filter(admissionIsAdmitted),
+        generated,
+        applied
+      );
+
+    case 'admission-rejected':
+      return admissionListing(
+        'Rejected / Withdrawn Applications',
+        admissionApplications.filter(admissionIsRejected),
+        generated,
+        applied
+      );
+
+    case 'admission-fee-payments':
+      return admissionListing(
+        'Admission Fee Payments',
+        admissionApplications,
+        generated,
+        applied
+      );
+
+    case 'admission-by-program':
+      return admissionGroupSummary(
+        'Admission Applications by Programme',
+        admissionApplications,
+        'program',
+        generated,
+        applied
+      );
+
+    case 'admission-by-intake':
+      return admissionGroupSummary(
+        'Admission Applications by Intake',
+        admissionApplications,
+        'intake',
+        generated,
+        applied
+      );
+
     case 'intake-summary': {
       const byIntake = students.reduce(
         (acc, student) => {
@@ -1009,6 +1295,14 @@ export interface ReportOption {
 
 export const REPORT_OPTIONS: ReportOption[] = [
   { key: 'executive-summary', label: 'Executive Summary', category: 'Administrative Reports', description: 'College-wide snapshot of students, programmes and finance.' },
+  { key: 'admission-applications', label: 'All Applications', category: 'Admission Reports', description: 'Complete list of online admission applications with contacts and status.' },
+  { key: 'admission-pending-payments', label: 'Awaiting Payment', category: 'Admission Reports', description: 'Applications whose admission fee has not yet been verified.' },
+  { key: 'admission-paid', label: 'Payment Verified', category: 'Admission Reports', description: 'Applicants whose admission fee payment is verified.' },
+  { key: 'admission-admitted', label: 'Admitted Applicants', category: 'Admission Reports', description: 'Applicants marked as admitted with admission numbers.' },
+  { key: 'admission-rejected', label: 'Rejected / Withdrawn', category: 'Admission Reports', description: 'Applications marked not successful or withdrawn.' },
+  { key: 'admission-by-program', label: 'Applications by Programme', category: 'Admission Reports', description: 'Application, payment and admission conversion by programme.' },
+  { key: 'admission-by-intake', label: 'Applications by Intake', category: 'Admission Reports', description: 'Application, payment and admission conversion by intake.' },
+  { key: 'admission-fee-payments', label: 'Admission Fee Payments', category: 'Admission Reports', description: 'Admission fee amounts, payment status, receipts and dates.' },
   { key: 'student-register', label: 'All Students', category: 'Student Reports', description: 'Complete student register with contact details.' },
   { key: 'active-students', label: 'Active Students', category: 'Student Reports', description: 'Currently active students and their contact information.' },
   { key: 'inactive-students', label: 'Inactive Students', category: 'Student Reports', description: 'Inactive student records with phone and email.' },
@@ -1047,6 +1341,7 @@ export const REPORT_OPTIONS: ReportOption[] = [
 
 export const REPORT_CATEGORIES = [
   'Student Reports',
+  'Admission Reports',
   'Academic Reports',
   'Finance Reports',
   'Administrative Reports',

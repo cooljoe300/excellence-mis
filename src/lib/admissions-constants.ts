@@ -19,7 +19,8 @@ export const ADMISSION_STATUSES = [
 ] as const;
 
 export type AdmissionStatus = (typeof ADMISSION_STATUSES)[number];
-export type AdmissionPaymentStatus = 'unpaid' | 'pending' | 'paid' | 'failed';
+export const ADMISSION_PAYMENT_STATUSES = ['unpaid', 'pending', 'paid', 'failed'] as const;
+export type AdmissionPaymentStatus = (typeof ADMISSION_PAYMENT_STATUSES)[number];
 
 export const ADMISSION_STATUS_LABELS: Record<AdmissionStatus, string> = {
   submitted: 'Application received',

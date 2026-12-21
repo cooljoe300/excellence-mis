@@ -1,6 +1,7 @@
 import { getReportsBundle, type ReportsBundle } from '@/app/actions/reports';
 import { AcademicReportsDashboard } from '@/components/reports/academic-reports-dashboard';
 import { AdministrativeReportsDashboard } from '@/components/reports/administrative-reports-dashboard';
+import { AdmissionReportsDashboard } from '@/components/reports/admission-reports-dashboard';
 import { CategoryOverview } from '@/components/reports/category-overview';
 import { FinanceReportsDashboard } from '@/components/reports/finance-reports-dashboard';
 import { ReportsClient } from '@/components/reports/reports-client';
@@ -45,6 +46,8 @@ function CategoryDashboard({
   switch (category) {
     case 'student-reports':
       return <StudentReportsDashboard data={data} />;
+    case 'admission-reports':
+      return <AdmissionReportsDashboard data={data} />;
     case 'academic-reports':
       return <AcademicReportsDashboard data={data} />;
     case 'finance-reports':
