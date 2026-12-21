@@ -14,10 +14,8 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import type { ReportKpi } from './report-blocks';
 import {
-  AvailableReportsGrid,
   REPORT_BAR_COLORS,
   ReportCategoryHeader,
   ReportKpiGrid,
@@ -29,8 +27,6 @@ interface FinanceReportsDashboardProps {
 }
 
 export function FinanceReportsDashboard({ data }: FinanceReportsDashboardProps) {
-  const router = useRouter();
-
   const catalog = buildReportsCatalog(data)['finance-reports'];
   const totals = summarizeFeeTotals(data.fees);
 
@@ -121,8 +117,6 @@ export function FinanceReportsDashboard({ data }: FinanceReportsDashboardProps) 
         barClassName={REPORT_BAR_COLORS.purple}
         emptyMessage="No payments have been recorded against a payment method yet."
       />
-
-      <AvailableReportsGrid reports={catalog.reports} accent="purple" onOpen={(reportKey) => router.push(`/dashboard/reports?category=finance-reports&report=${reportKey}`)} />
     </div>
   );
 }

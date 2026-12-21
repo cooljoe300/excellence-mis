@@ -12,10 +12,8 @@ import {
   Phone,
   Users,
 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import type { ReportKpi } from './report-blocks';
 import {
-  AvailableReportsGrid,
   REPORT_BAR_COLORS,
   ReportCategoryHeader,
   ReportDistributionCard,
@@ -27,8 +25,6 @@ interface AdministrativeReportsDashboardProps {
 }
 
 export function AdministrativeReportsDashboard({ data }: AdministrativeReportsDashboardProps) {
-  const router = useRouter();
-
   const catalog = buildReportsCatalog(data)['administrative-reports'];
   const totalStudents = data.stats.totalStudents || data.students.length;
   const totalPrograms = data.programs.length;
@@ -116,14 +112,6 @@ export function AdministrativeReportsDashboard({ data }: AdministrativeReportsDa
         barClassName={REPORT_BAR_COLORS.purple}
         entries={Object.entries(data.byStatus).map(([label, value]) => ({ label, value }))}
         emptyMessage="No student records yet."
-      />
-
-      <AvailableReportsGrid
-        reports={catalog.reports}
-        accent="orange"
-        onOpen={(reportKey) =>
-          router.push(`/dashboard/reports?category=administrative-reports&report=${reportKey}`)
-        }
       />
     </div>
   );

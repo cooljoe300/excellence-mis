@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import {
   ClipboardList,
   BookOpen,
@@ -11,7 +10,6 @@ import {
 import type { ReportsBundle } from '@/app/actions/reports';
 import { buildReportsCatalog } from '@/lib/reports/catalog';
 import {
-  AvailableReportsGrid,
   ReportCategoryHeader,
   ReportDistributionCard,
   ReportKpiGrid,
@@ -23,8 +21,6 @@ interface AcademicReportsDashboardProps {
 }
 
 export function AcademicReportsDashboard({ data }: AcademicReportsDashboardProps) {
-  const router = useRouter();
-
   const catalog = buildReportsCatalog(data)['academic-reports'];
   const totalEnrollments = data.enrollments.length;
   const activeEnrollments = data.enrollments.filter((enrollment) => enrollment.status === 'active').length;
@@ -38,10 +34,6 @@ export function AcademicReportsDashboard({ data }: AcademicReportsDashboardProps
     acc[name] = (acc[name] ?? 0) + 1;
     return acc;
   }, {});
-
-  function openReport(reportKey: string) {
-    router.push(`/dashboard/reports?category=academic-reports&report=${reportKey}`);
-  }
 
   return (
     <div className="space-y-6">
@@ -76,8 +68,6 @@ export function AcademicReportsDashboard({ data }: AcademicReportsDashboardProps
         barClassName={REPORT_BAR_COLORS.green}
         entries={Object.entries(enrollmentsByProgram).map(([label, value]) => ({ label, value }))}
       />
-
-      <AvailableReportsGrid reports={catalog.reports} accent="green" onOpen={openReport} />
     </div>
   );
 }

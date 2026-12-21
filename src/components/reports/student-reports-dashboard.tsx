@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import {
   Users,
   UserCheck,
@@ -14,7 +13,6 @@ import {
 import type { ReportsBundle } from '@/app/actions/reports';
 import { buildReportsCatalog } from '@/lib/reports/catalog';
 import {
-  AvailableReportsGrid,
   ReportCategoryHeader,
   ReportDistributionCard,
   ReportKpiGrid,
@@ -26,8 +24,6 @@ interface StudentReportsDashboardProps {
 }
 
 export function StudentReportsDashboard({ data }: StudentReportsDashboardProps) {
-  const router = useRouter();
-
   const catalog = buildReportsCatalog(data)['student-reports'];
   const totalStudents = data.stats.totalStudents || data.students.length;
   const activeStudents = data.byStatus.active ?? 0;
@@ -48,10 +44,6 @@ export function StudentReportsDashboard({ data }: StudentReportsDashboardProps) 
     acc[name] = (acc[name] ?? 0) + 1;
     return acc;
   }, {});
-
-  function openReport(reportKey: string) {
-    router.push(`/dashboard/reports?category=student-reports&report=${reportKey}`);
-  }
 
   return (
     <div className="space-y-6">
@@ -125,8 +117,6 @@ export function StudentReportsDashboard({ data }: StudentReportsDashboardProps) 
           entries={Object.entries(studentsByIntake).map(([label, value]) => ({ label, value }))}
         />
       </div>
-
-      <AvailableReportsGrid reports={catalog.reports} accent="blue" onOpen={openReport} />
     </div>
   );
 }
