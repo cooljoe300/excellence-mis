@@ -16,6 +16,20 @@ export function roundMoney(value: unknown): number {
   return Math.round(parsed * 100) / 100;
 }
 
+/**
+ * Removes the auto-generated unit list prefix from an invoice description
+ * when the same units are already rendered as fee_payment_items.
+ */
+export function feeDisplayDescription(
+  description: string | null | undefined,
+  hasUnitItems: boolean
+): string {
+  const text = description ?? '';
+  if (!hasUnitItems) return text;
+  const match = text.match(/^(?:(?:Unit registration|Semester \d+ unit fees): .+?)( \[[^\]]+\])?$/);
+  return match ? match[1] ?? '' : text;
+}
+
 export interface FeeMoneyLike {
   amount: number | string | null;
   amount_paid: number | string | null;

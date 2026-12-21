@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { StudentRecordingAccessCard } from '@/components/fees/student-recording-access-card';
 import { formatCurrency, formatDate, getFeeBalance } from '@/lib/utils';
+import { feeDisplayDescription } from '@/lib/fee-money';
 import type { FeePayment } from '@/lib/types';
 
 export default async function StudentFeeStatementPage({
@@ -77,7 +78,7 @@ export default async function StudentFeeStatementPage({
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <CardTitle className="text-base">
-                        {fee.description ?? 'Fee invoice'}
+                        {feeDisplayDescription(fee.description, items.length > 0) || 'Fee invoice'}
                       </CardTitle>
                       <p className="mt-1 text-sm text-slate-500">
                         {fee.term && typeof fee.term === 'object' && 'name' in fee.term ? (fee.term as { name: string }).name : 'No term'} ·{' '}

@@ -2,6 +2,7 @@ import { DocumentLetterhead } from '@/components/documents/document-letterhead';
 import { formatCurrency, formatDate, getAdmissionNumber, getFeeBalance, getOriginalFeeAmount, getDiscountAmount } from '@/lib/utils';
 import type { FeePayment, Student } from '@/lib/types';
 import type { PaymentSettings } from '@/lib/system-settings';
+import { feeDisplayDescription } from '@/lib/fee-money';
 import { FinanceStamp } from '@/components/fees/finance-stamp';
 import { PaidStamp } from '@/components/fees/paid-stamp';
 
@@ -76,7 +77,11 @@ export function FeeInvoiceDocument({
         </div>
       </div>
 
-      {fee.description && <p className="mb-4 text-sm text-slate-600">{fee.description}</p>}
+      {feeDisplayDescription(fee.description, items.length > 0) && (
+        <p className="mb-4 text-sm text-slate-600">
+          {feeDisplayDescription(fee.description, items.length > 0)}
+        </p>
+      )}
 
       <table className="w-full text-sm">
         <thead className="border-y border-slate-200 bg-slate-50 text-left text-slate-500">

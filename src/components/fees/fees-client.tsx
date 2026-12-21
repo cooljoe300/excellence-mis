@@ -14,6 +14,7 @@ import { useToast } from '@/components/ui/toast';
 import { FeeDiscountModal } from '@/components/fees/fee-discount-modal';
 import { createFeePayment, approveFeePaymentSubmission, markFeeAsPaid, rejectFeePaymentSubmission } from '@/app/actions/fees';
 import { CoopSyncButton } from '@/components/payments/coop-sync-button';
+import { feeDisplayDescription } from '@/lib/fee-money';
 import type { AcademicTerm, FeePayment, FeePaymentSubmission, Student } from '@/lib/types';
 import {
   formatCurrency,
@@ -680,12 +681,10 @@ export function FeesClient({
                 
                 // Get unit details from fee_payment_items if available
                 const feeItems = (fee as any).items || [];
-                // When unit items are listed below, the auto-generated
-                // "Unit registration: ..." prefix in the description is redundant —
-                // strip it but keep any trailing note like "[Units deregistered — balance adjusted]"
-                const unitRegMatch = (fee.description ?? '').match(/^(?:Unit registration: .+?)( \[.+\])?$/);
-                const displayDescription =
-                  feeItems.length > 0 && unitRegMatch ? unitRegMatch[1] ?? '' : fee.description ?? '';
+                // When unit items are listed below, the auto-generated unit
+                // list in the description is redundant — strip it but keep any
+                // trailing note like "[Units deregistered — balance adjusted]".
+                const displayDescription = feeDisplayDescription(fee.description, feeItems.length > 0);
                 const unitDetails = feeItems.length > 0 ? (
                   <div className="mt-2 space-y-1">
                     {feeItems.map((item: any) => (
