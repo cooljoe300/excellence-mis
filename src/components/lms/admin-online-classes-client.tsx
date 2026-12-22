@@ -35,6 +35,7 @@ type StatusFilter = 'all' | 'published' | 'draft';
 
 const NO_PROGRAM_KEY = '__no_program__';
 const UNASSIGNED_KEY = '__unassigned__';
+const NO_INTAKE_KEY = '__no_intake__';
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
@@ -94,6 +95,7 @@ export function AdminOnlineClassesClient() {
   const [selectedProgramId, setSelectedProgramId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterProgramId, setFilterProgramId] = useState('');
+  const [filterIntakeId, setFilterIntakeId] = useState('');
   const [filterUnitId, setFilterUnitId] = useState('');
   const [filterStatus, setFilterStatus] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('custom');
@@ -328,9 +330,18 @@ export function AdminOnlineClassesClient() {
   function clearFilters() {
     setSearchQuery('');
     setFilterProgramId('');
+    setFilterIntakeId('');
     setFilterUnitId('');
     setFilterStatus('all');
   }
+
+  const hasUnassignedIntake = useMemo(
+    () =>
+      (data?.programs || []).some(group =>
+        group.units.some(unit => unit.lessons.some(lesson => !lesson.intake_id))
+      ),
+    [data],
+  );
 
   const programUnitOptions = useMemo(() => {
     const groups = data?.programs || [];
@@ -358,6 +369,11 @@ export function AdminOnlineClassesClient() {
           if (filterUnitId && unit.courseId !== filterUnitId) continue;
           const lessons = sortLessons(
             unit.lessons.filter(lesson => {
+              if (filterIntakeId === NO_INTAKE_KEY) {
+                if (lesson.intake_id) return false;
+              } else if (filterIntakeId && lesson.intake_id !== filterIntakeId) {
+                return false;
+              }
               if (filterStatus === 'published' && !lesson.is_published) return false;
               if (filterStatus === 'draft' && lesson.is_published) return false;
               if (query) {
@@ -383,7 +399,7 @@ export function AdminOnlineClassesClient() {
         return { ...group, units } as RecordedClassProgramGroup;
       })
       .filter((g): g is RecordedClassProgramGroup => g !== null);
-  }, [data, filterProgramId, filterUnitId, filterStatus, searchQuery, sortBy]);
+  }, [data, filterProgramId, filterIntakeId, filterUnitId, filterStatus, searchQuery, sortBy]);
 
   const stats = useMemo(() => {
     if (!data) return null;
@@ -448,7 +464,7 @@ export function AdminOnlineClassesClient() {
 
       {/* Filters */}
       <div className="bg-white rounded-lg border border-slate-200 p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
           <div className="w-full">
             <label htmlFor="search-classes" className="block text-sm font-medium text-slate-700 mb-1">Search</label>
             <div className="relative">
@@ -477,6 +493,23 @@ export function AdminOnlineClassesClient() {
                   {program.name}
                 </option>
               ))}
+            </select>
+          </div>
+          <div className="w-full">
+            <label htmlFor="filter-intake" className="block text-sm font-medium text-slate-700 mb-1">Intake</label>
+            <select
+              id="filter-intake"
+              value={filterIntakeId}
+              onChange={(e) => setFilterIntakeId(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="">All Intakes</option>
+              {intakes.map(intake => (
+                <option key={intake.id} value={intake.id}>
+                  {intake.name}{intake.is_current ? ' (Current)' : ''}
+                </option>
+              ))}
+              {hasUnassignedIntake && <option value={NO_INTAKE_KEY}>No intake</option>}
             </select>
           </div>
           <div className="w-full">
@@ -554,7 +587,7 @@ export function AdminOnlineClassesClient() {
         <div className="bg-white rounded-lg border border-slate-200 p-8 sm:p-12 text-center">
           <Search className="h-12 w-12 text-slate-400 mx-auto mb-4" />
           <h3 className="text-lg font-medium text-slate-900 mb-2">No recorded classes match your filters</h3>
-          <p className="text-slate-600 mb-4 text-sm sm:text-base">Try adjusting the programme, unit, status or search.</p>
+          <p className="text-slate-600 mb-4 text-sm sm:text-base">Try adjusting the programme, intake, unit, status or search.</p>
           <Button variant="secondary" onClick={clearFilters} className="w-full sm:w-auto">
             Clear Filters
           </Button>
