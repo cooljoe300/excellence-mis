@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { getCurrentAcademicTermId } from '@/app/actions/enrollments';
 import { resolveStudentCurriculum, findInvalidCurriculumUnits } from '@/lib/curriculum';
 import { getUnbilledEnrollmentsForCourses, createFeeInvoiceForEnrollments } from '@/lib/enrollment-fees';
+import { findAndLinkStudentByVerifiedEmail } from '@/lib/student-email-link';
 
 export async function POST(request: NextRequest) {
   try {
@@ -21,11 +23,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { data: student, error: studentError } = await supabase
+    const { data: studentByProfile, error: studentError } = await supabase
       .from('students')
       .select('id, program_id')
       .eq('profile_id', user.id)
       .maybeSingle();
+
+    let student: { id: string; program_id: string | null } | null = studentByProfile;
+
+    if (!student && !studentError) {
+      const linked = await findAndLinkStudentByVerifiedEmail<{
+        id: string;
+        program_id: string | null;
+      }>(user, 'id, program_id');
+      if (linked.error) {
+        return NextResponse.json({ error: linked.error }, { status: 500 });
+      }
+      student = linked.data;
+    }
 
     if (studentError || !student) {
       return NextResponse.json({ error: 'Student record not found' }, { status: 404 });
@@ -108,10 +123,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Select at least one new unit to register' }, { status: 400 });
     }
 
+    // Student sessions have no UPDATE policy on enrollments or fee tables.
+    // The request has been validated above, so use the server client for writes.
+    const admin = createAdminClient();
+
     const reactivate = toAdd.filter((id) => deregisteredByCourse.has(id));
 
     if (reactivate.length > 0) {
-      const { error: reactivateError } = await supabase
+      const { error: reactivateError } = await admin
         .from('enrollments')
         .update({
           status: 'active',
@@ -131,7 +150,7 @@ export async function POST(request: NextRequest) {
     const trulyNew = toAdd.filter((id) => !deregisteredByCourse.has(id));
 
     if (trulyNew.length > 0) {
-      const { error: insertError } = await supabase.from('enrollments').insert(
+      const { error: insertError } = await admin.from('enrollments').insert(
         trulyNew.map((courseId) => ({
           student_id: student.id,
           term_id: effectiveTermId,
@@ -146,14 +165,14 @@ export async function POST(request: NextRequest) {
     }
 
     const unbilledEnrollments = await getUnbilledEnrollmentsForCourses(
-      supabase,
+      admin,
       student.id,
       effectiveTermId,
       normalized
     );
 
     if (unbilledEnrollments.length > 0) {
-      const invoiceResult = await createFeeInvoiceForEnrollments(supabase, {
+      const invoiceResult = await createFeeInvoiceForEnrollments(admin, {
         studentId: student.id,
         termId: effectiveTermId,
         enrollments: unbilledEnrollments,

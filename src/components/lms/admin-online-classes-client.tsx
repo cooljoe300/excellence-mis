@@ -81,6 +81,16 @@ function lessonIntakeLabel(lesson: RecordedClassLesson): string {
   return lesson.intake?.name || lesson.intake?.code || 'No intake';
 }
 
+// Reordering happens within the same unit and intake. When lessons from
+// multiple intakes are listed together, the position and bounds must be
+// computed per intake to match the server's sibling ordering.
+function intakeOrderPosition(lessons: RecordedClassLesson[], lesson: RecordedClassLesson) {
+  const intakeKey = lesson.intake_id ?? null;
+  const siblings = lessons.filter(item => (item.intake_id ?? null) === intakeKey);
+  const index = siblings.findIndex(item => item.id === lesson.id);
+  return { index: index === -1 ? 0 : index, count: siblings.length };
+}
+
 function LessonIntakeSelect({
   lesson,
   intakes,
@@ -783,11 +793,15 @@ export function AdminOnlineClassesClient() {
                                     </TableRow>
                                   </TableHeader>
                                   <TableBody>
-                                    {unit.lessons.map((lesson, index) => (
+                                    {unit.lessons.map((lesson, index) => {
+                                      const position = sortBy === 'custom'
+                                        ? intakeOrderPosition(unit.lessons, lesson)
+                                        : { index, count: unit.lessons.length };
+                                      return (
                                       <TableRow key={lesson.id}>
                                         <TableCell className="text-center">
                                           <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-slate-100 px-2 text-sm font-semibold text-slate-700">
-                                            {index + 1}
+                                            {position.index + 1}
                                           </span>
                                         </TableCell>
                                         <TableCell>
@@ -843,7 +857,7 @@ export function AdminOnlineClassesClient() {
                                                   variant="ghost"
                                                   size="sm"
                                                   onClick={() => handleMove(lesson, 'top')}
-                                                  disabled={sortBy !== 'custom' || index === 0}
+                                                  disabled={sortBy !== 'custom' || position.index === 0}
                                                   title="Move to top"
                                                   aria-label={`Move ${lesson.title} to top`}
                                                 >
@@ -853,7 +867,7 @@ export function AdminOnlineClassesClient() {
                                                   variant="ghost"
                                                   size="sm"
                                                   onClick={() => handleMove(lesson, 'up')}
-                                                  disabled={sortBy !== 'custom' || index === 0}
+                                                  disabled={sortBy !== 'custom' || position.index === 0}
                                                   title="Move up"
                                                   aria-label={`Move ${lesson.title} up`}
                                                 >
@@ -863,7 +877,7 @@ export function AdminOnlineClassesClient() {
                                                   variant="ghost"
                                                   size="sm"
                                                   onClick={() => handleMove(lesson, 'down')}
-                                                  disabled={sortBy !== 'custom' || index === unit.lessons.length - 1}
+                                                  disabled={sortBy !== 'custom' || position.index === position.count - 1}
                                                   title="Move down"
                                                   aria-label={`Move ${lesson.title} down`}
                                                 >
@@ -898,20 +912,24 @@ export function AdminOnlineClassesClient() {
                                           </div>
                                         </TableCell>
                                       </TableRow>
-                                    ))}
+                                    )})}
                                   </TableBody>
                                 </Table>
                               </div>
 
                               {/* Mobile list */}
                               <div className="lg:hidden divide-y divide-slate-100">
-                                {unit.lessons.map((lesson, index) => (
+                                {unit.lessons.map((lesson, index) => {
+                                  const position = sortBy === 'custom'
+                                    ? intakeOrderPosition(unit.lessons, lesson)
+                                    : { index, count: unit.lessons.length };
+                                  return (
                                   <div key={lesson.id} className="px-4 py-3">
                                     <div className="flex items-start justify-between gap-3">
                                       <div className="min-w-0">
                                         <div className="flex items-center gap-2">
                                           <span className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 px-1.5 text-xs font-semibold text-slate-700">
-                                            {index + 1}
+                                            {position.index + 1}
                                           </span>
                                           <div className="font-medium text-slate-900 text-sm">{lesson.title}</div>
                                         </div>
@@ -953,7 +971,7 @@ export function AdminOnlineClassesClient() {
                                             variant="secondary"
                                             size="sm"
                                             onClick={() => handleMove(lesson, 'top')}
-                                            disabled={sortBy !== 'custom' || index === 0 || movingLessonId === lesson.id}
+                                            disabled={sortBy !== 'custom' || position.index === 0 || movingLessonId === lesson.id}
                                             aria-label={`Move ${lesson.title} to top`}
                                           >
                                             <ArrowUpToLine className="h-3.5 w-3.5 mr-1" />
@@ -963,7 +981,7 @@ export function AdminOnlineClassesClient() {
                                             variant="secondary"
                                             size="sm"
                                             onClick={() => handleMove(lesson, 'up')}
-                                            disabled={sortBy !== 'custom' || index === 0 || movingLessonId === lesson.id}
+                                            disabled={sortBy !== 'custom' || position.index === 0 || movingLessonId === lesson.id}
                                             aria-label={`Move ${lesson.title} up`}
                                           >
                                             <ArrowUp className="h-3.5 w-3.5 mr-1" />
@@ -973,7 +991,7 @@ export function AdminOnlineClassesClient() {
                                             variant="secondary"
                                             size="sm"
                                             onClick={() => handleMove(lesson, 'down')}
-                                            disabled={sortBy !== 'custom' || index === unit.lessons.length - 1 || movingLessonId === lesson.id}
+                                            disabled={sortBy !== 'custom' || position.index === position.count - 1 || movingLessonId === lesson.id}
                                             aria-label={`Move ${lesson.title} down`}
                                           >
                                             <ArrowDown className="h-3.5 w-3.5 mr-1" />
@@ -1009,7 +1027,8 @@ export function AdminOnlineClassesClient() {
                                       </div>
                                     </div>
                                   </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             </div>
                           )}

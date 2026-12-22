@@ -6,6 +6,8 @@ import { revalidatePath } from 'next/cache';
 import type { StudentStatus } from '@/lib/types';
 import { uploadStudentPassportPhoto } from '@/lib/student-photo';
 import { resolveCurrentIntakeId } from '@/lib/intake-assignment';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { findAndLinkStudentByVerifiedEmail, hasVerifiedEmail } from '@/lib/student-email-link';
 
 async function applyPhotoFromForm(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -55,38 +57,19 @@ export async function getMyStudentRecord() {
   console.log('[getMyStudentRecord] Student by profile_id:', studentByProfile);
   if (studentByProfile) return studentByProfile;
 
-  // Fallback: Try to find student by email (for admin-registered students)
-  console.log('[getMyStudentRecord] Trying fallback query by email');
-  const { data: studentByEmail, error: emailError } = await supabase
-    .from('students')
-    .select('*, program:programs(*)')
-    .eq('email', user.email)
-    .maybeSingle();
-
-  if (emailError) {
-    console.error('[getMyStudentRecord] Email query error:', emailError);
-    throw new Error(emailError.message);
-  }
-  
-  console.log('[getMyStudentRecord] Student by email:', studentByEmail);
-  
-  // If found by email, link the profile_id to the user for future queries
-  if (studentByEmail && !studentByEmail.profile_id) {
-    console.log('[getMyStudentRecord] Linking profile_id to student');
-    const { error: updateError } = await supabase
-      .from('students')
-      .update({ profile_id: user.id })
-      .eq('id', studentByEmail.id);
-    
-    if (updateError) {
-      console.error('[getMyStudentRecord] Failed to link student profile:', updateError);
-      // Still return the student even if linking fails
-    } else {
-      console.log('[getMyStudentRecord] Successfully linked profile_id');
-    }
+  // Fallback: Try to find an admin-registered student by verified email.
+  // RLS hides unlinked rows from the session client, so this uses the server
+  // client and only links records that have no profile yet.
+  const linked = await findAndLinkStudentByVerifiedEmail(
+    user,
+    '*, program:programs(*)'
+  );
+  if (linked.error) {
+    console.error('[getMyStudentRecord] Email fallback error:', linked.error);
+    throw new Error(linked.error);
   }
 
-  return studentByEmail;
+  return linked.data;
 }
 
 export async function getStudentRegisterPageData() {
@@ -114,31 +97,14 @@ export async function getStudentRegisterPageData() {
 
   let existingStudent = studentByProfileRes.data;
 
-  // Fallback: Try to find student by email (for admin-registered students)
-  if (!existingStudent && user.email) {
-    const { data: studentByEmail, error: emailError } = await supabase
-      .from('students')
-      .select('*, program:programs(id, code, name)')
-      .eq('email', user.email)
-      .maybeSingle();
-
-    if (emailError) throw new Error(emailError.message);
-    
-    if (studentByEmail) {
-      existingStudent = studentByEmail;
-      
-      // Link the profile_id to the user for future queries
-      if (!studentByEmail.profile_id) {
-        const { error: updateError } = await supabase
-          .from('students')
-          .update({ profile_id: user.id })
-          .eq('id', studentByEmail.id);
-        
-        if (updateError) {
-          console.error('Failed to link student profile:', updateError);
-        }
-      }
-    }
+  // Fallback: Try to find an admin-registered student by verified email.
+  if (!existingStudent) {
+    const linked = await findAndLinkStudentByVerifiedEmail(
+      user,
+      '*, program:programs(id, code, name)'
+    );
+    if (linked.error) throw new Error(linked.error);
+    existingStudent = linked.data;
   }
 
   const nameParts = (profileRes.data?.full_name ?? '').trim().split(/\s+/);
@@ -159,19 +125,21 @@ export async function createMyStudentRecord(formData: FormData) {
   } = await (supabase.auth as any).getUser();
   if (!user) return { error: 'You must be signed in.' };
 
-  // Ensure the user has the student role in their profile
-  const { data: profile } = await supabase
+  // Only student accounts may self-register. Never downgrade a staff/admin
+  // profile to student from a public form.
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('role')
     .eq('id', user.id)
     .maybeSingle();
-  
-  if (profile && profile.role !== 'student') {
-    // Update profile role to student
-    await supabase
-      .from('profiles')
-      .update({ role: 'student' })
-      .eq('id', user.id);
+
+  if (profileError) {
+    return { error: 'Unable to verify your account role. Please try again.' };
+  }
+  if (!profile || profile.role !== 'student') {
+    return {
+      error: 'Only student accounts can complete self-registration. Contact administration if you need help with your account.',
+    };
   }
 
   const programId = (formData.get('program_id') as string)?.trim();
@@ -188,29 +156,39 @@ export async function createMyStudentRecord(formData: FormData) {
 
   const userEmail = user.email ?? (formData.get('email') as string);
   const phone = (formData.get('phone') as string) || null;
+  const admin = createAdminClient();
 
-  // Check if student already exists with this email (for admin-registered students)
+  // Look up existing records with the server client: RLS hides unlinked rows
+  // from student sessions, which would otherwise make the insert fail on the
+  // unique email/phone constraint.
   if (userEmail) {
-    const { data: existingStudent } = await supabase
+    const { data: existingStudent } = await admin
       .from('students')
       .select('id, profile_id, admission_number, email, phone, first_name, last_name')
       .eq('email', userEmail)
       .maybeSingle();
 
     if (existingStudent) {
-      // If student exists but isn't linked to this user, link them
       if (!existingStudent.profile_id) {
-        const { error: linkError } = await supabase
+        // Only link when the signed-in user actually owns the verified email.
+        if (!user.email || !hasVerifiedEmail(user)) {
+          return {
+            error:
+              'A student record with this email already exists. Verify your email or contact administration to link your account.',
+          };
+        }
+
+        const { error: linkError } = await admin
           .from('students')
           .update({ profile_id: user.id })
-          .eq('id', existingStudent.id);
+          .eq('id', existingStudent.id)
+          .is('profile_id', null);
 
         if (linkError) {
           console.error('Failed to link existing student:', linkError);
           return { error: 'Failed to link your account to existing student record. Please contact administration.' };
         }
 
-        // Successfully linked - return success with existing student info
         revalidatePath('/student');
         revalidatePath('/student/register');
         after(() => {
@@ -223,7 +201,6 @@ export async function createMyStudentRecord(formData: FormData) {
           admissionNumber: existingStudent.admission_number,
         };
       } else if (existingStudent.profile_id !== user.id) {
-        // Student is already linked to a different account
         return { 
           error: `A student with this email already exists and is linked to another account. Your admission number is ${existingStudent.admission_number}. Please contact administration if this is incorrect.` 
         };
@@ -241,9 +218,11 @@ export async function createMyStudentRecord(formData: FormData) {
     }
   }
 
-  // Check if student already exists with this phone number
+  // Check if student already exists with this phone number. Never claim an
+  // unlinked record by phone alone; that would let anyone take over a record
+  // by guessing a phone number.
   if (phone) {
-    const { data: existingStudentByPhone, error: phoneCheckError } = await supabase
+    const { data: existingStudentByPhone, error: phoneCheckError } = await admin
       .from('students')
       .select('id, admission_number, email, phone, first_name, last_name, profile_id')
       .eq('phone', phone)
@@ -255,42 +234,31 @@ export async function createMyStudentRecord(formData: FormData) {
     }
 
     if (existingStudentByPhone) {
-      // If student exists by phone but isn't linked to this user, link them
-      if (!existingStudentByPhone.profile_id) {
-        const { error: linkError } = await supabase
-          .from('students')
-          .update({ profile_id: user.id })
-          .eq('id', existingStudentByPhone.id);
-
-        if (linkError) {
-          console.error('Failed to link existing student by phone:', linkError);
-          return { error: 'Failed to link your account to existing student record. Please contact administration.' };
-        }
-
-        revalidatePath('/student');
-        revalidatePath('/student/register');
-        after(() => {
-          revalidatePath('/dashboard/students');
-        });
+      if (existingStudentByPhone.profile_id === user.id) {
+        const updateResult = await updateMyStudentRecord(existingStudentByPhone.id, formData);
+        if (updateResult.error) return updateResult;
 
         return {
           success: true,
           id: existingStudentByPhone.id,
           admissionNumber: existingStudentByPhone.admission_number,
         };
-      } else if (existingStudentByPhone.profile_id !== user.id) {
-        return { 
-          error: `A student with this phone number already exists and is linked to another account. Your admission number is ${existingStudentByPhone.admission_number}. Please contact administration if you need to update your information.` 
-        };
       }
+
+      const ownershipMessage =
+        'A student with this phone number already exists. If this is your record, sign in with the email used during registration or contact administration to link your account.';
+      return {
+        error: existingStudentByPhone.profile_id
+          ? `A student with this phone number already exists and is linked to another account. Your admission number is ${existingStudentByPhone.admission_number}. Please contact administration if you need to update your information.`
+          : ownershipMessage,
+      };
     }
   }
 
-  // The self-registration form has no intake picker, so assign the current
-  // active intake. Migration 058's trigger mirrors it into student_intakes
-  // (the student session cannot insert junction rows directly — junction RLS
-  // is staff/admin only, which is why the list used to show "—").
-  const intakeId = (formData.get('intake_id') as string) || (await resolveCurrentIntakeId(supabase));
+  // The self-registration form has no intake picker, so always assign the
+  // current active intake (ignore any submitted intake_id). Migration 058's
+  // trigger mirrors it into student_intakes.
+  const intakeId = await resolveCurrentIntakeId(supabase);
 
   const { data, error } = await supabase
     .from('students')
@@ -458,12 +426,11 @@ export async function updateAcademicInfo(studentId: string, formData: FormData) 
   } = await (supabase.auth as any).getUser();
   if (!user) return { error: 'You must be signed in.' };
 
-  // Build update object with only academic fields
+  // Build update object with only academic fields the student is allowed to
+  // change. Programme changes go through staff so admission numbers and
+  // enrolment history stay consistent.
   const updateData: Record<string, any> = {};
-  
-  if (formData.get('program_id') !== null) {
-    updateData.program_id = (formData.get('program_id') as string) || null;
-  }
+
   if (formData.get('enrollment_date') !== null) {
     updateData.enrollment_date = (formData.get('enrollment_date') as string) || null;
   }

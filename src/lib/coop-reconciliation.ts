@@ -127,7 +127,7 @@ async function fallbackApproveFeeSubmission(
 
   const today = new Date().toISOString().slice(0, 10);
   const now = new Date().toISOString();
-  const { error: feeUpdateError } = await admin
+  const { data: updatedFee, error: feeUpdateError } = await admin
     .from('fee_payments')
     .update({
       amount_paid: newPaid,
@@ -140,9 +140,16 @@ async function fallbackApproveFeeSubmission(
       invoice_date: fee.invoice_date ?? today,
       updated_at: now,
     })
-    .eq('id', fee.id);
+    .eq('id', fee.id)
+    .eq('amount_paid', Number(fee.amount_paid ?? 0))
+    .eq('amount', total)
+    .select('id')
+    .maybeSingle();
 
   if (feeUpdateError) return { ok: false, error: feeUpdateError.message };
+  if (!updatedFee) {
+    return { ok: false, error: 'Fee record changed while approving this payment. Please try again.' };
+  }
 
   const { data: updated, error: submissionError } = await admin
     .from('fee_payment_submissions')
@@ -172,7 +179,9 @@ async function fallbackApproveFeeSubmission(
         invoice_date: fee.invoice_date,
         updated_at: fee.updated_at,
       })
-      .eq('id', fee.id);
+      .eq('id', fee.id)
+      .eq('amount_paid', newPaid)
+      .eq('updated_at', now);
     return { ok: false, error: 'This submission has already been processed.' };
   }
 

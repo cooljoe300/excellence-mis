@@ -188,13 +188,21 @@ export async function initiateMyPesapalPayment(feePaymentId: string, amount: num
       },
     });
 
-    const { error: updateError } = await supabase.rpc('update_pesapal_tracking_id', {
+    const { data: trackingResult, error: updateError } = await supabase.rpc('update_pesapal_tracking_id', {
       p_request_id: requestRow.id,
       p_order_tracking_id: order.orderTrackingId,
     });
 
     if (updateError) {
       return { error: updateError.message };
+    }
+    if (
+      trackingResult &&
+      typeof trackingResult === 'object' &&
+      'error' in trackingResult &&
+      (trackingResult as { error?: string }).error
+    ) {
+      return { error: String((trackingResult as { error?: string }).error) };
     }
 
     return {

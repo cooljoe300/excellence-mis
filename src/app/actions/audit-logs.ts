@@ -1,11 +1,23 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { revalidatePath } from 'next/cache';
+import { createAdminClient } from '@/lib/supabase/admin';
 
-// Revalidate audit logs page after any audit action
-export async function revalidateAuditLogs() {
-  revalidatePath('/dashboard/audit-logs');
+async function requireAuditAdmin(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in.' };
+  const { data: profile, error } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+  if (error) return { error: error.message };
+  if (profile?.role !== 'superadmin' && profile?.role !== 'admin') {
+    return { error: 'Only administrators can view audit logs.' };
+  }
+  return { error: null };
 }
 
 export interface AuditLog {
@@ -44,8 +56,11 @@ export interface AuditLogsFilters {
 
 export async function getAuditLogs(filters: AuditLogsFilters = {}, limit = 100, offset = 0) {
   const supabase = await createClient();
+  const guard = await requireAuditAdmin(supabase);
+  if (guard.error) throw new Error(guard.error);
+  const admin = createAdminClient();
 
-  const { data, error } = await supabase.rpc('get_audit_logs', {
+  const { data, error } = await admin.rpc('get_audit_logs', {
     p_search: filters.search || null,
     p_user_id: filters.userId || null,
     p_action: filters.action || null,
@@ -178,6 +193,9 @@ function auditLogGroupKey(log: AuditLog): string {
 // paginate the grouped entries. This avoids duplicates split across pages.
 export async function getGroupedAuditLogs(filters: AuditLogsFilters = {}, limit = 50, offset = 0) {
   const supabase = await createClient();
+  const guard = await requireAuditAdmin(supabase);
+  if (guard.error) throw new Error(guard.error);
+  const admin = createAdminClient();
 
   const rpcParams = {
     p_search: filters.search || null,
@@ -194,7 +212,7 @@ export async function getGroupedAuditLogs(filters: AuditLogsFilters = {}, limit 
   const all: AuditLog[] = [];
   let from = 0;
   for (;;) {
-    const { data, error } = await supabase.rpc('get_audit_logs', {
+    const { data, error } = await admin.rpc('get_audit_logs', {
       ...rpcParams,
       p_limit: AUDIT_LOGS_BATCH_SIZE,
       p_offset: from,
@@ -251,8 +269,11 @@ export async function getGroupedAuditLogs(filters: AuditLogsFilters = {}, limit 
 
 export async function countAuditLogs(filters: AuditLogsFilters = {}) {
   const supabase = await createClient();
+  const guard = await requireAuditAdmin(supabase);
+  if (guard.error) throw new Error(guard.error);
+  const admin = createAdminClient();
 
-  const { data, error } = await supabase.rpc('count_audit_logs', {
+  const { data, error } = await admin.rpc('count_audit_logs', {
     p_search: filters.search || null,
     p_user_id: filters.userId || null,
     p_action: filters.action || null,
@@ -272,54 +293,10 @@ export async function countAuditLogs(filters: AuditLogsFilters = {}) {
   return data as number;
 }
 
-export async function logAuditAction(params: {
-  userId?: string;
-  userRole?: string;
-  actorType?: 'ADMIN' | 'STAFF' | 'STUDENT' | 'SYSTEM';
-  action: string;
-  module: string;
-  entityType?: string;
-  entityId?: string;
-  entityName?: string;
-  previousValue?: any;
-  newValue?: any;
-  details?: string;
-  ipAddress?: string;
-  userAgent?: string;
-  status?: 'success' | 'failure' | 'pending';
-  errorMessage?: string;
-}) {
-  const supabase = await createClient();
-
-  const { data, error } = await supabase.rpc('log_audit', {
-    p_user_id: params.userId || null,
-    p_user_role: params.userRole || null,
-    p_actor_type: params.actorType || 'STAFF',
-    p_action: params.action,
-    p_module: params.module,
-    p_entity_type: params.entityType || null,
-    p_entity_id: params.entityId || null,
-    p_entity_name: params.entityName || null,
-    p_previous_value: params.previousValue || null,
-    p_new_value: params.newValue || null,
-    p_details: params.details || null,
-    p_ip_address: params.ipAddress || null,
-    p_user_agent: params.userAgent || null,
-    p_status: params.status || 'success',
-    p_error_message: params.errorMessage || null,
-  });
-
-  if (error) {
-    console.error('Error logging audit action:', error);
-    // Don't throw error - audit logging should not break the main flow
-    return null;
-  }
-
-  return data as string;
-}
-
 export async function getAuditLogById(id: string) {
   const supabase = await createClient();
+  const guard = await requireAuditAdmin(supabase);
+  if (guard.error) throw new Error(guard.error);
 
   const { data, error } = await supabase
     .from('audit_logs')
@@ -344,6 +321,8 @@ export async function getAuditLogById(id: string) {
 
 export async function getAuditLogModules() {
   const supabase = await createClient();
+  const guard = await requireAuditAdmin(supabase);
+  if (guard.error) throw new Error(guard.error);
 
   const { data, error } = await supabase
     .from('audit_logs')
@@ -362,6 +341,8 @@ export async function getAuditLogModules() {
 
 export async function getAuditLogActions() {
   const supabase = await createClient();
+  const guard = await requireAuditAdmin(supabase);
+  if (guard.error) throw new Error(guard.error);
 
   const { data, error } = await supabase
     .from('audit_logs')
@@ -380,6 +361,8 @@ export async function getAuditLogActions() {
 
 export async function getAuditLogEntityTypes() {
   const supabase = await createClient();
+  const guard = await requireAuditAdmin(supabase);
+  if (guard.error) throw new Error(guard.error);
 
   const { data, error } = await supabase
     .from('audit_logs')

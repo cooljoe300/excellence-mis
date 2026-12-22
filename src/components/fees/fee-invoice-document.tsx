@@ -168,8 +168,8 @@ export function FeeInvoiceDocument({
             </span>
           </p>
           <p className="mt-1 text-slate-600">
-            Bank payment: {paymentSettings.bankName} · Paybill {paymentSettings.mpesaPaybill} ·
-            Account No {paymentSettings.bankAccount} · Name {paymentSettings.bankBranch}
+            Bank payment: {paymentSettings.bankName} · Account No {paymentSettings.bankAccount} ·
+            Branch {paymentSettings.bankBranch}
           </p>
           <p className="mt-2 text-xs text-slate-500">
             Partial payments are accepted — send what you can and pay the balance later.

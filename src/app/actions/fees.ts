@@ -8,6 +8,15 @@ import { getSystemSettings } from '@/app/actions/system-settings';
 import { whatsappService } from '@/lib/whatsapp-service';
 import { syncPendingApprovalNotifications } from '@/app/actions/notifications';
 import { logAudit } from '@/lib/audit-logger';
+import { getCurrentUserRole } from '@/lib/auth';
+
+async function requireFeeStaff() {
+  const role = await getCurrentUserRole();
+  if (role !== 'superadmin' && role !== 'admin' && role !== 'staff') {
+    return { error: 'You do not have permission to manage fee records.' as string };
+  }
+  return { error: null };
+}
 
 export async function getFeePayments() {
   const supabase = await createClient();
@@ -111,6 +120,8 @@ export async function getPendingFeePaymentSubmissions() {
 }
 
 export async function createFeePayment(formData: FormData) {
+  const guard = await requireFeeStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
   const amount = parseFloat(formData.get('amount') as string);
   const amountPaid = parseFloat(formData.get('amount_paid') as string) || 0;
@@ -165,6 +176,8 @@ export async function createFeePayment(formData: FormData) {
 }
 
 export async function updateFeePayment(id: string, formData: FormData) {
+  const guard = await requireFeeStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
   const amount = parseFloat(formData.get('amount') as string);
   const amountPaid = parseFloat(formData.get('amount_paid') as string) || 0;
@@ -216,6 +229,8 @@ export async function updateFeePayment(id: string, formData: FormData) {
 }
 
 export async function deleteFeePayment(id: string) {
+  const guard = await requireFeeStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
   const { error } = await supabase.from('fee_payments').delete().eq('id', id);
   if (error) return { error: error.message };
@@ -226,6 +241,8 @@ export async function deleteFeePayment(id: string) {
 }
 
 export async function approveFeePaymentSubmission(submissionId: string) {
+  const guard = await requireFeeStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
   
   // Get submission details before approval for audit log
@@ -370,7 +387,13 @@ export async function approveFeePaymentSubmission(submissionId: string) {
 }
 
 export async function rejectFeePaymentSubmission(submissionId: string, rejectionReason: string) {
+  const guard = await requireFeeStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await (supabase.auth as any).getUser();
+  if (!user) return { error: 'You must be signed in.' };
   
   // First, get the submission details
   const { data: submission, error: fetchError } = await supabase
@@ -387,18 +410,24 @@ export async function rejectFeePaymentSubmission(submissionId: string, rejection
     return { error: 'This submission has already been processed.' };
   }
 
-  // Update the submission status to rejected
-  const { error } = await supabase
+  // Update only if still pending so a concurrent approval cannot be overwritten.
+  const { data: rejectedRows, error } = await supabase
     .from('fee_payment_submissions')
     .update({
       status: 'rejected',
       reviewed_at: new Date().toISOString(),
-      reviewed_by: (await (supabase.auth as any).getUser()).data.user?.id,
+      reviewed_by: user.id,
     })
-    .eq('id', submissionId);
+    .eq('id', submissionId)
+    .eq('status', 'pending')
+    .select('id');
 
   if (error) {
     return { error: error.message };
+  }
+
+  if (!rejectedRows || rejectedRows.length === 0) {
+    return { error: 'This submission has already been processed.' };
   }
 
   // Log rejection action
@@ -530,6 +559,8 @@ export async function getFeePaymentSubmission(submissionId: string) {
 }
 
 export async function markFeeAsPaid(feeId: string, formData: FormData) {
+  const guard = await requireFeeStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
   const {
     data: { user },
@@ -541,12 +572,8 @@ export async function markFeeAsPaid(feeId: string, formData: FormData) {
   const referenceNumber = (formData.get('reference_number') as string) || null;
   const paymentDate = (formData.get('payment_date') as string) || new Date().toISOString().split('T')[0];
   const notes = (formData.get('notes') as string) || null;
-  const amountPaid = parseFloat(formData.get('amount_paid') as string) || null;
-
-  console.log('[markFeeAsPaid] Fee ID:', feeId);
-  console.log('[markFeeAsPaid] Amount paid:', amountPaid);
-  console.log('[markFeeAsPaid] Payment method:', paymentMethod);
-  console.log('[markFeeAsPaid] Reference number:', referenceNumber);
+  const rawAmount = parseFloat(formData.get('amount_paid') as string);
+  const amountReceived = Number.isFinite(rawAmount) ? rawAmount : null;
 
   // Get the current fee payment
   const { data: fee, error: fetchError } = await supabase
@@ -556,78 +583,92 @@ export async function markFeeAsPaid(feeId: string, formData: FormData) {
     .single();
 
   if (fetchError || !fee) {
-    console.error('[markFeeAsPaid] Fee payment not found:', fetchError);
     return { error: 'Fee payment not found.' };
   }
 
-  console.log('[markFeeAsPaid] Fee student_id:', fee.student_id);
-  console.log('[markFeeAsPaid] Fee status before:', fee.status);
-  console.log('[markFeeAsPaid] Fee amount_paid before:', fee.amount_paid);
+  const alreadyPaid = Number(fee.amount_paid) || 0;
+  const billedAmount = Number(fee.amount) || 0;
+  const currentBalance = Math.max(0, billedAmount - alreadyPaid);
 
-  // Generate unique receipt number if not already exists
-  let receiptNumber = fee.receipt_number;
-  if (!receiptNumber) {
+  if (currentBalance <= 0 && fee.status === 'paid') {
+    return { error: 'This fee is already fully paid.' };
+  }
+
+  // Marking as paid records a payment received now and adds it to what was
+  // already paid. Default to settling the remaining balance.
+  const addedAmount = amountReceived !== null ? amountReceived : currentBalance;
+  if (!Number.isFinite(addedAmount) || addedAmount <= 0) {
+    return { error: 'Enter a payment amount greater than zero.' };
+  }
+  if (addedAmount > currentBalance + 0.005) {
+    return {
+      error: `Amount received cannot exceed the outstanding balance of ${currentBalance.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`,
+    };
+  }
+
+  const finalAmountPaid = Math.round((alreadyPaid + addedAmount) * 100) / 100;
+  const isFullyPaid = finalAmountPaid >= billedAmount - 0.005;
+  const nextStatus = isFullyPaid ? 'paid' : 'partial';
+  const today = new Date().toISOString().split('T')[0];
+
+  // Generate a receipt only when the fee becomes fully paid.
+  let receiptNumber = fee.receipt_number ?? null;
+  let receiptDate = fee.receipt_date ?? null;
+  if (isFullyPaid && !receiptNumber) {
     const year = new Date().getFullYear();
     const prefix = `EOC/RCP/${year}/`;
-    
-    // Get the last receipt number for this year
     const { data: lastReceipt } = await supabase
       .from('fee_payments')
       .select('receipt_number')
       .like('receipt_number', `${prefix}%`)
       .order('receipt_number', { ascending: false })
       .limit(1)
-      .single();
-    
+      .maybeSingle();
+
     let nextNumber = 1;
     if (lastReceipt?.receipt_number) {
       const lastNum = parseInt(lastReceipt.receipt_number.split('/').pop() || '0');
       nextNumber = lastNum + 1;
     }
-    
     receiptNumber = `${prefix}${String(nextNumber).padStart(6, '0')}`;
   }
+  if (isFullyPaid && !receiptDate) {
+    receiptDate = today;
+  }
 
-  // Use the provided amount_paid or default to full amount
-  const finalAmountPaid = amountPaid !== null ? amountPaid : fee.amount;
-  const today = new Date().toISOString().split('T')[0];
+  const entryLines = [
+    fee.notes || null,
+    notes ? `[Admin mark as paid] ${notes}` : null,
+    `[Marked as paid by admin on ${new Date().toISOString()} - User: ${user.email ?? user.id}${receiptNumber ? ` - Receipt: ${receiptNumber}` : ''}]`,
+  ].filter(Boolean);
+  const mergedNotes = entryLines.length > 0 ? entryLines.join('\n') : null;
 
-  console.log('[markFeeAsPaid] Final amount paid:', finalAmountPaid);
-  console.log('[markFeeAsPaid] Receipt number:', receiptNumber);
-  console.log('[markFeeAsPaid] Payment date:', paymentDate);
-
-  // Update the fee payment to paid
-  const { error } = await supabase
+  // Optimistic concurrency guard: only apply if the fee has not been updated
+  // by another approval/payment since we read it.
+  const { data: updatedRows, error } = await supabase
     .from('fee_payments')
     .update({
       amount_paid: finalAmountPaid,
-      status: finalAmountPaid >= fee.amount ? 'paid' : 'partial',
+      status: nextStatus,
       payment_method: paymentMethod || fee.payment_method,
       reference_number: referenceNumber || fee.reference_number,
       paid_date: paymentDate,
       receipt_number: receiptNumber,
-      receipt_date: today,
+      receipt_date: receiptDate,
       invoice_date: fee.invoice_date || today,
-      notes: notes ? `${fee.notes ? fee.notes + '\n' : ''}[Admin mark as paid] ${notes}` : fee.notes,
+      notes: mergedNotes,
       updated_at: new Date().toISOString(),
     })
-    .eq('id', feeId);
+    .eq('id', feeId)
+    .eq('amount_paid', fee.amount_paid)
+    .select('id');
 
   if (error) {
-    console.error('[markFeeAsPaid] Update error:', error);
     return { error: error.message };
   }
-
-  console.log('[markFeeAsPaid] Update successful');
-
-  // Create an audit log entry in the notes
-  const adminNote = `[Marked as paid by admin on ${new Date().toISOString()} - User: ${user.email} - Receipt: ${receiptNumber}]`;
-  await supabase
-    .from('fee_payments')
-    .update({
-      notes: `${fee.notes ? fee.notes + '\n' : ''}${adminNote}`,
-    })
-    .eq('id', feeId);
+  if (!updatedRows || updatedRows.length === 0) {
+    return { error: 'This fee was updated by another payment. Refresh and try again.' };
+  }
 
   revalidatePath('/dashboard/fees');
   revalidatePath('/student/fees');
@@ -636,7 +677,7 @@ export async function markFeeAsPaid(feeId: string, formData: FormData) {
   revalidatePath('/student/(portal)');
   revalidatePath('/student/(portal)/page');
 
-  return { success: true, receiptNumber };
+  return { success: true, receiptNumber, status: nextStatus, amountPaid: finalAmountPaid };
 }
 
 export async function applyFeeDiscount(
@@ -646,6 +687,8 @@ export async function applyFeeDiscount(
   discountPercentage: number | null,
   reason: string
 ) {
+  const guard = await requireFeeStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
   
   // Get fee payment details before applying discount
@@ -713,6 +756,8 @@ export async function applyFeeDiscount(
 }
 
 export async function removeFeeDiscount(feePaymentId: string) {
+  const guard = await requireFeeStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
   
   // Get fee payment details before removing discount

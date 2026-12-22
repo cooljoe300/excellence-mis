@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { getCurrentUserRole } from '@/lib/auth';
 import {
   ADMISSION_FORMAT_TOKENS,
   ADMISSION_YEAR_KEY,
@@ -39,10 +40,21 @@ export async function getAdmissionYear(): Promise<number> {
   return normalizeAdmissionYear(data?.value) ?? currentAdmissionYear();
 }
 
+async function requireSettingsAdmin() {
+  const role = await getCurrentUserRole();
+  if (role !== 'superadmin' && role !== 'admin') {
+    return { error: 'Only administrators can change system settings.' as string };
+  }
+  return { error: null };
+}
+
 export async function setAdmissionNumberFormat(
   value: string,
   year?: string | number | null
 ) {
+  const guard = await requireSettingsAdmin();
+  if (guard.error) return { error: guard.error };
+
   const supabase = await createClient();
   const trimmed = value.trim();
   if (!trimmed) return { error: 'Format cannot be empty.' };
@@ -143,6 +155,9 @@ export async function getPaymentSettings(): Promise<PaymentSettings> {
 }
 
 export async function setPaymentSettings(settings: PaymentSettings) {
+  const guard = await requireSettingsAdmin();
+  if (guard.error) return { error: guard.error };
+
   const supabase = await createClient();
   const rows = [
     { key: PAYMENT_SETTING_KEYS.mpesaPaybill, value: settings.mpesaPaybill.trim() },
@@ -210,6 +225,9 @@ export async function getRecordingAccessSettings(): Promise<RecordingAccessSetti
 }
 
 export async function setRecordingAccessSettings(settings: RecordingAccessSettings) {
+  const guard = await requireSettingsAdmin();
+  if (guard.error) return { error: guard.error };
+
   const supabase = await createClient();
 
   if (!Number.isFinite(settings.minAmount) || settings.minAmount < 0) {

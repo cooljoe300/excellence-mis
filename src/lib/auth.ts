@@ -30,16 +30,18 @@ export async function getCurrentUserRole(): Promise<UserRole | null> {
   } = await (supabase.auth as any).getUser();
   if (!user) return null;
 
-  const metaRole = getRoleFromUser(user);
-  if (metaRole) return metaRole;
-
-  const { data: profile } = await supabase
+  // Authorization must use the database profile role. user_metadata is
+  // editable by the signed-in user through Supabase Auth and must never grant
+  // staff/admin privileges.
+  const { data: profile, error } = await supabase
     .from('profiles')
     .select('role')
     .eq('id', user.id)
     .maybeSingle();
 
-  const role = profile?.role;
+  if (error || !profile) return null;
+
+  const role = profile.role;
   if (role === 'superadmin' || role === 'admin' || role === 'staff' || role === 'teacher' || role === 'student' || role === 'inactive') {
     return role;
   }

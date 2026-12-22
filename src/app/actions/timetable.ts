@@ -1,6 +1,8 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { getCurrentUserRole } from '@/lib/auth';
 import type { Timetable, Room, TimeSlot, Profile, Program, Course, Intake, AcademicTerm, TimetableProgrammeAssignment } from '@/lib/types';
 import { revalidatePath } from 'next/cache';
 import { resolveAcademicPeriod } from '@/lib/academic-period';
@@ -144,12 +146,6 @@ async function fetchTimetableRows(filters?: {
 
     // Apply other filters
     let filtered = uniqueTimetables;
-    if (filters?.intakeId) {
-      filtered = filtered.filter((tt: any) => 
-        tt.intake_id === filters.intakeId || 
-        tt.programme_assignments?.some((pa: any) => pa.intake_id === filters.intakeId)
-      );
-    }
     if (filters?.academicYear) {
       filtered = filtered.filter((tt: any) => tt.academic_year === filters.academicYear);
     }
@@ -157,7 +153,17 @@ async function fetchTimetableRows(filters?: {
       filtered = filtered.filter((tt: any) => tt.status === filters.status);
     }
 
-    return hydrateTimetables(filtered as Timetable[]);
+    const hydrated = await hydrateTimetables(filtered as Timetable[]);
+    // Intake filtering needs programme_assignments, which hydrateTimetables
+    // attaches to shared sessions.
+    if (filters?.intakeId) {
+      return hydrated.filter(
+        (tt) =>
+          tt.intake_id === filters.intakeId ||
+          tt.programme_assignments?.some((pa: any) => pa.intake_id === filters.intakeId)
+      );
+    }
+    return hydrated;
   }
 
   // No programme filter - use regular query
@@ -435,13 +441,37 @@ export async function checkTimetableConflict(formData: FormData) {
   // Check for duplicate programme-intake assignments for shared sessions
   if (classType === 'shared' && programmeIds) {
     const selectedProgramIds = programmeIds.split(',').filter(Boolean);
+    const overlappingIds = overlapping.map((row) => row.id);
+    const assignmentsByTimetable = new Map<
+      string,
+      Array<{ programme_id: string; intake_id: string | null }>
+    >();
+
+    if (overlappingIds.length > 0) {
+      const { data: assignmentRows, error: assignmentError } = await supabase
+        .from('timetable_programme_assignments')
+        .select('timetable_id, programme_id, intake_id')
+        .in('timetable_id', overlappingIds);
+
+      if (assignmentError) {
+        console.error('Error checking shared timetable assignments:', assignmentError);
+        return ['Unable to verify timetable conflicts. Please try again.'];
+      }
+
+      for (const assignment of assignmentRows ?? []) {
+        const list = assignmentsByTimetable.get(assignment.timetable_id) ?? [];
+        list.push(assignment);
+        assignmentsByTimetable.set(assignment.timetable_id, list);
+      }
+    }
     
     for (const selectedProgramId of selectedProgramIds) {
       const duplicateAssignment = overlapping.find((row) => {
-        if (row.shared_class_id === sharedClassId) return false; // Same session, allowed
-        if (!row.programme_assignments) return false;
+        if (sharedClassId && row.shared_class_id === sharedClassId) return false; // Same session, allowed
+        const assignments = assignmentsByTimetable.get(row.id) ?? [];
+        if (assignments.length === 0) return false;
         
-        return row.programme_assignments.some((assignment) =>
+        return assignments.some((assignment) =>
           assignment.programme_id === selectedProgramId &&
           assignment.intake_id === intakeId &&
           timeToMinutes(row.start_time) === timeToMinutes(startTime) &&
@@ -1359,13 +1389,39 @@ export async function getLecturers() {
   }
 }
 
-export async function updateLecturer(lecturerId: string, formData: FormData) {
-  const supabase = await createClient();
-  const { data: { user } } = await (supabase.auth as any).getUser();
-  
-  if (!user) {
-    return { error: 'You must be logged in to update lecturer information.' };
+async function requireTimetableStaff() {
+  const role = await getCurrentUserRole();
+  if (role !== 'superadmin' && role !== 'admin' && role !== 'staff') {
+    return { error: 'You do not have permission to manage lecturers and timetables.' as string };
   }
+  return { error: null };
+}
+
+async function assertManageableLecturer(
+  admin: ReturnType<typeof createAdminClient>,
+  lecturerId: string
+): Promise<{ error: string | null }> {
+  const { data: target, error } = await admin
+    .from('profiles')
+    .select('role')
+    .eq('id', lecturerId)
+    .maybeSingle();
+
+  if (error) return { error: error.message };
+  if (!target) return { error: 'Lecturer not found.' };
+  if (target.role === 'superadmin' || target.role === 'admin') {
+    return { error: 'Administrator accounts cannot be edited as lecturers.' };
+  }
+  return { error: null };
+}
+
+export async function updateLecturer(lecturerId: string, formData: FormData) {
+  const guard = await requireTimetableStaff();
+  if (guard.error) return { error: guard.error };
+
+  const admin = createAdminClient();
+  const targetCheck = await assertManageableLecturer(admin, lecturerId);
+  if (targetCheck.error) return { error: targetCheck.error };
 
   const lecturerData = {
     full_name: formData.get('full_name'),
@@ -1379,7 +1435,7 @@ export async function updateLecturer(lecturerId: string, formData: FormData) {
     updated_at: new Date().toISOString(),
   };
 
-  const { data, error } = await supabase
+  const { data, error } = await admin
     .from('profiles')
     .update(lecturerData)
     .eq('id', lecturerId)
@@ -1397,14 +1453,14 @@ export async function updateLecturer(lecturerId: string, formData: FormData) {
 }
 
 export async function toggleLecturerCanTeach(lecturerId: string, canTeach: boolean) {
-  const supabase = await createClient();
-  const { data: { user } } = await (supabase.auth as any).getUser();
-  
-  if (!user) {
-    return { error: 'You must be logged in to update lecturer permissions.' };
-  }
+  const guard = await requireTimetableStaff();
+  if (guard.error) return { error: guard.error };
 
-  const { data, error } = await supabase
+  const admin = createAdminClient();
+  const targetCheck = await assertManageableLecturer(admin, lecturerId);
+  if (targetCheck.error) return { error: targetCheck.error };
+
+  const { data, error } = await admin
     .from('profiles')
     .update({ can_teach: canTeach, updated_at: new Date().toISOString() })
     .eq('id', lecturerId)

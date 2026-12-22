@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
-import { logAuditAction, revalidateAuditLogs } from '@/app/actions/audit-logs';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { revalidatePath } from 'next/cache';
 
 /**
  * Helper function to log audit actions from server components and actions
@@ -20,27 +21,28 @@ export async function logAudit(params: {
 }) {
   try {
     const supabase = await createClient();
-    // @ts-ignore - Supabase v2 API
-    const { data: { user } } = await supabase.auth.getUser();
+    const getUserResult = await supabase.auth.getUser();
+    const user = getUserResult.data.user;
 
-    if (!user) {
-      console.warn('Attempted to log audit action without authenticated user');
-      return null;
+    let userId: string | null = null;
+    let userRole = 'system';
+
+    if (user) {
+      userId = user.id;
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+      userRole = profile?.role || 'unknown';
     }
-
-    // Get user profile to get role
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single();
-
-    const userRole = profile?.role || 'unknown';
 
     // Determine actor_type based on role if not provided
     let actorType = params.actorType;
     if (!actorType) {
-      if (userRole === 'superadmin' || userRole === 'admin') {
+      if (!user) {
+        actorType = 'SYSTEM';
+      } else if (userRole === 'superadmin' || userRole === 'admin') {
         actorType = 'ADMIN';
       } else if (userRole === 'staff' || userRole === 'teacher') {
         actorType = 'STAFF';
@@ -51,25 +53,46 @@ export async function logAudit(params: {
       }
     }
 
-    // Get client IP address from headers if available
-    // Note: This won't work in server components, only in server actions with request context
-    const ipAddress = undefined; // Would need to be passed from request headers
-    const userAgent = undefined; // Would need to be passed from request headers
+    // Write with the service-role client so system/cron events are recorded
+    // even without an authenticated session and clients cannot forge entries.
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from('audit_logs')
+      .insert({
+        user_id: userId,
+        user_role: userRole,
+        actor_type: actorType,
+        action: params.action,
+        module: params.module,
+        entity_type: params.entityType || null,
+        entity_id: params.entityId || null,
+        entity_name: params.entityName || null,
+        previous_value: params.previousValue ?? null,
+        new_value: params.newValue ?? null,
+        details: params.details || null,
+        status: params.status || 'success',
+        error_message: params.errorMessage || null,
+      })
+      .select('id')
+      .single();
 
-    await logAuditAction({
-      userId: user.id,
-      userRole,
-      actorType,
-      ipAddress,
-      userAgent,
-      ...params,
-    });
+    if (error) {
+      console.error('Error logging audit action:', error);
+      return null;
+    }
 
     // Revalidate audit logs page to show new entries
-    await revalidateAuditLogs();
+    try {
+      revalidatePath('/dashboard/audit-logs');
+    } catch {
+      // Outside a request/action render context revalidation is not available.
+    }
+
+    return data?.id ?? null;
   } catch (error) {
     console.error('Failed to log audit action:', error);
     // Don't throw - audit logging should not break the main flow
+    return null;
   }
 }
 

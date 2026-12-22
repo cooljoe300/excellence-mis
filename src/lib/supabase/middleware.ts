@@ -1,13 +1,9 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { getRoleFromMetadata } from '@/lib/auth';
 import type { UserRole } from '@/lib/types';
 
-function resolveRole(
-  metadata: Record<string, unknown> | undefined,
-  profileRole: string | null | undefined
-): UserRole | null {
-  const role = profileRole ?? getRoleFromMetadata(metadata);
+function resolveRole(profileRole: string | null | undefined): UserRole | null {
+  const role = profileRole;
   if (role === 'superadmin' || role === 'admin' || role === 'staff' || role === 'teacher' || role === 'student') {
     return role;
   }
@@ -22,6 +18,8 @@ function safeNextPath(path: string | null): string | null {
 
 export async function updateSession(request: NextRequest) {
   try {
+    let supabaseResponse = NextResponse.next({ request });
+
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -34,10 +32,24 @@ export async function updateSession(request: NextRequest) {
             cookiesToSet.forEach(({ name, value }) =>
               request.cookies.set(name, value)
             );
+            // Recreate the response so refreshed auth cookies are written back
+            // to the browser, and also make them available on redirects below.
+            supabaseResponse = NextResponse.next({ request });
+            cookiesToSet.forEach(({ name, value, options }) =>
+              supabaseResponse.cookies.set(name, value, options)
+            );
           },
         },
       }
     );
+
+    const redirectWithAuthCookies = (url: URL) => {
+      const response = NextResponse.redirect(url);
+      supabaseResponse.cookies.getAll().forEach((cookie) => {
+        response.cookies.set(cookie);
+      });
+      return response;
+    };
 
     const {
       data: { user },
@@ -59,47 +71,43 @@ export async function updateSession(request: NextRequest) {
     if (!user && isDashboard) {
       const url = request.nextUrl.clone();
       url.pathname = '/login';
-      return NextResponse.redirect(url);
+      return redirectWithAuthCookies(url);
     }
 
     if (!user && isStudentPortal) {
       const url = request.nextUrl.clone();
       url.pathname = '/login';
       url.searchParams.set('next', pathname);
-      return NextResponse.redirect(url);
+      return redirectWithAuthCookies(url);
     }
 
     if (user) {
-      let role = getRoleFromMetadata(user.user_metadata);
+      let role: UserRole | null = null;
 
-      // Always check must_change_password for protected routes
+      // Always check the database profile role and must_change_password flag.
+      // user_metadata is user-editable and must not grant portal access.
       const isProtectedRoute = isDashboard || isStudentPortal || isAuthPage || isStudentSignup;
       const isChangePasswordPage = pathname === '/change-password';
       const isStudentChangePasswordPage = pathname === '/student/change-password';
 
-      if (isProtectedRoute && !isChangePasswordPage && !isStudentChangePasswordPage) {
+      if (isProtectedRoute) {
         const { data: profile } = await supabase
           .from('profiles')
           .select('role, must_change_password')
           .eq('id', user.id)
           .maybeSingle();
 
+        role = resolveRole(profile?.role);
+
         // Check if user must change password - this takes priority over everything
-        if (profile?.must_change_password) {
+        if (profile?.must_change_password && !isChangePasswordPage && !isStudentChangePasswordPage) {
           const url = request.nextUrl.clone();
-          // Redirect to appropriate password change page based on role
-          const role = getRoleFromMetadata(user.user_metadata) || profile?.role;
           if (role === 'student') {
             url.pathname = '/student/change-password';
           } else {
             url.pathname = '/change-password';
           }
-          return NextResponse.redirect(url);
-        }
-
-        // Resolve role if not in metadata
-        if (!role) {
-          role = resolveRole(user.user_metadata, profile?.role);
+          return redirectWithAuthCookies(url);
         }
       }
 
@@ -107,19 +115,19 @@ export async function updateSession(request: NextRequest) {
       if (!role && (isDashboard || isStudentPortal || isAuthPage || isStudentSignup)) {
         const url = request.nextUrl.clone();
         url.pathname = '/role-error';
-        return NextResponse.redirect(url);
+        return redirectWithAuthCookies(url);
       }
 
       if (role === 'student' && isDashboard) {
         const url = request.nextUrl.clone();
         url.pathname = '/student';
-        return NextResponse.redirect(url);
+        return redirectWithAuthCookies(url);
       }
 
       if (role && role !== 'student' && isStudentPortal) {
         const url = request.nextUrl.clone();
         url.pathname = '/dashboard';
-        return NextResponse.redirect(url);
+        return redirectWithAuthCookies(url);
       }
 
       if (isAuthPage) {
@@ -131,17 +139,17 @@ export async function updateSession(request: NextRequest) {
         } else {
           url.pathname = role === 'student' ? '/student' : '/dashboard';
         }
-        return NextResponse.redirect(url);
+        return redirectWithAuthCookies(url);
       }
 
       if (isStudentSignup) {
         const url = request.nextUrl.clone();
         url.pathname = role === 'student' ? '/student/register' : '/dashboard';
-        return NextResponse.redirect(url);
+        return redirectWithAuthCookies(url);
       }
     }
 
-    return NextResponse.next();
+    return supabaseResponse;
   } catch (error) {
     console.error('Middleware error:', error);
     return NextResponse.next();

@@ -54,7 +54,7 @@ export function LoginForm() {
 
     if (profile?.must_change_password) {
       // Redirect to appropriate password change page based on role
-      const role = data.user?.user_metadata?.role || profile?.role;
+      const role = profile?.role || data.user?.user_metadata?.role;
       if (role === 'student') {
         router.replace('/student/change-password');
       } else {
@@ -69,8 +69,8 @@ export function LoginForm() {
       return;
     }
 
-    // Role-based redirect
-    const role = data.user?.user_metadata?.role || profile?.role;
+    // Role-based redirect (profile is authoritative; metadata is only a fallback)
+    const role = profile?.role || data.user?.user_metadata?.role;
     if (role === 'student') {
       router.replace('/student');
       return;

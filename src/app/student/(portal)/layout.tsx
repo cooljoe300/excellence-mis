@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { getRoleFromMetadata } from '@/lib/auth';
 import { StudentShell } from '@/components/layout/student-shell';
 import { RegisterStudentServiceWorker } from '@/components/student/register-student-sw';
 import { PresenceHeartbeat } from '@/components/student/presence-heartbeat';
@@ -42,17 +41,15 @@ export default async function StudentPortalLayout({
 
   if (!user) redirect('/login');
 
-  const metaRole = getRoleFromMetadata(user.user_metadata);
-  if (metaRole && metaRole !== 'student') redirect('/dashboard');
-
   const { data: profile } = await supabase
     .from('profiles')
     .select('full_name, role')
     .eq('id', user.id)
     .maybeSingle();
 
-  const role = profile?.role ?? metaRole;
+  const role = profile?.role;
   if (role && role !== 'student') redirect('/dashboard');
+  if (!role) redirect('/role-error');
 
   const userName = profile?.full_name ?? user.email ?? 'Student';
 

@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { getCurrentAcademicTermId } from '@/app/actions/enrollments';
 import type { LmsLearningActivity, Course, OnlineLesson } from '@/lib/types';
 import {
@@ -57,15 +58,17 @@ const RECORDED_VIEWS_PAGE_SIZE = 1000;
 async function fetchRecordedClassViews(
   supabase: SupabaseServerClient,
   lessonIds?: string[],
-): Promise<Array<{ online_lesson_id: string; student_id: string; viewed_at: string }>> {
-  const views: Array<{ online_lesson_id: string; student_id: string; viewed_at: string }> = [];
+): Promise<Array<{ id: string; online_lesson_id: string; student_id: string; viewed_at: string }>> {
+  const views: Array<{ id: string; online_lesson_id: string; student_id: string; viewed_at: string }> = [];
   let from = 0;
 
   for (;;) {
     let query = supabase
       .from('recorded_class_views')
-      .select('online_lesson_id, student_id, viewed_at')
+      .select('id, online_lesson_id, student_id, viewed_at')
       .order('online_lesson_id', { ascending: true })
+      .order('viewed_at', { ascending: true })
+      .order('id', { ascending: true })
       .range(from, from + RECORDED_VIEWS_PAGE_SIZE - 1);
 
     if (lessonIds && lessonIds.length > 0) {
@@ -78,7 +81,7 @@ async function fetchRecordedClassViews(
       break;
     }
 
-    const batch = (data ?? []) as Array<{ online_lesson_id: string; student_id: string; viewed_at: string }>;
+    const batch = (data ?? []) as Array<{ id: string; online_lesson_id: string; student_id: string; viewed_at: string }>;
     views.push(...batch);
     if (batch.length < RECORDED_VIEWS_PAGE_SIZE) break;
     from += RECORDED_VIEWS_PAGE_SIZE;
@@ -167,7 +170,7 @@ export async function createLearningActivity(formData: FormData) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  if (!user || !(await isStaffUser(supabase))) {
     return { success: false, error: 'Unauthorized' };
   }
 
@@ -221,7 +224,7 @@ export async function updateLearningActivity(activityId: string, formData: FormD
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  if (!user || !(await isStaffUser(supabase))) {
     return { success: false, error: 'Unauthorized' };
   }
 
@@ -274,7 +277,7 @@ export async function deleteLearningActivity(activityId: string) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  if (!user || !(await isStaffUser(supabase))) {
     return { success: false, error: 'Unauthorized' };
   }
 
@@ -691,7 +694,7 @@ export async function createOnlineLesson(formData: FormData) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  if (!user || !(await isStaffUser(supabase))) {
     return { success: false, error: 'Unauthorized' };
   }
 
@@ -826,25 +829,52 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  if (!user || !(await isStaffUser(supabase))) {
     return { success: false, error: 'Unauthorized' };
   }
 
-  const courseId = formData.get('course_id') as string;
-  const programId = formData.get('program_id') as string | null;
-  const title = formData.get('title') as string;
-  const topic = formData.get('topic') as string | null;
-  const description = formData.get('description') as string | null;
-  const scheduledDate = formData.get('scheduled_date') as string | null;
-  const startTime = formData.get('start_time') as string | null;
-  const endTime = formData.get('end_time') as string | null;
-  const zoomUrl = formData.get('zoom_url') as string | null;
-  const recordingUrl = formData.get('recording_url') as string | null;
-  const zoomMeetingId = formData.get('zoom_meeting_id') as string | null;
-  const passcode = formData.get('passcode') as string | null;
-  const classType = formData.get('class_type') as 'live' | 'recorded' | null;
-  const intakeId = ((formData.get('intake_id') as string | null) ?? '').trim();
-  const isPublished = formData.get('is_published') === 'true';
+  const { data: existingLesson, error: existingError } = await supabase
+    .from('online_lessons')
+    .select('*')
+    .eq('id', lessonId)
+    .single();
+
+  if (existingError || !existingLesson) {
+    return { success: false, error: 'Online lesson not found' };
+  }
+
+  // Preserve existing values for any field not included in the edit form
+  // (for example scheduling/Zoom fields when editing a recorded class).
+  const readField = (key: string, fallback: string | null) =>
+    formData.has(key) ? (formData.get(key) as string | null) : fallback;
+
+  const courseId = formData.has('course_id')
+    ? ((formData.get('course_id') as string) || existingLesson.course_id)
+    : existingLesson.course_id;
+  const programId = formData.has('program_id')
+    ? (formData.get('program_id') as string | null)
+    : existingLesson.program_id;
+  const title = formData.has('title')
+    ? ((formData.get('title') as string) || existingLesson.title)
+    : existingLesson.title;
+  const topic = readField('topic', existingLesson.topic);
+  const description = readField('description', existingLesson.description);
+  const scheduledDate = readField('scheduled_date', existingLesson.scheduled_date);
+  const startTime = readField('start_time', existingLesson.start_time);
+  const endTime = readField('end_time', existingLesson.end_time);
+  const zoomUrl = readField('zoom_url', existingLesson.zoom_url);
+  const recordingUrl = readField('recording_url', existingLesson.recording_url);
+  const zoomMeetingId = readField('zoom_meeting_id', existingLesson.zoom_meeting_id);
+  const passcode = readField('passcode', existingLesson.passcode);
+  const classType = formData.has('class_type')
+    ? ((formData.get('class_type') as 'live' | 'recorded' | null) || existingLesson.class_type)
+    : existingLesson.class_type;
+  const intakeId = formData.has('intake_id')
+    ? (((formData.get('intake_id') as string | null) ?? '').trim())
+    : ((existingLesson.intake_id as string | null) ?? '').trim();
+  const isPublished = formData.has('is_published')
+    ? formData.get('is_published') === 'true'
+    : existingLesson.is_published;
 
   if (!intakeId) {
     return { success: false, error: 'Intake is required' };
@@ -853,7 +883,7 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
   // Get program_id and unit_name from the selected course (source of truth),
   // falling back to the explicitly selected programme if the course lookup fails
   let finalProgramId = programId;
-  let unitName = null;
+  let unitName = existingLesson.unit_name;
   
   if (courseId) {
     const { data: course } = await supabase
@@ -900,13 +930,7 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
   // that unit's manual order instead of reusing its old position number.
   let displayOrder: number | undefined;
   if (classType === 'recorded' && courseId) {
-    const { data: existing } = await supabase
-      .from('online_lessons')
-      .select('course_id, intake_id')
-      .eq('id', lessonId)
-      .single();
-
-    if (existing && (existing.course_id !== courseId || existing.intake_id !== intakeId)) {
+    if (existingLesson.course_id !== courseId || existingLesson.intake_id !== intakeId) {
       const { data: lastOrdered } = await supabase
         .from('online_lessons')
         .select('display_order')
@@ -1058,7 +1082,7 @@ export async function moveRecordedLesson(
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  if (!user || !(await isStaffUser(supabase))) {
     return { success: false, error: 'Unauthorized' };
   }
 
@@ -1146,13 +1170,14 @@ export async function moveRecordedLesson(
   return { success: true };
 }
 
-export async function deleteOnlineLesson(lessonId: string) {  const supabase = await createClient();
+export async function deleteOnlineLesson(lessonId: string) {
+  const supabase = await createClient();
   
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  if (!user || !(await isStaffUser(supabase))) {
     return { success: false, error: 'Unauthorized' };
   }
 
@@ -1182,16 +1207,28 @@ export async function trackRecordedClassView(lessonId: string) {
 
   const { studentId } = await assertRecordingAccess(supabase, user.id);
 
-  const { data: lesson } = await supabase
+  // Online lesson rows are only readable server-side for students; use the
+  // admin client after verifying auth, access, semester and intake below.
+  const admin = createAdminClient();
+  const { data: lesson } = await admin
     .from('online_lessons')
-    .select('course_id, is_published, intake_id')
+    .select('course_id, class_type, is_published, intake_id')
     .eq('id', lessonId)
     .maybeSingle();
 
-  if (
-    !lesson?.is_published ||
-    !(await isCourseInCurrentSemester(supabase, studentId, lesson.course_id as string))
-  ) {
+  if (!lesson?.is_published) {
+    return {
+      success: false,
+      error: 'This class is not available.',
+    };
+  }
+  if (lesson.class_type !== 'recorded') {
+    return {
+      success: false,
+      error: 'Only recorded classes can be marked as viewed.',
+    };
+  }
+  if (!(await isCourseInCurrentSemester(supabase, studentId, lesson.course_id as string))) {
     return {
       success: false,
       error: 'You can only access classes for units registered in your current semester.',
@@ -1307,7 +1344,8 @@ export async function getStudentOnlineLessons() {
   if (courseIds.length === 0) return [];
   const studentIntakeIds = await getStudentIntakeIds(supabase, authenticatedStudentId);
 
-  const { data, error } = await supabase
+  const admin = createAdminClient();
+  const { data, error } = await admin
     .from('online_lessons')
     .select(`
       *,
@@ -1352,7 +1390,8 @@ export async function getStudentOnlineLessonsByCourse(courseId: string) {
   }
   const studentIntakeIds = await getStudentIntakeIds(supabase, studentId);
 
-  const { data, error } = await supabase
+  const admin = createAdminClient();
+  const { data, error } = await admin
     .from('online_lessons')
     .select(`
       *,
@@ -1463,10 +1502,12 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
   if (courseIds.length === 0) return empty;
 
   // 2-4. Lessons, activities, and this student's recorded-class views.
-  // RLS only exposes lesson/activity rows for courses with an ACTIVE enrollment,
-  // which matches what the student is actually allowed to open.
+  // Lessons are fetched with the admin client (after restricting courses to
+  // active enrollments in the current term) because students no longer have a
+  // direct SELECT policy on online_lessons that would expose recording URLs.
+  const admin = createAdminClient();
   const [lessonsRes, activitiesRes, viewsRes] = await Promise.all([
-    supabase
+    admin
       .from('online_lessons')
       .select('*, course:courses(*)')
       .in('course_id', courseIds)

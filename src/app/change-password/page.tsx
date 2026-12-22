@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
+import { changePassword } from '@/app/actions/change-password';
 import { Input } from '@/components/ui/input';
 import { Alert } from '@/components/ui/alert';
 import { Logo } from '@/components/ui/logo';
@@ -44,61 +44,19 @@ export default function ChangePasswordPage() {
     }
 
     try {
-      const supabase = createClient();
-
-      // Verify current password by attempting to sign in
-      const { data: { user } } = await (supabase.auth as any).getUser();
-      if (!user) {
-        setError('You must be logged in to change your password.');
+      const result = await changePassword({ currentPassword, newPassword });
+      if (result.error) {
+        setError(result.error);
         setLoading(false);
         return;
       }
 
-      const { error: signInError } = await (supabase.auth as any).signInWithPassword({
-        email: user.email!,
-        password: currentPassword,
-      });
-
-      if (signInError) {
-        setError('Current password is incorrect.');
-        setLoading(false);
-        return;
-      }
-
-      // Update password
-      const { error: updateError } = await (supabase.auth as any).updateUser({
-        password: newPassword,
-      });
-
-      if (updateError) {
-        setError(updateError.message);
-        setLoading(false);
-        return;
-      }
-
-      // Update must_change_password flag
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update({ must_change_password: false, updated_at: new Date().toISOString() })
-        .eq('id', user.id);
-
-      if (profileError) {
-        console.error('Failed to update must_change_password flag:', profileError);
-        // Continue anyway - password was changed successfully
-      }
-
-      // Redirect to appropriate dashboard based on role
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single();
-
-      if (profile?.role === 'student') {
+      if (result.role === 'student') {
         router.replace('/student');
       } else {
         router.replace('/dashboard');
       }
+      router.refresh();
     } catch (err) {
       setError('An error occurred. Please try again.');
       setLoading(false);

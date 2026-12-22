@@ -47,8 +47,9 @@ export async function changePassword(formData: {
     return { error: updateError.message };
   }
 
-  // Update must_change_password flag
-  const { error: profileError } = await supabase
+  // Update must_change_password flag with the server client: authenticated users
+  // are not allowed to flip this flag directly through RLS.
+  const { error: profileError } = await admin
     .from('profiles')
     .update({ must_change_password: false, updated_at: new Date().toISOString() })
     .eq('id', user.id);
@@ -58,5 +59,11 @@ export async function changePassword(formData: {
     // Continue anyway - password was changed successfully
   }
 
-  return { success: true };
+  const { data: profile } = await admin
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  return { success: true, role: (profile?.role as string | null) ?? null };
 }

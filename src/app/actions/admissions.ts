@@ -454,6 +454,7 @@ export async function claimManualPayment(
     .from('admission_application_payments')
     .select('id, application_id')
     .eq('claimed_reference', claimed)
+    .limit(1)
     .maybeSingle();
 
   if (duplicate) {
@@ -485,7 +486,12 @@ export async function claimManualPayment(
     claimed_reference: claimed,
   });
 
-  if (error) return { error: error.message };
+  if (error) {
+    if (error.code === '23505') {
+      return { error: 'That transaction code has already been submitted. Please wait for verification.' };
+    }
+    return { error: error.message };
+  }
 
   await admin
     .from('admission_applications')
@@ -1076,7 +1082,7 @@ export async function rejectAdmissionPayment(
   if (payment.status !== 'pending') return { error: 'This payment has already been processed.' };
 
   const note = (reason ?? '').trim();
-  const { error } = await admin
+  const { data: rejectedRows, error } = await admin
     .from('admission_application_payments')
     .update({
       status: 'failed',
@@ -1088,9 +1094,14 @@ export async function rejectAdmissionPayment(
       verified_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
-    .eq('id', paymentId);
+    .eq('id', paymentId)
+    .eq('status', 'pending')
+    .select('id');
 
   if (error) return { error: error.message };
+  if (!rejectedRows || rejectedRows.length === 0) {
+    return { error: 'This payment has already been processed.' };
+  }
 
   // The DB trigger marks the application's payment as failed. Move it back to
   // "submitted" so it no longer looks like a confirmation is in progress.
@@ -1180,12 +1191,15 @@ export async function reviewAdmissionApplication(
   }
 
   if (action === 'approve') {
+    if (application.status === 'admitted' && application.student_id) {
+      return { success: true, message: 'Application is already admitted.' };
+    }
     if (application.payment_status !== 'paid') {
       return { error: 'The admission fee must be verified before approving the application.' };
     }
     const finalized = await finalizeAdmission(applicationId);
     if (finalized.error) return { error: finalized.error };
-    await admin
+    const { error: approveError } = await admin
       .from('admission_applications')
       .update({
         status: 'admitted',
@@ -1195,26 +1209,32 @@ export async function reviewAdmissionApplication(
         updated_at: now,
       })
       .eq('id', applicationId);
-  } else if (action === 'reject') {
-    await admin
+    if (approveError) return { error: approveError.message };
+  } else if (action === 'reject' || action === 'defer') {
+    if (application.status === 'admitted' || application.student_id) {
+      return {
+        error: 'Admitted applications cannot be rejected or deferred. Delete the admission or update the student record instead.',
+      };
+    }
+    const nextStatus = action === 'reject' ? 'rejected' : 'deferred';
+    const { data: updatedRows, error: reviewError } = await admin
       .from('admission_applications')
       .update({
-        status: 'rejected',
+        status: nextStatus,
         admin_notes: notes?.trim() || application.admin_notes,
         reviewed_at: now,
         updated_at: now,
       })
-      .eq('id', applicationId);
+      .eq('id', applicationId)
+      .is('student_id', null)
+      .neq('status', 'admitted')
+      .select('id');
+    if (reviewError) return { error: reviewError.message };
+    if (!updatedRows || updatedRows.length === 0) {
+      return { error: 'Application status changed. Refresh the page and try again.' };
+    }
   } else {
-    await admin
-      .from('admission_applications')
-      .update({
-        status: 'deferred',
-        admin_notes: notes?.trim() || application.admin_notes,
-        reviewed_at: now,
-        updated_at: now,
-      })
-      .eq('id', applicationId);
+    return { error: 'Unsupported review action.' };
   }
 
   revalidatePath('/dashboard/admissions');

@@ -17,6 +17,7 @@ export default async function DashboardLayout({
   if (!user) redirect('/login');
 
   const role = await getCurrentUserRole();
+  if (!role) redirect('/role-error');
   if (role === 'student') redirect('/student');
 
   const { data: profile } = await supabase
@@ -26,7 +27,7 @@ export default async function DashboardLayout({
     .single();
 
   const userName = profile?.full_name ?? user.email ?? 'User';
-  const userRole = (profile?.role as UserRole | undefined) ?? 'staff';
+  const userRole = (profile?.role as UserRole | undefined) ?? 'student';
 
   return (
     <DashboardShell userName={userName} userRole={userRole}>

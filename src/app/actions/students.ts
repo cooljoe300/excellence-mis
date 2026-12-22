@@ -1,7 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { createAdminClient, findAuthUserByEmail } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import {
   deregisterStudentEnrollmentsAndFees,
@@ -13,6 +13,14 @@ import { logAudit } from '@/lib/audit-logger';
 import { getCurrentUserRole } from '@/lib/auth';
 import { resolveCurrentIntakeId } from '@/lib/intake-assignment';
 import { getRecordingAccessForStudents } from '@/lib/recording-access';
+
+async function requireStudentStaff() {
+  const role = await getCurrentUserRole();
+  if (role !== 'superadmin' && role !== 'admin' && role !== 'staff') {
+    return { error: 'You do not have permission to manage student records.' as string };
+  }
+  return { error: null };
+}
 
 function generateTemporaryPassword(length = 12): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*';
@@ -223,6 +231,8 @@ export async function getStudent(id: string) {
 }
 
 export async function createStudent(formData: FormData) {
+  const guard = await requireStudentStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
   const adminSupabase = createAdminClient();
   const programId = (formData.get('program_id') as string)?.trim();
@@ -257,11 +267,11 @@ export async function createStudent(formData: FormData) {
   }
 
   // Check if auth user already exists with this email
-  const { data: existingUser, error: userCheckError } = await ((adminSupabase as any).auth.admin).listUsers();
-  let existingAuthUser = null;
-  if (!userCheckError && existingUser) {
-    existingAuthUser = existingUser.users.find((u: { email?: string }) => u.email === email);
+  const existingAuthLookup = await findAuthUserByEmail(adminSupabase, email);
+  if (existingAuthLookup.error) {
+    return { error: 'Error checking for existing user: ' + existingAuthLookup.error };
   }
+  const existingAuthUser = existingAuthLookup.user;
 
   let authUserId = existingAuthUser?.id;
   let temporaryPassword = null;
@@ -284,16 +294,19 @@ export async function createStudent(formData: FormData) {
     }
     authUserId = authData.user.id;
 
-    // Create profile with must_change_password = true
-    const { error: profileError } = await supabase
+    // Upsert because the auth trigger may already have created the profile.
+    const { error: profileError } = await adminSupabase
       .from('profiles')
-      .insert({
-        id: authUserId,
-        email: email,
-        full_name: `${firstName} ${lastName}`,
-        role: 'student',
-        must_change_password: true,
-      });
+      .upsert(
+        {
+          id: authUserId,
+          email: email,
+          full_name: `${firstName} ${lastName}`,
+          role: 'student',
+          must_change_password: true,
+        },
+        { onConflict: 'id' }
+      );
 
     if (profileError) {
       // Rollback auth user creation if profile creation fails
@@ -301,32 +314,42 @@ export async function createStudent(formData: FormData) {
       return { error: `Failed to create profile: ${profileError.message}` };
     }
   } else {
-    // If auth user exists, ensure profile has correct role
-    const { data: profile } = await supabase
+    // Never downgrade an existing staff/admin account into a student profile.
+    const { data: profile, error: profileLookupError } = await adminSupabase
       .from('profiles')
       .select('role')
       .eq('id', existingAuthUser.id)
       .maybeSingle();
-    
+
+    if (profileLookupError) {
+      return { error: `Failed to check existing account: ${profileLookupError.message}` };
+    }
+
     if (profile && profile.role !== 'student') {
-      // Update profile role to student
-      await supabase
+      return {
+        error: `The email ${email} already belongs to a ${profile.role} account. Use a different email for the student or update the existing account instead.`,
+      };
+    }
+
+    if (!profile) {
+      const { error: profileCreateError } = await adminSupabase
         .from('profiles')
-        .update({ role: 'student' })
-        .eq('id', existingAuthUser.id);
+        .upsert(
+          {
+            id: existingAuthUser.id,
+            email: email,
+            full_name: `${firstName} ${lastName}`,
+            role: 'student',
+            must_change_password: true,
+          },
+          { onConflict: 'id' }
+        );
+
+      if (profileCreateError) {
+        return { error: `Failed to create profile: ${profileCreateError.message}` };
+      }
     }
-    
-    // Also update auth user metadata
-    const currentMeta = (existingAuthUser.user_metadata ?? {}) as Record<string, unknown>;
-    if (currentMeta.role !== 'student') {
-      await ((adminSupabase as any).auth.admin).updateUserById(existingAuthUser.id, {
-        user_metadata: {
-          ...currentMeta,
-          role: 'student',
-        },
-      });
-    }
-    
+
     authUserId = existingAuthUser.id;
   }
 
@@ -449,16 +472,19 @@ export async function createStudent(formData: FormData) {
 }
 
 export async function updateStudent(id: string, formData: FormData) {
+  const guard = await requireStudentStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
-  const newStatus = formData.get('status') as StudentStatus;
+  const newStatus = (formData.get('status') as StudentStatus) || undefined;
 
   const { data: existing, error: existingError } = await supabase
     .from('students')
-    .select('status, program_id')
+    .select('status, program_id, intake_id')
     .eq('id', id)
     .single();
 
   if (existingError) return { error: existingError.message };
+  const nextStatus = newStatus ?? existing.status;
 
   const requestedProgramId = (formData.get('program_id') as string) || null;
   if (requestedProgramId && requestedProgramId !== existing.program_id) {
@@ -468,10 +494,14 @@ export async function updateStudent(id: string, formData: FormData) {
     };
   }
 
-  const newIntakeId = (formData.get('intake_id') as string) || null;
+  const intakeSubmitted = formData.has('intake_id');
+  const newIntakeId = intakeSubmitted
+    ? ((formData.get('intake_id') as string) || null)
+    : (existing.intake_id ?? null);
+  const enrollmentDate = formData.get('enrollment_date') as string | null;
 
   const becomingRestricted =
-    isRestrictedStudentStatus(newStatus) && !isRestrictedStudentStatus(existing.status);
+    isRestrictedStudentStatus(nextStatus) && !isRestrictedStudentStatus(existing.status);
 
   if (becomingRestricted) {
     const deregistration = await deregisterStudentEnrollmentsAndFees(supabase, id);
@@ -487,9 +517,9 @@ export async function updateStudent(id: string, formData: FormData) {
 
   // Build update object
   const updateData: Record<string, any> = {
-    first_name: formData.get('first_name') as string,
-    last_name: formData.get('last_name') as string,
-    email: formData.get('email') as string,
+    first_name: (formData.get('first_name') as string) ?? '',
+    last_name: (formData.get('last_name') as string) ?? '',
+    email: (formData.get('email') as string) ?? '',
     phone: (formData.get('phone') as string) || null,
     date_of_birth: (formData.get('date_of_birth') as string) || null,
     gender: (formData.get('gender') as string) || null,
@@ -502,9 +532,13 @@ export async function updateStudent(id: string, formData: FormData) {
     // programme changes are intentionally excluded here; they go through the
     // Programme Enrollment workflow.
     intake_id: newIntakeId,
-    status: newStatus,
+    status: nextStatus,
     notes: (formData.get('notes') as string) || null,
   };
+
+  if (formData.has('enrollment_date')) {
+    updateData.enrollment_date = enrollmentDate || null;
+  }
 
   // Add photo URL if uploaded successfully
   if (photoResult.photoUrl) {
@@ -517,42 +551,60 @@ export async function updateStudent(id: string, formData: FormData) {
     .eq('id', id);
   if (error) return { error: error.message };
 
-  // Update student_intakes if intake_id changed
+  // Keep student_intakes in sync with the chosen intake. Migration 058's
+  // trigger handles primary rows for non-null intakes; clearing an intake must
+  // remove stale junction rows explicitly so lists and reports do not keep
+  // showing the old intake.
   if (newIntakeId) {
-    // Check if student already has this intake
+    await supabase
+      .from('student_intakes')
+      .update({ is_primary: false })
+      .eq('student_id', id)
+      .neq('intake_id', newIntakeId);
+
     const { data: existingIntake } = await supabase
       .from('student_intakes')
       .select('id')
       .eq('student_id', id)
       .eq('intake_id', newIntakeId)
       .maybeSingle();
-    
+
+    const junctionDate = enrollmentDate || new Date().toISOString().split('T')[0];
     if (!existingIntake) {
-      // Add new intake
       const { error: intakeInsertError } = await supabase
         .from('student_intakes')
         .insert({
           student_id: id,
           intake_id: newIntakeId,
           is_primary: true,
-          enrollment_date: (formData.get('enrollment_date') as string) || new Date().toISOString().split('T')[0],
-          status: newStatus,
+          enrollment_date: junctionDate,
+          status: nextStatus,
         });
-      
+
       if (intakeInsertError) {
         console.warn('Failed to add student_intakes record:', intakeInsertError.message);
       }
     } else {
-      // Update existing intake status
       const { error: intakeUpdateError } = await supabase
         .from('student_intakes')
-        .update({ status: newStatus })
-        .eq('student_id', id)
-        .eq('intake_id', newIntakeId);
-      
+        .update({
+          is_primary: true,
+          status: nextStatus,
+          ...(enrollmentDate ? { enrollment_date: enrollmentDate } : {}),
+        })
+        .eq('id', existingIntake.id);
+
       if (intakeUpdateError) {
         console.warn('Failed to update student_intakes record:', intakeUpdateError.message);
       }
+    }
+  } else if (intakeSubmitted) {
+    const { error: intakeDeleteError } = await supabase
+      .from('student_intakes')
+      .delete()
+      .eq('student_id', id);
+    if (intakeDeleteError) {
+      console.warn('Failed to clear student_intakes records:', intakeDeleteError.message);
     }
   }
 
@@ -573,11 +625,11 @@ export async function updateStudent(id: string, formData: FormData) {
     entityId: id,
     entityName: `${updateData.first_name} ${updateData.last_name}`,
     previousValue: { status: existing.status },
-    newValue: { status: newStatus },
-    details: newStatus !== existing.status ? `Status changed from ${existing.status} to ${newStatus}` : 'Student details updated',
+    newValue: { status: nextStatus },
+    details: nextStatus !== existing.status ? `Status changed from ${existing.status} to ${nextStatus}` : 'Student details updated',
   });
 
-  return { success: true };
+  return { success: true, id };
 }
 
 /**
@@ -586,6 +638,8 @@ export async function updateStudent(id: string, formData: FormData) {
  * reports and the student list stay consistent.
  */
 export async function updateStudentIntake(studentId: string, intakeId: string | null) {
+  const guard = await requireStudentStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
 
   const { data: student, error: studentError } = await supabase
@@ -598,6 +652,15 @@ export async function updateStudentIntake(studentId: string, intakeId: string | 
 
   const nextIntakeId = intakeId || null;
   if ((student.intake_id ?? null) === nextIntakeId) {
+    if (!nextIntakeId) {
+      const { error: clearError } = await supabase
+        .from('student_intakes')
+        .delete()
+        .eq('student_id', studentId);
+      if (clearError) {
+        return { error: `Intake history could not be cleared: ${clearError.message}` };
+      }
+    }
     return { success: true };
   }
 
@@ -627,6 +690,16 @@ export async function updateStudentIntake(studentId: string, intakeId: string | 
 
     if (junctionError) {
       return { error: `Intake saved, but the intake history was not updated: ${junctionError.message}` };
+    }
+  } else {
+    // Clearing the intake must remove stale history rows; otherwise intake
+    // filters and reports keep showing the old intake.
+    const { error: clearError } = await supabase
+      .from('student_intakes')
+      .delete()
+      .eq('student_id', studentId);
+    if (clearError) {
+      return { error: `Intake cleared, but the intake history was not updated: ${clearError.message}` };
     }
   }
 
@@ -659,6 +732,8 @@ export async function updateStudentIntake(studentId: string, intakeId: string | 
 }
 
 export async function deleteStudent(id: string) {
+  const guard = await requireStudentStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
 
   // Get student details before deletion for audit log
@@ -960,6 +1035,8 @@ export async function deleteStudentsCompletely(ids: string[], confirmation: stri
 }
 
 export async function generateStudentLoginDetails(studentId: string) {
+  const guard = await requireStudentStaff();
+  if (guard.error) return { error: guard.error };
   const supabase = await createClient();
   const admin = createAdminClient();
 

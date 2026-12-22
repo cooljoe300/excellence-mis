@@ -169,10 +169,12 @@ function MarkAsPaidModal({
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input 
           name="amount_paid" 
-          label="Amount Paid (KES)" 
+          label="Amount Received Now (KES)" 
           type="number" 
           step="0.01" 
-          defaultValue={fee.amount}
+          min="0.01"
+          max={balance > 0 ? balance : undefined}
+          defaultValue={balance > 0 ? balance : fee.amount}
           required
         />
         <Select

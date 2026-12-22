@@ -51,6 +51,7 @@ export function StudentMyLearningClient({ student }: { student: Student }) {
   const [expandedUnits, setExpandedUnits] = useState<Set<string>>(new Set());
   const [highlightedLessonId, setHighlightedLessonId] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<{ field: string; lessonId: string } | null>(null);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -177,9 +178,15 @@ export function StudentMyLearningClient({ student }: { student: Student }) {
       return;
     }
     if (!url) return;
+    setPlaybackError(null);
+    window.open(url, '_blank', 'noopener,noreferrer');
     if (lesson.class_type === 'recorded' && student.id) {
       trackRecordedClassView(lesson.id)
-        .then(() => {
+        .then((result) => {
+          if (!result?.success) {
+            setPlaybackError(result?.error || 'Unable to record this class view. Please refresh and try again.');
+            return;
+          }
           setData(prev => {
             if (!prev) return prev;
             return {
@@ -195,9 +202,11 @@ export function StudentMyLearningClient({ student }: { student: Student }) {
             };
           });
         })
-        .catch(err => console.error('Failed to track view:', err));
+        .catch(err => {
+          console.error('Failed to track view:', err);
+          setPlaybackError('Unable to record this class view. Please try again.');
+        });
     }
-    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   function openMaterial(activity: LmsLearningActivity) {
@@ -448,6 +457,20 @@ export function StudentMyLearningClient({ student }: { student: Student }) {
               Join Live Class
             </Button>
           </div>
+        </div>
+      )}
+
+      {/* Playback / view tracking error */}
+      {playbackError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-start justify-between gap-3">
+          <span>{playbackError}</span>
+          <button
+            type="button"
+            onClick={() => setPlaybackError(null)}
+            className="shrink-0 text-xs font-medium underline"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -719,6 +742,27 @@ export function StudentMyLearningClient({ student }: { student: Student }) {
                                                     </span>
                                                   )}
                                                 </div>
+                                                {lesson.passcode && !locked && (
+                                                  <div className="mt-3 flex items-center justify-between gap-2 max-w-xs rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2">
+                                                    <div className="min-w-0">
+                                                      <div className="text-xs text-slate-500">Recording Passcode</div>
+                                                      <div className="font-mono text-sm text-slate-900 truncate">
+                                                        {lesson.passcode}
+                                                      </div>
+                                                    </div>
+                                                    <Button
+                                                      variant="ghost"
+                                                      size="sm"
+                                                      onClick={() => copyToClipboard(lesson.passcode, 'passcode', lesson.id)}
+                                                    >
+                                                      {isFieldCopied('passcode', lesson.id) ? (
+                                                        <span className="text-green-600">✓ Copied</span>
+                                                      ) : (
+                                                        <><Copy className="h-4 w-4 mr-1" />Copy</>
+                                                      )}
+                                                    </Button>
+                                                  </div>
+                                                )}
                                               </div>
                                               {locked ? (
                                                 <a href="/student/fees" className="shrink-0 w-full sm:w-auto">

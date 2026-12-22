@@ -28,8 +28,14 @@ export default function UserRolesPage() {
         return;
       }
 
-      // Get user role from metadata or profile
-      const role = user.user_metadata?.role;
+      // Always authorize from the database profile role.
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      const role = profile?.role;
       if (role !== 'superadmin' && role !== 'admin') {
         redirect('/dashboard');
         return;

@@ -2,6 +2,7 @@
 
 import { after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
 import {
   getCurrentAcademicTermId,
@@ -18,6 +19,7 @@ import {
 } from '@/lib/enrollment-fees';
 import { adjustFeesForDroppedEnrollments } from '@/lib/student-deregistration-fees';
 import { logAudit } from '@/lib/audit-logger';
+import { findAndLinkStudentByVerifiedEmail } from '@/lib/student-email-link';
 
 export interface UnitOption {
   id: string;
@@ -61,30 +63,17 @@ export async function getMyUnitEnrollmentData() {
     student = studentByProfile;
   }
 
-  // Fallback: Try to find student by email (for admin-registered students)
-  if (!student && user.email) {
-    const { data: studentByEmail, error: emailError } = await supabase
-      .from('students')
-      .select('id, program_id, program:programs(id, name, code), profile_id')
-      .eq('email', user.email)
-      .maybeSingle();
+  // Fallback: Try to find an admin-registered student by verified email.
+  if (!student) {
+    const linked = await findAndLinkStudentByVerifiedEmail(
+      user,
+      'id, program_id, program:programs(id, name, code), profile_id'
+    );
 
-    if (emailError) {
-      studentError = emailError;
+    if (linked.error) {
+      studentError = { message: linked.error };
     } else {
-      student = studentByEmail;
-    }
-
-    // Link the profile_id to the user for future queries
-    if (student && !student.profile_id) {
-      const { error: updateError } = await supabase
-        .from('students')
-        .update({ profile_id: user.id })
-        .eq('id', student.id);
-      
-      if (updateError) {
-        console.error('Failed to link student profile:', updateError);
-      }
+      student = linked.data;
     }
   }
 
@@ -187,18 +176,17 @@ export async function enrollMyUnits(courseIds: string[]) {
     student = studentByProfile;
   }
 
-  // Fallback: Try to find student by email (for admin-registered students)
-  if (!student && user.email) {
-    const { data: studentByEmail, error: emailError } = await supabase
-      .from('students')
-      .select('id, program_id, first_name, last_name, profile_id')
-      .eq('email', user.email)
-      .maybeSingle();
+  // Fallback: Try to find an admin-registered student by verified email.
+  if (!student) {
+    const linked = await findAndLinkStudentByVerifiedEmail(
+      user,
+      'id, program_id, first_name, last_name, profile_id'
+    );
 
-    if (emailError) {
-      studentError = emailError;
+    if (linked.error) {
+      studentError = { message: linked.error };
     } else {
-      student = studentByEmail;
+      student = linked.data;
     }
   }
 
@@ -287,9 +275,14 @@ export async function enrollMyUnits(courseIds: string[]) {
     (deregisteredEnrollments ?? []).map((e) => e.course_id as string)
   );
   
+  // Student sessions have no UPDATE policy on enrollments, fee_payments or
+  // fee_payment_items. Perform the validated writes with the server client so
+  // reactivating a deregistered unit and re-billing update reliably.
+  const admin = createAdminClient();
+
   // Reactivate deregistered enrollments instead of creating new ones
   if (reactivatedIds.size > 0) {
-    const { error: reactivateError } = await supabase
+    const { error: reactivateError } = await admin
       .from('enrollments')
       .update({
         status: 'active',
@@ -308,7 +301,7 @@ export async function enrollMyUnits(courseIds: string[]) {
   const trulyNew = toAdd.filter((id) => !reactivatedIds.has(id));
   
   if (trulyNew.length > 0) {
-    const { error: insertError } = await supabase.from('enrollments').insert(
+    const { error: insertError } = await admin.from('enrollments').insert(
       trulyNew.map((courseId) => ({
         student_id: student.id,
         term_id: termId,
@@ -327,7 +320,7 @@ export async function enrollMyUnits(courseIds: string[]) {
   }
 
   const unbilledEnrollments = await getUnbilledEnrollmentsForCourses(
-    supabase,
+    admin,
     student.id,
     termId,
     normalized
@@ -337,7 +330,7 @@ export async function enrollMyUnits(courseIds: string[]) {
   let totalFee = 0;
 
   if (unbilledEnrollments.length > 0) {
-    const invoiceResult = await createFeeInvoiceForEnrollments(supabase, {
+    const invoiceResult = await createFeeInvoiceForEnrollments(admin, {
       studentId: student.id,
       termId,
       enrollments: unbilledEnrollments,
@@ -456,18 +449,17 @@ export async function deregisterMyUnit(courseId: string) {
     student = studentByProfile;
   }
 
-  // Fallback: Try to find student by email
-  if (!student && user.email) {
-    const { data: studentByEmail, error: emailError } = await supabase
-      .from('students')
-      .select('id, first_name, last_name, status')
-      .eq('email', user.email)
-      .maybeSingle();
+  // Fallback: Try to find an admin-registered student by verified email.
+  if (!student) {
+    const linked = await findAndLinkStudentByVerifiedEmail(
+      user,
+      'id, first_name, last_name, status'
+    );
 
-    if (emailError) {
-      studentError = emailError;
+    if (linked.error) {
+      studentError = { message: linked.error };
     } else {
-      student = studentByEmail;
+      student = linked.data;
     }
   }
 
@@ -502,10 +494,11 @@ export async function deregisterMyUnit(courseId: string) {
 
   // Get current user ID for tracking
   const currentUserId = user?.id;
+  const admin = createAdminClient();
 
   // Adjust fees before deregistering
   const feeResult = await adjustFeesForDroppedEnrollments(
-    supabase,
+    admin,
     [enrollment.id as string],
     currentUserId,
     'Student self-deregistration'
@@ -513,7 +506,7 @@ export async function deregisterMyUnit(courseId: string) {
   if ('error' in feeResult) return { error: feeResult.error };
 
   // Mark enrollment as deregistered
-  const { error: updateError } = await supabase
+  const { error: updateError } = await admin
     .from('enrollments')
     .update({
       status: 'deregistered',

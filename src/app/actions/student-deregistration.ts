@@ -18,6 +18,15 @@ import type {
 } from '@/lib/types';
 import { logAudit } from '@/lib/audit-logger';
 import { notifyApprovers } from '@/lib/approval-notifications';
+import { getCurrentUserRole } from '@/lib/auth';
+
+async function requireDeregistrationStaff() {
+  const role = await getCurrentUserRole();
+  if (role !== 'superadmin' && role !== 'admin' && role !== 'staff') {
+    return { error: 'Only college staff can review deregistration requests.' as string };
+  }
+  return { error: null };
+}
 
 export interface EnrolledUnitForDeregistration {
   courseId: string;
@@ -276,6 +285,9 @@ export async function cancelMyDeregistrationRequest(requestId: string) {
 }
 
 export async function getPendingDeregistrationRequests() {
+  const guard = await requireDeregistrationStaff();
+  if (guard.error) return [];
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('student_deregistration_requests')
@@ -304,6 +316,9 @@ async function getCourseLabels(
 }
 
 export async function approveDeregistrationRequest(requestId: string, reviewNotes?: string) {
+  const guard = await requireDeregistrationStaff();
+  if (guard.error) return { error: guard.error };
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -445,6 +460,9 @@ export async function approveDeregistrationRequest(requestId: string, reviewNote
 }
 
 export async function rejectDeregistrationRequest(requestId: string, reviewNotes?: string) {
+  const guard = await requireDeregistrationStaff();
+  if (guard.error) return { error: guard.error };
+
   const supabase = await createClient();
   const {
     data: { user },

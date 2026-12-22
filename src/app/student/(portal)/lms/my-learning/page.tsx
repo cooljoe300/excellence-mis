@@ -1,6 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
-import { getRoleFromMetadata } from '@/lib/auth';
 import { StudentMyLearningClient } from '@/components/lms/student-my-learning-client';
 import type { Student } from '@/lib/types';
 import { logAudit } from '@/lib/audit-logger';
@@ -13,8 +12,12 @@ export default async function StudentMyLearningPage() {
 
   if (!user) redirect('/login');
 
-  const metaRole = getRoleFromMetadata(user.user_metadata);
-  if (metaRole && metaRole !== 'student') redirect('/dashboard');
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+  if (profile?.role && profile.role !== 'student') redirect('/dashboard');
 
   // Get student data
   const { data: student } = await supabase
