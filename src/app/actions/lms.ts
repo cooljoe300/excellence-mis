@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { getCurrentAcademicTermId } from '@/app/actions/enrollments';
 import type { LmsLearningActivity, Course, OnlineLesson } from '@/lib/types';
 import {
   getRecordingAccessForStudent,
@@ -290,6 +291,39 @@ export async function deleteLearningActivity(activityId: string) {
   return { success: true };
 }
 
+// Students only see online content for units they registered in the current
+// semester (active enrollments in the current academic term).
+async function getCurrentSemesterCourseIds(
+  supabase: SupabaseServerClient,
+  studentId: string,
+): Promise<string[]> {
+  const termId = await getCurrentAcademicTermId();
+  if (!termId) return [];
+
+  const { data, error } = await supabase
+    .from('enrollments')
+    .select('course_id')
+    .eq('student_id', studentId)
+    .eq('term_id', termId)
+    .eq('status', 'active');
+
+  if (error) {
+    console.error('Error fetching current semester enrollments:', error);
+    return [];
+  }
+
+  return Array.from(new Set((data ?? []).map((row) => row.course_id as string)));
+}
+
+async function isCourseInCurrentSemester(
+  supabase: SupabaseServerClient,
+  studentId: string,
+  courseId: string,
+): Promise<boolean> {
+  const courseIds = await getCurrentSemesterCourseIds(supabase, studentId);
+  return courseIds.includes(courseId);
+}
+
 export async function getStudentLearningActivities() {
   const supabase = await createClient();
   
@@ -304,23 +338,10 @@ export async function getStudentLearningActivities() {
   const studentId = await getStudentIdForUser(supabase, user.id);
   if (!studentId) return [];
 
-  // Get active enrollments
-  const { data: enrollments, error: enrollmentError } = await supabase
-    .from('enrollments')
-    .select('course_id, course:courses(*)')
-    .eq('student_id', studentId)
-    .eq('status', 'active');
-
-  if (enrollmentError) {
-    console.error('Error fetching enrollments:', enrollmentError);
+  const courseIds = await getCurrentSemesterCourseIds(supabase, studentId);
+  if (courseIds.length === 0) {
     return [];
   }
-
-  if (!enrollments || enrollments.length === 0) {
-    return [];
-  }
-
-  const courseIds = enrollments.map(e => e.course_id);
 
   // Get active learning activities for enrolled courses
   const { data: activities, error: activitiesError } = await supabase
@@ -355,15 +376,7 @@ export async function getStudentLearningActivitiesByCourse(courseId: string) {
   const studentId = await getStudentIdForUser(supabase, user.id);
   if (!studentId) return [];
 
-  const { data: enrollment, error: enrollmentError } = await supabase
-    .from('enrollments')
-    .select('id')
-    .eq('student_id', studentId)
-    .eq('course_id', courseId)
-    .eq('status', 'active')
-    .single();
-
-  if (enrollmentError || !enrollment) {
+  if (!(await isCourseInCurrentSemester(supabase, studentId, courseId))) {
     return [];
   }
 
@@ -1020,7 +1033,23 @@ export async function trackRecordedClassView(lessonId: string) {
   }
 
   const { studentId } = await assertRecordingAccess(supabase, user.id);
-  
+
+  const { data: lesson } = await supabase
+    .from('online_lessons')
+    .select('course_id, is_published')
+    .eq('id', lessonId)
+    .maybeSingle();
+
+  if (
+    !lesson?.is_published ||
+    !(await isCourseInCurrentSemester(supabase, studentId, lesson.course_id as string))
+  ) {
+    return {
+      success: false,
+      error: 'You can only access classes for units registered in your current semester.',
+    };
+  }
+
   const { data, error } = await supabase
     .from('recorded_class_views')
     .insert({
@@ -1116,6 +1145,8 @@ export async function getStudentOnlineLessons() {
   if (!authenticatedStudentId) return [];
 
   const access = await getRecordingAccessForStudent(supabase, authenticatedStudentId);
+  const courseIds = await getCurrentSemesterCourseIds(supabase, authenticatedStudentId);
+  if (courseIds.length === 0) return [];
 
   const { data, error } = await supabase
     .from('online_lessons')
@@ -1124,6 +1155,7 @@ export async function getStudentOnlineLessons() {
       course:courses(*),
       program:programs(*)
     `)
+    .in('course_id', courseIds)
     .eq('is_published', true)
     .order('scheduled_date', { ascending: true })
     .order('start_time', { ascending: true })
@@ -1134,21 +1166,7 @@ export async function getStudentOnlineLessons() {
     return [];
   }
 
-  // Filter by enrollment (RLS handles this, but we double-check for safety)
-  const { data: enrollments } = await supabase
-    .from('enrollments')
-    .select('course_id')
-    .eq('student_id', authenticatedStudentId)
-    .eq('status', 'active');
-
-  if (!enrollments) {
-    return [];
-  }
-
-  const enrolledCourseIds = enrollments.map(e => e.course_id);
-  return (data as OnlineLesson[])
-    .filter(lesson => enrolledCourseIds.includes(lesson.course_id))
-    .map(lesson => applyRecordingAccess(lesson, access));
+  return (data as OnlineLesson[]).map(lesson => applyRecordingAccess(lesson, access));
 }
 
 export async function getStudentOnlineLessonsByCourse(courseId: string) {
@@ -1167,16 +1185,8 @@ export async function getStudentOnlineLessonsByCourse(courseId: string) {
 
   const access = await getRecordingAccessForStudent(supabase, studentId);
   
-  // Verify enrollment
-  const { data: enrollment } = await supabase
-    .from('enrollments')
-    .select('id')
-    .eq('student_id', studentId)
-    .eq('course_id', courseId)
-    .eq('status', 'active')
-    .single();
-
-  if (!enrollment) {
+  // Verify the unit is registered in the student's current semester
+  if (!(await isCourseInCurrentSemester(supabase, studentId, courseId))) {
     return [];
   }
 
@@ -1252,38 +1262,6 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
   }
 
   const recordingAccess = await getRecordingAccessForStudent(supabase, studentId);
-
-  // 1. Enrollments (completed wins over active when a unit has rows for multiple terms)
-  const { data: enrollments, error: enrollmentError } = await supabase
-    .from('enrollments')
-    .select('course_id, status, course:courses(*, program:programs(*))')
-    .eq('student_id', studentId)
-    .in('status', ['active', 'completed']);
-
-  if (enrollmentError) {
-    console.error('Error fetching enrollments:', enrollmentError);
-    return {
-      programs: [],
-      totalUnits: 0,
-      totalCompletedUnits: 0,
-      totalRecorded: 0,
-      totalViewed: 0,
-      recordingAccess,
-    };
-  }
-
-  const unitMap = new Map<string, { course: Course; status: 'active' | 'completed' }>();
-  for (const row of enrollments ?? []) {
-    const course = (Array.isArray(row.course) ? row.course[0] : row.course) as Course | null;
-    if (!course) continue;
-    const status = row.status === 'completed' ? 'completed' : 'active';
-    const existing = unitMap.get(row.course_id);
-    if (!existing || (status === 'completed' && existing.status !== 'completed')) {
-      unitMap.set(row.course_id, { course, status });
-    }
-  }
-
-  const courseIds = Array.from(unitMap.keys());
   const empty: StudentLearningData = {
     programs: [],
     totalUnits: 0,
@@ -1292,6 +1270,31 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
     totalViewed: 0,
     recordingAccess,
   };
+
+  // 1. Only units registered in the current semester (current academic term)
+  const termId = await getCurrentAcademicTermId();
+  if (!termId) return empty;
+
+  const { data: enrollments, error: enrollmentError } = await supabase
+    .from('enrollments')
+    .select('course_id, status, course:courses(*, program:programs(*))')
+    .eq('student_id', studentId)
+    .eq('term_id', termId)
+    .eq('status', 'active');
+
+  if (enrollmentError) {
+    console.error('Error fetching enrollments:', enrollmentError);
+    return empty;
+  }
+
+  const unitMap = new Map<string, { course: Course; status: 'active' | 'completed' }>();
+  for (const row of enrollments ?? []) {
+    const course = (Array.isArray(row.course) ? row.course[0] : row.course) as Course | null;
+    if (!course) continue;
+    unitMap.set(row.course_id, { course, status: 'active' });
+  }
+
+  const courseIds = Array.from(unitMap.keys());
   if (courseIds.length === 0) return empty;
 
   // 2-4. Lessons, activities, and this student's recorded-class views.
