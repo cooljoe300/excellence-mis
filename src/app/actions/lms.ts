@@ -955,6 +955,94 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
   return { success: true, data };
 }
 
+export async function changeRecordedLessonIntake(lessonId: string, intakeId: string) {
+  const supabase = await createClient();
+
+  if (!(await isStaffUser(supabase))) {
+    return { success: false, error: 'Unauthorized' };
+  }
+
+  const targetIntakeId = intakeId.trim();
+  if (!targetIntakeId) {
+    return { success: false, error: 'Intake is required' };
+  }
+
+  const { data: intake, error: intakeError } = await supabase
+    .from('intakes')
+    .select('id')
+    .eq('id', targetIntakeId)
+    .maybeSingle();
+
+  if (intakeError) {
+    console.error('Error validating intake:', intakeError);
+    return { success: false, error: 'Failed to load intake' };
+  }
+
+  if (!intake) {
+    return { success: false, error: 'Selected intake was not found' };
+  }
+
+  const { data: lesson, error: lessonError } = await supabase
+    .from('online_lessons')
+    .select('id, course_id, program_id, class_type, intake_id')
+    .eq('id', lessonId)
+    .single();
+
+  if (lessonError || !lesson) {
+    console.error('Error loading recorded class:', lessonError);
+    return { success: false, error: 'Recorded class not found' };
+  }
+
+  if (lesson.class_type !== 'recorded') {
+    return { success: false, error: 'Only recorded classes can be moved between intakes' };
+  }
+
+  if (lesson.intake_id === targetIntakeId) {
+    return { success: true, data: lesson };
+  }
+
+  // Place the class at the end of its unit's manual order in the new intake.
+  let lastQuery = supabase
+    .from('online_lessons')
+    .select('display_order')
+    .eq('class_type', 'recorded')
+    .eq('intake_id', targetIntakeId)
+    .neq('id', lessonId)
+    .order('display_order', { ascending: false })
+    .limit(1);
+
+  if (lesson.course_id) {
+    lastQuery = lastQuery.eq('course_id', lesson.course_id);
+  } else if (lesson.program_id) {
+    lastQuery = lastQuery.is('course_id', null).eq('program_id', lesson.program_id);
+  } else {
+    lastQuery = lastQuery.is('course_id', null).is('program_id', null);
+  }
+
+  const { data: lastOrdered, error: orderError } = await lastQuery.maybeSingle();
+
+  if (orderError) {
+    console.error('Error loading intake ordering:', orderError);
+    return { success: false, error: 'Failed to order recorded classes in the selected intake' };
+  }
+
+  const displayOrder = (lastOrdered?.display_order ?? 0) + 1;
+
+  const { data, error } = await supabase
+    .from('online_lessons')
+    .update({ intake_id: targetIntakeId, display_order: displayOrder })
+    .eq('id', lessonId)
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Error changing recorded class intake:', error);
+    return { success: false, error: error.message };
+  }
+
+  return { success: true, data };
+}
+
 export type RecordedClassMoveDirection = 'top' | 'up' | 'down';
 
 // Persists a manual reorder for one recorded class within its unit.

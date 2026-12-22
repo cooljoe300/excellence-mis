@@ -13,6 +13,7 @@ import {
   getRecordedClassesHierarchy,
   createOnlineLesson,
   updateOnlineLesson,
+  changeRecordedLessonIntake,
   deleteOnlineLesson,
   moveRecordedLesson,
   type RecordedClassMoveDirection,
@@ -80,6 +81,53 @@ function lessonIntakeLabel(lesson: RecordedClassLesson): string {
   return lesson.intake?.name || lesson.intake?.code || 'No intake';
 }
 
+function LessonIntakeSelect({
+  lesson,
+  intakes,
+  disabled,
+  onChange,
+}: {
+  lesson: RecordedClassLesson;
+  intakes: Intake[];
+  disabled: boolean;
+  onChange: (intakeId: string) => void;
+}) {
+  const [selected, setSelected] = useState(lesson.intake_id || '');
+
+  useEffect(() => {
+    if (!disabled) {
+      setSelected(lesson.intake_id || '');
+    }
+  }, [disabled, lesson.intake_id]);
+
+  const missingIntake =
+    !!lesson.intake_id && !intakes.some(intake => intake.id === lesson.intake_id);
+
+  return (
+    <select
+      aria-label={`Change intake for ${lesson.title}`}
+      value={selected}
+      onChange={(e) => {
+        const nextIntakeId = e.target.value;
+        setSelected(nextIntakeId);
+        onChange(nextIntakeId);
+      }}
+      disabled={disabled}
+      className="w-full min-w-[9rem] max-w-[14rem] rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-950 disabled:cursor-wait disabled:bg-slate-100"
+    >
+      {!lesson.intake_id && <option value="">No intake</option>}
+      {missingIntake && (
+        <option value={lesson.intake_id as string}>{lessonIntakeLabel(lesson)}</option>
+      )}
+      {intakes.map(intake => (
+        <option key={intake.id} value={intake.id}>
+          {intake.name}{intake.is_current ? ' (Current)' : ''}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function AdminOnlineClassesClient() {
   const { success, error: toastError } = useToast();
   const [programs, setPrograms] = useState<Program[]>([]);
@@ -100,6 +148,7 @@ export function AdminOnlineClassesClient() {
   const [filterStatus, setFilterStatus] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortBy>('custom');
   const [movingLessonId, setMovingLessonId] = useState<string | null>(null);
+  const [changingIntakeLessonId, setChangingIntakeLessonId] = useState<string | null>(null);
   const [expandedPrograms, setExpandedPrograms] = useState<Set<string>>(new Set());
   const [expandedUnits, setExpandedUnits] = useState<Set<string>>(new Set());
   const initialExpansionDone = useRef(false);
@@ -175,6 +224,25 @@ export function AdminOnlineClassesClient() {
       toastError('Failed to load recorded classes');
     } finally {
       if (showSpinner) setLoading(false);
+    }
+  }
+
+  async function handleIntakeChange(lesson: RecordedClassLesson, intakeId: string) {
+    if (!intakeId || intakeId === lesson.intake_id || changingIntakeLessonId) return;
+    setChangingIntakeLessonId(lesson.id);
+    try {
+      const result = await changeRecordedLessonIntake(lesson.id, intakeId);
+      if (result.success) {
+        success(`Intake updated for ${lesson.title}`);
+        await loadHierarchy(false);
+      } else {
+        toastError(result.error || 'Failed to change intake');
+      }
+    } catch (error) {
+      console.error('Error changing recorded class intake:', error);
+      toastError('An error occurred while changing intake');
+    } finally {
+      setChangingIntakeLessonId(null);
     }
   }
 
@@ -707,6 +775,7 @@ export function AdminOnlineClassesClient() {
                                       <TableHead className="w-12 text-center">#</TableHead>
                                       <TableHead>Class</TableHead>
                                       <TableHead>Type</TableHead>
+                                      <TableHead>Intake</TableHead>
                                       <TableHead>Views</TableHead>
                                       <TableHead>Unique Viewers</TableHead>
                                       <TableHead>Status</TableHead>
@@ -728,9 +797,19 @@ export function AdminOnlineClassesClient() {
                                           )}
                                         </TableCell>
                                         <TableCell>
-                                          <div className="flex flex-wrap items-center gap-1.5">
-                                            <Badge variant="secondary">RECORDED</Badge>
-                                            <Badge variant="outline">Intake: {lessonIntakeLabel(lesson)}</Badge>
+                                          <Badge variant="secondary">RECORDED</Badge>
+                                        </TableCell>
+                                        <TableCell>
+                                          <div className="flex items-center gap-2">
+                                            <LessonIntakeSelect
+                                              lesson={lesson}
+                                              intakes={intakes}
+                                              disabled={changingIntakeLessonId === lesson.id}
+                                              onChange={(intakeId) => handleIntakeChange(lesson, intakeId)}
+                                            />
+                                            {changingIntakeLessonId === lesson.id && (
+                                              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" />
+                                            )}
                                           </div>
                                         </TableCell>
                                         <TableCell>
@@ -841,11 +920,22 @@ export function AdminOnlineClassesClient() {
                                         )}
                                         <div className="flex items-center gap-2 flex-wrap mt-1.5">
                                           <Badge variant="secondary" className="text-xs">RECORDED</Badge>
-                                          <Badge variant="outline" className="text-xs">Intake: {lessonIntakeLabel(lesson)}</Badge>
                                           {lesson.is_published ? (
                                             <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 text-xs">Published</Badge>
                                           ) : (
                                             <Badge variant="outline" className="text-xs">Draft</Badge>
+                                          )}
+                                        </div>
+                                        <div className="flex items-center gap-2 mt-1.5">
+                                          <span className="text-xs font-medium text-slate-500">Intake</span>
+                                          <LessonIntakeSelect
+                                            lesson={lesson}
+                                            intakes={intakes}
+                                            disabled={changingIntakeLessonId === lesson.id}
+                                            onChange={(intakeId) => handleIntakeChange(lesson, intakeId)}
+                                          />
+                                          {changingIntakeLessonId === lesson.id && (
+                                            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" />
                                           )}
                                         </div>
                                         <div className="flex items-center gap-4 mt-1.5 text-xs text-slate-600">
