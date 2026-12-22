@@ -42,6 +42,8 @@ function sortLessons(lessons: RecordedClassLesson[], sortBy: SortBy): RecordedCl
   switch (sortBy) {
     case 'custom':
       sorted.sort((a, b) => {
+        const bySemester = (a.semester ?? 1) - (b.semester ?? 1);
+        if (bySemester !== 0) return bySemester;
         const byOrder = (a.display_order ?? 0) - (b.display_order ?? 0);
         if (byOrder !== 0) return byOrder;
         return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
@@ -100,6 +102,7 @@ export function AdminOnlineClassesClient() {
     zoom_meeting_id: '',
     passcode: '',
     class_type: 'recorded' as 'live' | 'recorded',
+    semester: '1',
     is_published: true,
   });
 
@@ -201,6 +204,7 @@ export function AdminOnlineClassesClient() {
     formDataObj.append('zoom_meeting_id', formData.zoom_meeting_id);
     formDataObj.append('passcode', formData.passcode);
     formDataObj.append('class_type', formData.class_type);
+    formDataObj.append('semester', formData.semester);
     formDataObj.append('is_published', formData.is_published.toString());
 
     try {
@@ -268,6 +272,7 @@ export function AdminOnlineClassesClient() {
       zoom_meeting_id: lesson.zoom_meeting_id || '',
       passcode: lesson.passcode || '',
       class_type: lesson.class_type || 'recorded',
+      semester: String(lesson.semester ?? 1),
       is_published: lesson.is_published,
     });
     setShowForm(true);
@@ -290,6 +295,7 @@ export function AdminOnlineClassesClient() {
       zoom_meeting_id: '',
       passcode: '',
       class_type: 'recorded',
+      semester: '1',
       is_published: true,
     });
   }
@@ -341,6 +347,7 @@ export function AdminOnlineClassesClient() {
                   unit.name,
                   lesson.title,
                   lesson.topic || '',
+                  `Semester ${lesson.semester ?? 1}`,
                 ].join(' ').toLowerCase();
                 if (!haystack.includes(query)) return false;
               }
@@ -667,7 +674,10 @@ export function AdminOnlineClassesClient() {
                                           )}
                                         </TableCell>
                                         <TableCell>
-                                          <Badge variant="secondary">RECORDED</Badge>
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            <Badge variant="secondary">RECORDED</Badge>
+                                            <Badge variant="outline">Semester {lesson.semester ?? 1}</Badge>
+                                          </div>
                                         </TableCell>
                                         <TableCell>
                                           <span className="flex items-center gap-1.5 text-sm text-slate-600">
@@ -777,6 +787,7 @@ export function AdminOnlineClassesClient() {
                                         )}
                                         <div className="flex items-center gap-2 flex-wrap mt-1.5">
                                           <Badge variant="secondary" className="text-xs">RECORDED</Badge>
+                                          <Badge variant="outline" className="text-xs">Semester {lesson.semester ?? 1}</Badge>
                                           {lesson.is_published ? (
                                             <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 text-xs">Published</Badge>
                                           ) : (
@@ -921,6 +932,28 @@ export function AdminOnlineClassesClient() {
             {!selectedProgramId && (
               <p className="text-xs text-slate-500 mt-1">Select a programme to see available units</p>
             )}
+          </div>
+
+          <div>
+            <label htmlFor="semester" className="block text-sm font-medium text-slate-700 mb-1">
+              Semester <span className="text-red-600">*</span>
+            </label>
+            <select
+              id="semester"
+              required
+              value={formData.semester}
+              onChange={(e) => setFormData(prev => ({ ...prev, semester: e.target.value }))}
+              className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-950"
+            >
+              {Array.from({ length: 12 }, (_, index) => index + 1).map((semester) => (
+                <option key={semester} value={String(semester)}>
+                  Semester {semester}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-500 mt-1">
+              Students only see this class when they are in this semester.
+            </p>
           </div>
 
           <div>
@@ -1101,10 +1134,11 @@ export function AdminOnlineClassesClient() {
                 <p className="text-slate-900 mt-1 break-words">{previewLesson.description}</p>
               </div>
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant={previewLesson.class_type === 'recorded' ? 'secondary' : 'default'}>
                 {previewLesson.class_type === 'recorded' ? 'RECORDED CLASS' : 'LIVE CLASS'}
               </Badge>
+              <Badge variant="outline">Semester {previewLesson.semester ?? 1}</Badge>
             </div>
             {(() => {
               const passcode = previewLesson.passcode;

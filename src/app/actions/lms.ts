@@ -324,6 +324,28 @@ async function isCourseInCurrentSemester(
   return courseIds.includes(courseId);
 }
 
+async function getStudentCurrentSemester(
+  supabase: SupabaseServerClient,
+  studentId: string,
+): Promise<number> {
+  const { data } = await supabase
+    .from('students')
+    .select('current_semester')
+    .eq('id', studentId)
+    .maybeSingle();
+
+  const semester = Number(data?.current_semester ?? 1);
+  return Number.isFinite(semester) && semester > 0 ? semester : 1;
+}
+
+function lessonMatchesStudentSemester(
+  lesson: Pick<OnlineLesson, 'semester'>,
+  currentSemester: number,
+): boolean {
+  if (lesson.semester == null) return true;
+  return Number(lesson.semester) === currentSemester;
+}
+
 export async function getStudentLearningActivities() {
   const supabase = await createClient();
   
@@ -669,7 +691,13 @@ export async function createOnlineLesson(formData: FormData) {
   const zoomMeetingId = formData.get('zoom_meeting_id') as string | null;
   const passcode = formData.get('passcode') as string | null;
   const classType = formData.get('class_type') as 'live' | 'recorded' | null;
+  const semesterValue = formData.get('semester');
+  const semester = semesterValue ? Number(semesterValue) : 1;
   const isPublished = formData.get('is_published') === 'true';
+
+  if (!Number.isInteger(semester) || semester < 1) {
+    return { success: false, error: 'Semester must be a positive whole number' };
+  }
 
   // Get program_id and unit_name from the selected course (source of truth),
   // falling back to the explicitly selected programme if the course lookup fails
@@ -735,6 +763,7 @@ export async function createOnlineLesson(formData: FormData) {
       .select('display_order')
       .eq('class_type', 'recorded')
       .eq('course_id', courseId)
+      .eq('semester', semester)
       .order('display_order', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -759,6 +788,7 @@ export async function createOnlineLesson(formData: FormData) {
       zoom_meeting_id: zoomMeetingId,
       passcode,
       class_type: classType || 'live',
+      semester,
       is_published: isPublished,
       display_order: displayOrder,
     })
@@ -797,7 +827,13 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
   const zoomMeetingId = formData.get('zoom_meeting_id') as string | null;
   const passcode = formData.get('passcode') as string | null;
   const classType = formData.get('class_type') as 'live' | 'recorded' | null;
+  const semesterValue = formData.get('semester');
+  const semester = semesterValue ? Number(semesterValue) : 1;
   const isPublished = formData.get('is_published') === 'true';
+
+  if (!Number.isInteger(semester) || semester < 1) {
+    return { success: false, error: 'Semester must be a positive whole number' };
+  }
 
   // Get program_id and unit_name from the selected course (source of truth),
   // falling back to the explicitly selected programme if the course lookup fails
@@ -851,16 +887,18 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
   if (classType === 'recorded' && courseId) {
     const { data: existing } = await supabase
       .from('online_lessons')
-      .select('course_id')
+      .select('course_id, semester')
       .eq('id', lessonId)
       .single();
 
-    if (existing && existing.course_id !== courseId) {
+    if (existing && (existing.course_id !== courseId || Number(existing.semester ?? 1) !== semester)) {
       const { data: lastOrdered } = await supabase
         .from('online_lessons')
         .select('display_order')
         .eq('class_type', 'recorded')
         .eq('course_id', courseId)
+        .eq('semester', semester)
+        .neq('id', lessonId)
         .order('display_order', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -886,6 +924,7 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
       zoom_meeting_id: zoomMeetingId,
       passcode,
       class_type: classType,
+      semester,
       is_published: isPublished,
       ...(displayOrder !== undefined ? { display_order: displayOrder } : {}),
     })
@@ -922,7 +961,7 @@ export async function moveRecordedLesson(
 
   const { data: lesson, error: lessonError } = await supabase
     .from('online_lessons')
-    .select('id, course_id, program_id, class_type')
+    .select('id, course_id, program_id, class_type, semester')
     .eq('id', lessonId)
     .single();
 
@@ -949,6 +988,12 @@ export async function moveRecordedLesson(
     siblingsQuery = siblingsQuery.is('course_id', null).eq('program_id', lesson.program_id);
   } else {
     siblingsQuery = siblingsQuery.is('course_id', null).is('program_id', null);
+  }
+
+  if (lesson.semester != null) {
+    siblingsQuery = siblingsQuery.eq('semester', lesson.semester);
+  } else {
+    siblingsQuery = siblingsQuery.is('semester', null);
   }
 
   const { data: siblings, error: siblingsError } = await siblingsQuery;
@@ -1036,7 +1081,7 @@ export async function trackRecordedClassView(lessonId: string) {
 
   const { data: lesson } = await supabase
     .from('online_lessons')
-    .select('course_id, is_published')
+    .select('course_id, is_published, semester')
     .eq('id', lessonId)
     .maybeSingle();
 
@@ -1047,6 +1092,14 @@ export async function trackRecordedClassView(lessonId: string) {
     return {
       success: false,
       error: 'You can only access classes for units registered in your current semester.',
+    };
+  }
+
+  const currentSemester = await getStudentCurrentSemester(supabase, studentId);
+  if (!lessonMatchesStudentSemester({ semester: lesson.semester as number | null }, currentSemester)) {
+    return {
+      success: false,
+      error: 'This class belongs to a different semester.',
     };
   }
 
@@ -1147,6 +1200,7 @@ export async function getStudentOnlineLessons() {
   const access = await getRecordingAccessForStudent(supabase, authenticatedStudentId);
   const courseIds = await getCurrentSemesterCourseIds(supabase, authenticatedStudentId);
   if (courseIds.length === 0) return [];
+  const currentSemester = await getStudentCurrentSemester(supabase, authenticatedStudentId);
 
   const { data, error } = await supabase
     .from('online_lessons')
@@ -1166,7 +1220,9 @@ export async function getStudentOnlineLessons() {
     return [];
   }
 
-  return (data as OnlineLesson[]).map(lesson => applyRecordingAccess(lesson, access));
+  return (data as OnlineLesson[])
+    .filter((lesson) => lessonMatchesStudentSemester(lesson, currentSemester))
+    .map(lesson => applyRecordingAccess(lesson, access));
 }
 
 export async function getStudentOnlineLessonsByCourse(courseId: string) {
@@ -1189,6 +1245,7 @@ export async function getStudentOnlineLessonsByCourse(courseId: string) {
   if (!(await isCourseInCurrentSemester(supabase, studentId, courseId))) {
     return [];
   }
+  const currentSemester = await getStudentCurrentSemester(supabase, studentId);
 
   const { data, error } = await supabase
     .from('online_lessons')
@@ -1207,7 +1264,9 @@ export async function getStudentOnlineLessonsByCourse(courseId: string) {
     return [];
   }
 
-  return (data as OnlineLesson[]).map(lesson => applyRecordingAccess(lesson, access));
+  return (data as OnlineLesson[])
+    .filter((lesson) => lessonMatchesStudentSemester(lesson, currentSemester))
+    .map(lesson => applyRecordingAccess(lesson, access));
 }
 
 export interface StudentLearningUnit {
@@ -1262,6 +1321,7 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
   }
 
   const recordingAccess = await getRecordingAccessForStudent(supabase, studentId);
+  const currentSemester = await getStudentCurrentSemester(supabase, studentId);
   const empty: StudentLearningData = {
     programs: [],
     totalUnits: 0,
@@ -1328,6 +1388,7 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
   const viewedIds = new Set((viewsRes.data ?? []).map(v => v.online_lesson_id));
   const lessonsByCourse = new Map<string, OnlineLesson[]>();
   for (const lesson of (lessonsRes.data ?? []) as OnlineLesson[]) {
+    if (!lessonMatchesStudentSemester(lesson, currentSemester)) continue;
     const list = lessonsByCourse.get(lesson.course_id) ?? [];
     list.push(applyRecordingAccess(lesson, recordingAccess));
     lessonsByCourse.set(lesson.course_id, list);
