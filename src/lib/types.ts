@@ -475,7 +475,7 @@ export interface OnlineLesson {
   recording_url: string | null;
   passcode: string | null;
   class_type: OnlineLessonType;
-  semester: number | null;
+  intake_id: string | null;
   is_published: boolean;
   unit_name: string | null;
   display_order: number;
@@ -485,6 +485,7 @@ export interface OnlineLesson {
   recording_locked?: boolean;
   course?: Course;
   program?: Program;
+  intake?: Intake | null;
 }
 
 export interface RecordedClassView {

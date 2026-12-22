@@ -324,26 +324,42 @@ async function isCourseInCurrentSemester(
   return courseIds.includes(courseId);
 }
 
-async function getStudentCurrentSemester(
+async function getStudentIntakeIds(
   supabase: SupabaseServerClient,
   studentId: string,
-): Promise<number> {
-  const { data } = await supabase
+): Promise<string[]> {
+  const ids = new Set<string>();
+
+  const { data: student } = await supabase
     .from('students')
-    .select('current_semester')
+    .select('intake_id')
     .eq('id', studentId)
     .maybeSingle();
 
-  const semester = Number(data?.current_semester ?? 1);
-  return Number.isFinite(semester) && semester > 0 ? semester : 1;
+  if (student?.intake_id) ids.add(student.intake_id as string);
+
+  const { data: links, error } = await supabase
+    .from('student_intakes')
+    .select('intake_id')
+    .eq('student_id', studentId);
+
+  if (error) {
+    console.error('Error fetching student intakes:', error);
+  } else {
+    for (const link of links ?? []) {
+      if (link.intake_id) ids.add(link.intake_id as string);
+    }
+  }
+
+  return Array.from(ids);
 }
 
-function lessonMatchesStudentSemester(
-  lesson: Pick<OnlineLesson, 'semester'>,
-  currentSemester: number,
+function lessonMatchesStudentIntake(
+  lesson: Pick<OnlineLesson, 'intake_id'>,
+  studentIntakeIds: string[],
 ): boolean {
-  if (lesson.semester == null) return true;
-  return Number(lesson.semester) === currentSemester;
+  if (!lesson.intake_id) return true;
+  return studentIntakeIds.includes(lesson.intake_id);
 }
 
 export async function getStudentLearningActivities() {
@@ -554,7 +570,8 @@ export async function getRecordedClassesHierarchy(): Promise<RecordedClassesData
     .select(`
       *,
       course:courses(*),
-      program:programs(*)
+      program:programs(*),
+      intake:intakes(*)
     `)
     .eq('class_type', 'recorded')
     .order('display_order', { ascending: true })
@@ -691,12 +708,11 @@ export async function createOnlineLesson(formData: FormData) {
   const zoomMeetingId = formData.get('zoom_meeting_id') as string | null;
   const passcode = formData.get('passcode') as string | null;
   const classType = formData.get('class_type') as 'live' | 'recorded' | null;
-  const semesterValue = formData.get('semester');
-  const semester = semesterValue ? Number(semesterValue) : 1;
+  const intakeId = ((formData.get('intake_id') as string | null) ?? '').trim();
   const isPublished = formData.get('is_published') === 'true';
 
-  if (!Number.isInteger(semester) || semester < 1) {
-    return { success: false, error: 'Semester must be a positive whole number' };
+  if (!intakeId) {
+    return { success: false, error: 'Intake is required' };
   }
 
   // Get program_id and unit_name from the selected course (source of truth),
@@ -763,7 +779,7 @@ export async function createOnlineLesson(formData: FormData) {
       .select('display_order')
       .eq('class_type', 'recorded')
       .eq('course_id', courseId)
-      .eq('semester', semester)
+      .eq('intake_id', intakeId)
       .order('display_order', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -788,7 +804,7 @@ export async function createOnlineLesson(formData: FormData) {
       zoom_meeting_id: zoomMeetingId,
       passcode,
       class_type: classType || 'live',
-      semester,
+      intake_id: intakeId,
       is_published: isPublished,
       display_order: displayOrder,
     })
@@ -827,12 +843,11 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
   const zoomMeetingId = formData.get('zoom_meeting_id') as string | null;
   const passcode = formData.get('passcode') as string | null;
   const classType = formData.get('class_type') as 'live' | 'recorded' | null;
-  const semesterValue = formData.get('semester');
-  const semester = semesterValue ? Number(semesterValue) : 1;
+  const intakeId = ((formData.get('intake_id') as string | null) ?? '').trim();
   const isPublished = formData.get('is_published') === 'true';
 
-  if (!Number.isInteger(semester) || semester < 1) {
-    return { success: false, error: 'Semester must be a positive whole number' };
+  if (!intakeId) {
+    return { success: false, error: 'Intake is required' };
   }
 
   // Get program_id and unit_name from the selected course (source of truth),
@@ -887,17 +902,17 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
   if (classType === 'recorded' && courseId) {
     const { data: existing } = await supabase
       .from('online_lessons')
-      .select('course_id, semester')
+      .select('course_id, intake_id')
       .eq('id', lessonId)
       .single();
 
-    if (existing && (existing.course_id !== courseId || Number(existing.semester ?? 1) !== semester)) {
+    if (existing && (existing.course_id !== courseId || existing.intake_id !== intakeId)) {
       const { data: lastOrdered } = await supabase
         .from('online_lessons')
         .select('display_order')
         .eq('class_type', 'recorded')
         .eq('course_id', courseId)
-        .eq('semester', semester)
+        .eq('intake_id', intakeId)
         .neq('id', lessonId)
         .order('display_order', { ascending: false })
         .limit(1)
@@ -924,7 +939,7 @@ export async function updateOnlineLesson(lessonId: string, formData: FormData) {
       zoom_meeting_id: zoomMeetingId,
       passcode,
       class_type: classType,
-      semester,
+      intake_id: intakeId,
       is_published: isPublished,
       ...(displayOrder !== undefined ? { display_order: displayOrder } : {}),
     })
@@ -961,7 +976,7 @@ export async function moveRecordedLesson(
 
   const { data: lesson, error: lessonError } = await supabase
     .from('online_lessons')
-    .select('id, course_id, program_id, class_type, semester')
+    .select('id, course_id, program_id, class_type, intake_id')
     .eq('id', lessonId)
     .single();
 
@@ -990,10 +1005,10 @@ export async function moveRecordedLesson(
     siblingsQuery = siblingsQuery.is('course_id', null).is('program_id', null);
   }
 
-  if (lesson.semester != null) {
-    siblingsQuery = siblingsQuery.eq('semester', lesson.semester);
+  if (lesson.intake_id) {
+    siblingsQuery = siblingsQuery.eq('intake_id', lesson.intake_id);
   } else {
-    siblingsQuery = siblingsQuery.is('semester', null);
+    siblingsQuery = siblingsQuery.is('intake_id', null);
   }
 
   const { data: siblings, error: siblingsError } = await siblingsQuery;
@@ -1081,7 +1096,7 @@ export async function trackRecordedClassView(lessonId: string) {
 
   const { data: lesson } = await supabase
     .from('online_lessons')
-    .select('course_id, is_published, semester')
+    .select('course_id, is_published, intake_id')
     .eq('id', lessonId)
     .maybeSingle();
 
@@ -1095,12 +1110,14 @@ export async function trackRecordedClassView(lessonId: string) {
     };
   }
 
-  const currentSemester = await getStudentCurrentSemester(supabase, studentId);
-  if (!lessonMatchesStudentSemester({ semester: lesson.semester as number | null }, currentSemester)) {
-    return {
-      success: false,
-      error: 'This class belongs to a different semester.',
-    };
+  if (lesson.intake_id) {
+    const studentIntakeIds = await getStudentIntakeIds(supabase, studentId);
+    if (!lessonMatchesStudentIntake({ intake_id: lesson.intake_id as string }, studentIntakeIds)) {
+      return {
+        success: false,
+        error: 'This class belongs to a different intake.',
+      };
+    }
   }
 
   const { data, error } = await supabase
@@ -1200,7 +1217,7 @@ export async function getStudentOnlineLessons() {
   const access = await getRecordingAccessForStudent(supabase, authenticatedStudentId);
   const courseIds = await getCurrentSemesterCourseIds(supabase, authenticatedStudentId);
   if (courseIds.length === 0) return [];
-  const currentSemester = await getStudentCurrentSemester(supabase, authenticatedStudentId);
+  const studentIntakeIds = await getStudentIntakeIds(supabase, authenticatedStudentId);
 
   const { data, error } = await supabase
     .from('online_lessons')
@@ -1221,7 +1238,7 @@ export async function getStudentOnlineLessons() {
   }
 
   return (data as OnlineLesson[])
-    .filter((lesson) => lessonMatchesStudentSemester(lesson, currentSemester))
+    .filter((lesson) => lessonMatchesStudentIntake(lesson, studentIntakeIds))
     .map(lesson => applyRecordingAccess(lesson, access));
 }
 
@@ -1245,7 +1262,7 @@ export async function getStudentOnlineLessonsByCourse(courseId: string) {
   if (!(await isCourseInCurrentSemester(supabase, studentId, courseId))) {
     return [];
   }
-  const currentSemester = await getStudentCurrentSemester(supabase, studentId);
+  const studentIntakeIds = await getStudentIntakeIds(supabase, studentId);
 
   const { data, error } = await supabase
     .from('online_lessons')
@@ -1265,7 +1282,7 @@ export async function getStudentOnlineLessonsByCourse(courseId: string) {
   }
 
   return (data as OnlineLesson[])
-    .filter((lesson) => lessonMatchesStudentSemester(lesson, currentSemester))
+    .filter((lesson) => lessonMatchesStudentIntake(lesson, studentIntakeIds))
     .map(lesson => applyRecordingAccess(lesson, access));
 }
 
@@ -1321,7 +1338,7 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
   }
 
   const recordingAccess = await getRecordingAccessForStudent(supabase, studentId);
-  const currentSemester = await getStudentCurrentSemester(supabase, studentId);
+  const studentIntakeIds = await getStudentIntakeIds(supabase, studentId);
   const empty: StudentLearningData = {
     programs: [],
     totalUnits: 0,
@@ -1388,7 +1405,7 @@ export async function getStudentLearningHierarchy(): Promise<StudentLearningData
   const viewedIds = new Set((viewsRes.data ?? []).map(v => v.online_lesson_id));
   const lessonsByCourse = new Map<string, OnlineLesson[]>();
   for (const lesson of (lessonsRes.data ?? []) as OnlineLesson[]) {
-    if (!lessonMatchesStudentSemester(lesson, currentSemester)) continue;
+    if (!lessonMatchesStudentIntake(lesson, studentIntakeIds)) continue;
     const list = lessonsByCourse.get(lesson.course_id) ?? [];
     list.push(applyRecordingAccess(lesson, recordingAccess));
     lessonsByCourse.set(lesson.course_id, list);

@@ -22,7 +22,8 @@ import {
   type RecordedClassLesson,
 } from '@/app/actions/lms';
 import { getCourses, getPrograms } from '@/app/actions/courses';
-import type { Course, Program } from '@/lib/types';
+import { getIntakes } from '@/app/actions/intakes';
+import type { Course, Program, Intake } from '@/lib/types';
 import {
   Plus, Edit, Trash2, Video, Play, Loader2, Lock, Copy,
   ChevronDown, ChevronRight, Search, Eye, Users, GraduationCap, BookOpen, AlertTriangle,
@@ -42,8 +43,11 @@ function sortLessons(lessons: RecordedClassLesson[], sortBy: SortBy): RecordedCl
   switch (sortBy) {
     case 'custom':
       sorted.sort((a, b) => {
-        const bySemester = (a.semester ?? 1) - (b.semester ?? 1);
-        if (bySemester !== 0) return bySemester;
+        const byIntake = collator.compare(
+          a.intake?.name || '',
+          b.intake?.name || '',
+        );
+        if (byIntake !== 0) return byIntake;
         const byOrder = (a.display_order ?? 0) - (b.display_order ?? 0);
         if (byOrder !== 0) return byOrder;
         return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
@@ -71,10 +75,15 @@ function sortLessons(lessons: RecordedClassLesson[], sortBy: SortBy): RecordedCl
   return sorted;
 }
 
+function lessonIntakeLabel(lesson: RecordedClassLesson): string {
+  return lesson.intake?.name || lesson.intake?.code || 'No intake';
+}
+
 export function AdminOnlineClassesClient() {
   const { success, error: toastError } = useToast();
   const [programs, setPrograms] = useState<Program[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [intakes, setIntakes] = useState<Intake[]>([]);
   const [data, setData] = useState<RecordedClassesData | null>(null);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -102,13 +111,14 @@ export function AdminOnlineClassesClient() {
     zoom_meeting_id: '',
     passcode: '',
     class_type: 'recorded' as 'live' | 'recorded',
-    semester: '1',
+    intake_id: '',
     is_published: true,
   });
 
   useEffect(() => {
     loadPrograms();
     loadCourses();
+    loadIntakes();
     loadHierarchy();
   }, []);
 
@@ -125,6 +135,16 @@ export function AdminOnlineClassesClient() {
     } catch (error) {
       console.error('Error loading programs:', error);
       toastError('Failed to load programs');
+    }
+  }
+
+  async function loadIntakes() {
+    try {
+      const allIntakes = await getIntakes();
+      setIntakes(allIntakes as Intake[]);
+    } catch (error) {
+      console.error('Error loading intakes:', error);
+      toastError('Failed to load intakes');
     }
   }
 
@@ -204,7 +224,7 @@ export function AdminOnlineClassesClient() {
     formDataObj.append('zoom_meeting_id', formData.zoom_meeting_id);
     formDataObj.append('passcode', formData.passcode);
     formDataObj.append('class_type', formData.class_type);
-    formDataObj.append('semester', formData.semester);
+    formDataObj.append('intake_id', formData.intake_id);
     formDataObj.append('is_published', formData.is_published.toString());
 
     try {
@@ -272,7 +292,7 @@ export function AdminOnlineClassesClient() {
       zoom_meeting_id: lesson.zoom_meeting_id || '',
       passcode: lesson.passcode || '',
       class_type: lesson.class_type || 'recorded',
-      semester: String(lesson.semester ?? 1),
+      intake_id: lesson.intake_id || '',
       is_published: lesson.is_published,
     });
     setShowForm(true);
@@ -295,7 +315,7 @@ export function AdminOnlineClassesClient() {
       zoom_meeting_id: '',
       passcode: '',
       class_type: 'recorded',
-      semester: '1',
+      intake_id: '',
       is_published: true,
     });
   }
@@ -347,7 +367,8 @@ export function AdminOnlineClassesClient() {
                   unit.name,
                   lesson.title,
                   lesson.topic || '',
-                  `Semester ${lesson.semester ?? 1}`,
+                  lesson.intake?.name || '',
+                  lesson.intake?.code || '',
                 ].join(' ').toLowerCase();
                 if (!haystack.includes(query)) return false;
               }
@@ -676,7 +697,7 @@ export function AdminOnlineClassesClient() {
                                         <TableCell>
                                           <div className="flex flex-wrap items-center gap-1.5">
                                             <Badge variant="secondary">RECORDED</Badge>
-                                            <Badge variant="outline">Semester {lesson.semester ?? 1}</Badge>
+                                            <Badge variant="outline">Intake: {lessonIntakeLabel(lesson)}</Badge>
                                           </div>
                                         </TableCell>
                                         <TableCell>
@@ -787,7 +808,7 @@ export function AdminOnlineClassesClient() {
                                         )}
                                         <div className="flex items-center gap-2 flex-wrap mt-1.5">
                                           <Badge variant="secondary" className="text-xs">RECORDED</Badge>
-                                          <Badge variant="outline" className="text-xs">Semester {lesson.semester ?? 1}</Badge>
+                                          <Badge variant="outline" className="text-xs">Intake: {lessonIntakeLabel(lesson)}</Badge>
                                           {lesson.is_published ? (
                                             <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 text-xs">Published</Badge>
                                           ) : (
@@ -935,24 +956,30 @@ export function AdminOnlineClassesClient() {
           </div>
 
           <div>
-            <label htmlFor="semester" className="block text-sm font-medium text-slate-700 mb-1">
-              Semester <span className="text-red-600">*</span>
+            <label htmlFor="intake_id" className="block text-sm font-medium text-slate-700 mb-1">
+              Intake <span className="text-red-600">*</span>
             </label>
             <select
-              id="semester"
+              id="intake_id"
               required
-              value={formData.semester}
-              onChange={(e) => setFormData(prev => ({ ...prev, semester: e.target.value }))}
+              value={formData.intake_id}
+              onChange={(e) => setFormData(prev => ({ ...prev, intake_id: e.target.value }))}
               className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-950"
             >
-              {Array.from({ length: 12 }, (_, index) => index + 1).map((semester) => (
-                <option key={semester} value={String(semester)}>
-                  Semester {semester}
+              <option value="">Select intake</option>
+              {editingLesson?.intake_id && !intakes.some(intake => intake.id === editingLesson.intake_id) && (
+                <option value={editingLesson.intake_id}>
+                  {editingLesson.intake?.name || 'Current intake'}
+                </option>
+              )}
+              {intakes.map((intake) => (
+                <option key={intake.id} value={intake.id}>
+                  {intake.name}{intake.is_current ? ' (Current)' : ''}
                 </option>
               ))}
             </select>
             <p className="text-xs text-slate-500 mt-1">
-              Students only see this class when they are in this semester.
+              Students only see this class when they belong to this intake.
             </p>
           </div>
 
@@ -1119,6 +1146,12 @@ export function AdminOnlineClassesClient() {
               </p>
             </div>
             <div>
+              <label className="text-sm font-medium text-slate-700">Intake</label>
+              <p className="text-slate-900 mt-1 break-words">
+                {lessonIntakeLabel(previewLesson)}
+              </p>
+            </div>
+            <div>
               <label className="text-sm font-medium text-slate-700">Class Title</label>
               <p className="text-slate-900 mt-1 break-words">{previewLesson.title}</p>
             </div>
@@ -1138,7 +1171,6 @@ export function AdminOnlineClassesClient() {
               <Badge variant={previewLesson.class_type === 'recorded' ? 'secondary' : 'default'}>
                 {previewLesson.class_type === 'recorded' ? 'RECORDED CLASS' : 'LIVE CLASS'}
               </Badge>
-              <Badge variant="outline">Semester {previewLesson.semester ?? 1}</Badge>
             </div>
             {(() => {
               const passcode = previewLesson.passcode;
