@@ -22,6 +22,14 @@ export type AdmissionStatus = (typeof ADMISSION_STATUSES)[number];
 export const ADMISSION_PAYMENT_STATUSES = ['unpaid', 'pending', 'paid', 'failed'] as const;
 export type AdmissionPaymentStatus = (typeof ADMISSION_PAYMENT_STATUSES)[number];
 
+export const ADMISSION_APPLICANT_TYPES = ['first_time', 'retake'] as const;
+export type AdmissionApplicantType = (typeof ADMISSION_APPLICANT_TYPES)[number];
+
+export const ADMISSION_APPLICANT_TYPE_LABELS: Record<AdmissionApplicantType, string> = {
+  first_time: 'First time',
+  retake: 'Retake',
+};
+
 export const ADMISSION_STATUS_LABELS: Record<AdmissionStatus, string> = {
   submitted: 'Application received',
   payment_pending: 'Awaiting payment confirmation',
@@ -100,6 +108,8 @@ export interface AdmissionApplication {
   selected_units?: AdmissionSelectedUnit[] | null;
   status: AdmissionStatus;
   payment_status: AdmissionPaymentStatus;
+  /** First-time student or retaking a unit. Retakes never pay an admission fee. */
+  applicant_type?: AdmissionApplicantType | null;
   admission_fee: number;
   paid_at: string | null;
   mpesa_receipt_number: string | null;

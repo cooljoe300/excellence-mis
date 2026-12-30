@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { InvalidLink } from '@/components/admissions/invalid-link';
 import {
+  ADMISSION_APPLICANT_TYPE_LABELS,
   ADMISSION_STATUS_LABELS,
   ensureAdmissionFinalized,
   getAdmissionFeeSummary,
@@ -170,7 +171,9 @@ export default async function AdmissionStatusPage({
               {feeSummary && feeSummary.billed > 0 && (
                 <div className="mt-4 rounded-xl border border-emerald-200 bg-white/80 p-4">
                   <p className="text-sm font-semibold text-emerald-900">
-                    First-semester unit fees
+                    {application.applicant_type === 'retake'
+                      ? 'Retake unit fees'
+                      : 'First-semester unit fees'}
                   </p>
                   <div className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm text-emerald-800">
                     <span>
@@ -329,6 +332,13 @@ export default async function AdmissionStatusPage({
               <div>
                 <dt className="text-slate-500">Programme</dt>
                 <dd className="font-medium text-slate-900">{application.program?.name ?? '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Application type</dt>
+                <dd className="font-medium text-slate-900">
+                  {ADMISSION_APPLICANT_TYPE_LABELS[application.applicant_type ?? 'first_time']}
+                  {application.applicant_type === 'retake' ? ' — no admission fee' : ''}
+                </dd>
               </div>
               <div>
                 <dt className="text-slate-500">Intake</dt>

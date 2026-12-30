@@ -6,6 +6,7 @@ import { PaymentActions } from '@/components/admissions/payment-actions';
 import { getAdmissionDetails } from '@/app/actions/admissions';
 import { getCurrentUserRole } from '@/lib/auth';
 import {
+  ADMISSION_APPLICANT_TYPE_LABELS,
   ADMISSION_PAYMENT_LABELS,
   ADMISSION_STATUS_LABELS,
 } from '@/lib/admissions';
@@ -88,12 +89,15 @@ export default async function AdmissionDetailPage({
           </div>
           <p className="mt-1 font-mono text-sm text-slate-600">{application.application_number}</p>
           <p className="mt-1 text-sm text-slate-500">
+            {ADMISSION_APPLICANT_TYPE_LABELS[application.applicant_type ?? 'first_time']} applicant ·{' '}
             {Number(application.admission_fee) > 0 ? (
               <>
                 {formatCurrency(application.admission_fee)} admission fee · Payment:{' '}
                 {ADMISSION_PAYMENT_LABELS[application.payment_status]}
                 {application.paid_at ? ` on ${formatDate(application.paid_at)}` : ''}
               </>
+            ) : application.applicant_type === 'retake' ? (
+              'No admission fee charged for retakes'
             ) : (
               'Free admission — no application fee charged'
             )}

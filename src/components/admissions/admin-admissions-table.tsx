@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Search, Eye, Loader2, Trash2 } from 'lucide-react';
 import {
+  ADMISSION_APPLICANT_TYPE_LABELS,
   ADMISSION_PAYMENT_LABELS,
   ADMISSION_STATUS_LABELS,
   type AdmissionApplication,
@@ -156,8 +157,18 @@ export function AdminAdmissionsTable({
                   <p className="mt-0.5 text-xs text-slate-500">{formatDate(application.created_at)}</p>
                 </td>
                 <td className="px-4 py-3">
-                  <p className="font-medium text-slate-900">
+                  <p className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
                     {application.first_name} {application.last_name}
+                    <span
+                      className={cn(
+                        'inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                        application.applicant_type === 'retake'
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-slate-100 text-slate-600'
+                      )}
+                    >
+                      {ADMISSION_APPLICANT_TYPE_LABELS[application.applicant_type ?? 'first_time']}
+                    </span>
                   </p>
                   <p className="text-xs text-slate-500">{application.email}</p>
                   <p className="text-xs text-slate-500">{application.phone}</p>

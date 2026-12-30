@@ -166,6 +166,9 @@ export function ApplicationWizard({
     const errors: Record<string, string> = {};
 
     if (currentStep === 0) {
+      if (!form.applicantType) {
+        errors.applicantType = 'Select whether you are applying for the first time or retaking a unit.';
+      }
       if (!form.programId) {
         errors.programId = 'Choose the programme you want to apply for.';
       } else if (availableUnits.length > 0 && (form.unitIds ?? []).length === 0) {
@@ -349,6 +352,51 @@ export function ApplicationWizard({
                 Select the programme and intake you want to join.
               </p>
             </div>
+
+            <Field label="Application type" error={fieldErrors.applicantType}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  {
+                    value: 'first_time' as const,
+                    title: 'First time',
+                    description: 'I am applying to study this programme for the first time.',
+                  },
+                  {
+                    value: 'retake' as const,
+                    title: 'Retake',
+                    description: 'I am retaking a unit I previously attempted. No admission fee applies.',
+                  },
+                ].map((option) => {
+                  const checked = form.applicantType === option.value;
+                  return (
+                    <label
+                      key={option.value}
+                      className={cn(
+                        'flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-sm transition-colors',
+                        checked
+                          ? 'border-primary/50 bg-primary/5'
+                          : 'border-slate-200 hover:bg-slate-50'
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="applicantType"
+                        value={option.value}
+                        checked={checked}
+                        onChange={() => update('applicantType', option.value)}
+                        className="mt-0.5 h-4 w-4 border-slate-300 text-primary focus:ring-primary"
+                      />
+                      <span className="min-w-0">
+                        <span className="block font-semibold text-slate-900">{option.title}</span>
+                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-600">
+                          {option.description}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </Field>
 
             <Field label="Programme" error={fieldErrors.programId}>
               <select
@@ -680,6 +728,7 @@ export function ApplicationWizard({
 
             <dl className="divide-y divide-slate-100 rounded-xl border border-slate-200">
               {[
+                ['Application type', form.applicantType === 'retake' ? 'Retake' : 'First time'],
                 ['Programme', selectedProgram?.name ?? '—'],
                 ['Programme code', selectedProgram?.code ?? '—'],
                 ['Intake', selectedIntake?.name ?? 'Next available intake'],
@@ -717,14 +766,25 @@ export function ApplicationWizard({
               )}
             </div>
 
-            <div className="rounded-xl border border-accent/40 bg-accent-light p-4 text-sm text-slate-700">
-              <p className="font-semibold text-slate-900">Applying is free</p>
-              <p className="mt-1">
-                No admission/application fee is charged and your admission letter is issued
-                automatically. Tuition is billed per semester for the units you register in and is
-                payable from your student account.
-              </p>
-            </div>
+            {form.applicantType === 'retake' ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+                <p className="font-semibold">Retake application — no admission fee</p>
+                <p className="mt-1">
+                  No admission/application fee applies and no payment is required to submit this
+                  retake application. You will only pay the retake fee for the unit(s) you register
+                  in once your account is set up.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-accent/40 bg-accent-light p-4 text-sm text-slate-700">
+                <p className="font-semibold text-slate-900">Applying is free</p>
+                <p className="mt-1">
+                  No admission/application fee is charged and your admission letter is issued
+                  automatically. Tuition is billed per semester for the units you register in and is
+                  payable from your student account.
+                </p>
+              </div>
+            )}
 
             <label className="flex items-start gap-3 text-sm text-slate-700">
               <input

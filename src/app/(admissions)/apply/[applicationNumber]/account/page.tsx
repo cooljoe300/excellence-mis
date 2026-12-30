@@ -117,7 +117,10 @@ export default async function ApplicantAccountPage({
           <h1 className="mt-2 text-3xl font-bold text-slate-900">Create your login</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
             {applicantName}, your admission is confirmed. Create an account with the email on your
-            application, then pay your first-semester unit fees by M-Pesa from the student portal.
+            application, then{' '}
+            {application.applicant_type === 'retake'
+              ? 'pay the retake fee for the units you register in by M-Pesa from the student portal.'
+              : 'pay your first-semester unit fees by M-Pesa from the student portal.'}{' '}
             Your place converts to a registered student as soon as the invoice is cleared.
           </p>
 

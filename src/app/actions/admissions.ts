@@ -40,6 +40,8 @@ export interface AdmissionFormInput {
   educationYear?: string;
   educationGrade?: string;
   programId: string;
+  /** Whether this is a first-time student or a retake applicant. */
+  applicantType?: 'first_time' | 'retake';
   intakeId?: string;
   studyMode?: string;
   personalStatement?: string;
@@ -74,6 +76,11 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
     return { error: 'The middle name contains invalid characters.' };
   }
   if (!isValidEmail(email)) return { error: 'Enter a valid email address.' };
+
+  const applicantType = input.applicantType === 'retake' ? 'retake' : input.applicantType === 'first_time' ? 'first_time' : null;
+  if (!applicantType) {
+    return { error: 'Select whether you are applying for the first time or retaking a unit.' };
+  }
   if (!phone) return { error: 'Enter a valid Kenyan mobile number (e.g. 0712 345 678).' };
   if (!programId) return { error: 'Choose the programme you want to apply for.' };
 
@@ -212,22 +219,50 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
     selected_units: selectedUnits,
     status: 'submitted',
     payment_status: 'unpaid',
-    // Applying and issuing the admission letter are free.
+    applicant_type: applicantType,
+    // Applying and issuing the admission letter are free. Retake applications
+    // never carry an admission fee either.
     admission_fee: 0,
   };
 
   let created: { id: string; application_number: string } | null = null;
+  let includeApplicantType = true;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const applicationNumber = generateApplicationNumber();
+    const insertPayload = includeApplicantType
+      ? { ...payload, application_number: applicationNumber }
+      : (() => {
+          const { applicant_type: _applicantType, ...rest } = payload;
+          return { ...rest, application_number: applicationNumber };
+        })();
     const { data, error } = await admin
       .from('admission_applications')
-      .insert({ ...payload, application_number: applicationNumber })
+      .insert(insertPayload)
       .select('id, application_number')
       .single();
 
     if (!error && data) {
       created = data;
       break;
+    }
+
+    // Gracefully handle databases where migration 081 has not been applied
+    // yet: keep the application flow working while still recording admission
+    // fee as zero.
+    if (
+      error &&
+      includeApplicantType &&
+      (error.code === '42703' ||
+        error.message.includes('applicant_type') ||
+        error.message.includes('schema cache'))
+    ) {
+      includeApplicantType = false;
+      console.error(
+        'Admission applicant_type column is missing. Apply migration 081 in Supabase.',
+        error.message
+      );
+      attempt -= 1;
+      continue;
     }
 
     if (
