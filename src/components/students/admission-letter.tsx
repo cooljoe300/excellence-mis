@@ -7,7 +7,6 @@ import { Mail, MessageCircle } from 'lucide-react';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import type { Student } from '@/lib/types';
 import { DocumentPdfButton } from '@/components/fees/fee-pdf-button';
-import { ADMISSION_FEE } from '@/lib/admissions-constants';
 import { AdmissionStamp } from './admission-stamp';
 
 interface AdmissionLetterUnit {
@@ -23,7 +22,7 @@ interface AdmissionLetterProps {
   enrollments?: any[];
   /** Units chosen during application, used until actual enrollments exist. */
   units?: AdmissionLetterUnit[];
-  /** Admission/application fee shown as already paid. */
+  /** Admission/application fee. Admissions are free, so default to 0. */
   admissionFee?: number;
 }
 
@@ -31,7 +30,7 @@ export function AdmissionLetter({
   student,
   enrollments: initialEnrollments = [],
   units,
-  admissionFee = ADMISSION_FEE,
+  admissionFee = 0,
 }: AdmissionLetterProps) {
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState(false);
@@ -84,7 +83,8 @@ export function AdmissionLetter({
 
   const unitFees = unitRows.reduce((sum, unit) => sum + unit.unitFee, 0);
   const totalFees = unitFees;
-  const admissionFeeAmount = Number.isFinite(admissionFee) ? admissionFee : ADMISSION_FEE;
+  const admissionFeeAmount =
+    Number.isFinite(admissionFee) && admissionFee > 0 ? admissionFee : 0;
   const programmeDuration = program?.duration_months
     ? `${program.duration_months} months`
     : 'the duration set out in the programme structure';
@@ -271,9 +271,16 @@ export function AdmissionLetter({
                   confirm them and advise you on the fees payable.
                 </>
               )}{' '}
-              Unit fees are payable per semester. The admission/application fee of{' '}
-              <span className="font-semibold">{formatCurrency(admissionFeeAmount)}</span> is separate from
-              tuition, is non-refundable and has already been paid.
+              Unit fees are payable per semester.{' '}
+              {admissionFeeAmount > 0 ? (
+                <>
+                  The admission/application fee of{' '}
+                  <span className="font-semibold">{formatCurrency(admissionFeeAmount)}</span> is
+                  separate from tuition, is non-refundable and has already been paid.
+                </>
+              ) : (
+                <>No admission/application fee is charged.</>
+              )}
             </p>
           </div>
 

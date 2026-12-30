@@ -65,3 +65,19 @@ export interface PaymentSettings {
   bankAccount: string;
   bankBranch: string;
 }
+
+export const RETAKE_FEE_KEY = 'retake_fee_per_unit';
+
+/** Seeded into system_settings by migration 080; admins can change it in Settings. */
+export const DEFAULT_RETAKE_FEE_PER_UNIT = 1000;
+
+export interface RetakeFeeSettings {
+  feePerUnit: number;
+}
+
+export function normalizeRetakeFee(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined || String(value).trim() === '') return null;
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0) return null;
+  return Math.round(amount * 100) / 100;
+}

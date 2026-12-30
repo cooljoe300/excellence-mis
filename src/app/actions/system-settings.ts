@@ -10,11 +10,15 @@ import {
   ADMISSION_YEAR_MIN,
   DEFAULT_ADMISSION_NUMBER_FORMAT,
   DEFAULT_RECORDING_ACCESS_SETTINGS,
+  DEFAULT_RETAKE_FEE_PER_UNIT,
   RECORDING_ACCESS_KEYS,
+  RETAKE_FEE_KEY,
   currentAdmissionYear,
   normalizeAdmissionYear,
+  normalizeRetakeFee,
   type PaymentSettings,
   type RecordingAccessSettings,
+  type RetakeFeeSettings,
 } from '@/lib/system-settings';
 
 export async function getAdmissionNumberFormat(): Promise<string> {
@@ -201,6 +205,43 @@ export async function getSystemSettings() {
   }
   
   return data || [];
+}
+
+export async function getRetakeFeeSettings(): Promise<RetakeFeeSettings> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('system_settings')
+    .select('value')
+    .eq('key', RETAKE_FEE_KEY)
+    .maybeSingle();
+
+  return {
+    feePerUnit: normalizeRetakeFee(data?.value) ?? DEFAULT_RETAKE_FEE_PER_UNIT,
+  };
+}
+
+export async function setRetakeFeeSettings(settings: RetakeFeeSettings) {
+  const guard = await requireSettingsAdmin();
+  if (guard.error) return { error: guard.error };
+
+  const feePerUnit = normalizeRetakeFee(settings.feePerUnit);
+  if (feePerUnit === null) {
+    return { error: 'Retake fee must be zero or a positive amount.' };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from('system_settings')
+    .upsert(
+      { key: RETAKE_FEE_KEY, value: String(feePerUnit) },
+      { onConflict: 'key' }
+    );
+  if (error) return { error: error.message };
+
+  revalidatePath('/dashboard/settings');
+  revalidatePath('/student/retake');
+  revalidatePath('/student/fees');
+  return { success: true };
 }
 
 export async function getRecordingAccessSettings(): Promise<RecordingAccessSettings> {

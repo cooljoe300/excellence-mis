@@ -1,7 +1,4 @@
-import {
-  ADMISSION_FEE,
-  type AdmissionApplication,
-} from '@/lib/admissions-constants';
+import type { AdmissionApplication } from '@/lib/admissions-constants';
 
 export function admissionApplicantName(application: AdmissionApplication) {
   return [application.first_name, application.middle_name, application.last_name]
@@ -32,7 +29,7 @@ export function admissionIsRejected(application: AdmissionApplication) {
 
 export function admissionFeeAmount(application: AdmissionApplication) {
   const fee = Number(application.admission_fee);
-  return Number.isFinite(fee) && fee > 0 ? fee : ADMISSION_FEE;
+  return Number.isFinite(fee) && fee >= 0 ? fee : 0;
 }
 
 export function admissionFeesCollected(applications: AdmissionApplication[]) {

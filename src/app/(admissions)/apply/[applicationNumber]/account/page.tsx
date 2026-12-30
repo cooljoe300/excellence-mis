@@ -3,6 +3,7 @@ import { ArrowLeft, Clock, KeyRound } from 'lucide-react';
 import { ApplicantAccountForm } from '@/components/admissions/applicant-account-form';
 import { InvalidLink } from '@/components/admissions/invalid-link';
 import {
+  ensureAdmissionFinalized,
   getAdmissionFeeSummary,
   getAdmissionStudent,
   getApplicationByNumber,
@@ -28,11 +29,13 @@ export default async function ApplicantAccountPage({
   const { t } = await searchParams;
 
   const applicationId = verifyApplicationToken(t);
-  const application = await getApplicationByNumber(decodeURIComponent(applicationNumber));
+  let application = await getApplicationByNumber(decodeURIComponent(applicationNumber));
 
   if (!applicationId || !application || application.id !== applicationId) {
     return <InvalidLink />;
   }
+
+  application = await ensureAdmissionFinalized(application);
 
   const token = t as string;
   const statusHref = `/apply/${encodeURIComponent(application.application_number)}?t=${encodeURIComponent(token)}`;
@@ -45,8 +48,8 @@ export default async function ApplicantAccountPage({
         </div>
         <h1 className="mt-6 text-2xl font-bold text-slate-900">Account setup not open yet</h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-600">
-          Your student account can be created once your admission fee has been verified and your
-          admission letter issued. Check your application status for the latest update.
+          Your student account can be created as soon as your application is admitted. Check your
+          application status for the latest update.
         </p>
         <Link
           href={statusHref}

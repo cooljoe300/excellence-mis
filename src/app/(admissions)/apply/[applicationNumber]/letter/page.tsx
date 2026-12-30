@@ -3,6 +3,7 @@ import { ArrowLeft, Clock } from 'lucide-react';
 import { AdmissionLetter } from '@/components/students/admission-letter';
 import { InvalidLink } from '@/components/admissions/invalid-link';
 import {
+  ensureAdmissionFinalized,
   getAdmissionStudent,
   getApplicationByNumber,
   verifyApplicationToken,
@@ -26,11 +27,13 @@ export default async function AdmissionLetterDownloadPage({
   const { t } = await searchParams;
 
   const applicationId = verifyApplicationToken(t);
-  const application = await getApplicationByNumber(decodeURIComponent(applicationNumber));
+  let application = await getApplicationByNumber(decodeURIComponent(applicationNumber));
 
   if (!applicationId || !application || application.id !== applicationId) {
     return <InvalidLink />;
   }
+
+  application = await ensureAdmissionFinalized(application);
 
   if (application.status !== 'admitted' || !application.student_id) {
     return (
@@ -40,8 +43,8 @@ export default async function AdmissionLetterDownloadPage({
         </div>
         <h1 className="mt-6 text-2xl font-bold text-slate-900">Admission letter not ready yet</h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-600">
-          Your admission letter is issued automatically once the admission fee is verified. Check
-          your application status for the latest update.
+          Your admission letter is issued automatically as soon as your application is admitted.
+          Check your application status for the latest update.
         </p>
         <Link
           href={`/apply/${encodeURIComponent(application.application_number)}?t=${encodeURIComponent(t as string)}`}

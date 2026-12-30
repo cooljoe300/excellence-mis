@@ -28,9 +28,9 @@ export default async function TrackPage({
 
           <ul className="mt-8 space-y-4 text-sm text-slate-600">
             <li className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="font-semibold text-slate-900">Check payment confirmation</p>
+              <p className="font-semibold text-slate-900">Check your admission status</p>
               <p className="mt-1">
-                See whether your KSh 500 admission fee has been verified by our servers.
+                See your application progress, admission number and student account setup link.
               </p>
             </li>
             <li className="rounded-xl border border-slate-200 bg-white p-4">

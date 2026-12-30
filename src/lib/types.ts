@@ -242,6 +242,7 @@ export interface Enrollment {
   score: number | null;
   enrolled_at: string;
   completed_at: string | null;
+  is_retake?: boolean;
   student?: Student;
   course?: Course;
   term?: AcademicTerm;

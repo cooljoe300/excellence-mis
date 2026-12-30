@@ -25,13 +25,32 @@ export async function getUnbilledEnrollmentsForCourses(
 ): Promise<UnbilledEnrollment[]> {
   if (courseIds.length === 0) return [];
 
-  const { data: enrollments, error } = await supabase
+  let enrollments: any[] | null = null;
+  let error: any = null;
+
+  const firstAttempt = await supabase
     .from('enrollments')
-    .select('id, course_id, course:courses(code, name, unit_fee)')
+    .select('id, course_id, is_retake, course:courses(code, name, unit_fee)')
     .eq('student_id', studentId)
     .eq('term_id', termId)
     .in('course_id', courseIds)
     .in('status', ['active', 'pending']); // Only include active/pending, not deregistered
+
+  if (firstAttempt.error?.code === '42703') {
+    // Migration 080 (is_retake) has not been applied yet.
+    const fallback = await supabase
+      .from('enrollments')
+      .select('id, course_id, course:courses(code, name, unit_fee)')
+      .eq('student_id', studentId)
+      .eq('term_id', termId)
+      .in('course_id', courseIds)
+      .in('status', ['active', 'pending']);
+    enrollments = fallback.data;
+    error = fallback.error;
+  } else {
+    enrollments = firstAttempt.data;
+    error = firstAttempt.error;
+  }
 
   if (error || !enrollments?.length) return [];
 
@@ -73,6 +92,8 @@ export async function getUnbilledEnrollmentsForCourses(
   const unbilled: UnbilledEnrollment[] = [];
 
   for (const enrollment of enrollments) {
+    // Retake units are billed separately at the configured retake fee.
+    if (enrollment.is_retake === true) continue;
     if (billedEnrollmentIds.has(enrollment.id as string)) continue;
     if (billedCourseIds.has(enrollment.course_id as string)) continue;
 
@@ -188,4 +209,127 @@ export async function createFeeInvoiceForEnrollments(
   if (itemsError) return { error: itemsError.message };
 
   return { feePaymentId, totalFee: finalAmount };
+}
+
+export interface RetakeBillableEnrollment {
+  enrollmentId: string;
+  courseId: string;
+  code: string;
+  name: string;
+}
+
+/**
+ * Bill retake units at the configured per-unit retake fee. Retakes share the
+ * student's term invoice when one already exists (the database allows only one
+ * pending/partial invoice per student and term) and otherwise get their own
+ * "Unit retake fees" invoice.
+ */
+export async function createRetakeFeeInvoice(
+  supabase: SupabaseClient,
+  params: {
+    studentId: string;
+    termId: string;
+    feePerUnit: number;
+    enrollments: RetakeBillableEnrollment[];
+  }
+): Promise<{ feePaymentId: string; chargedAmount: number } | { error: string } | null> {
+  const { studentId, termId, feePerUnit, enrollments } = params;
+
+  if (enrollments.length === 0) return null;
+  const unitFee = Number(feePerUnit);
+  if (!Number.isFinite(unitFee) || unitFee <= 0) return null;
+
+  // Never bill the same enrollment twice.
+  const { data: billedItems, error: billedError } = await supabase
+    .from('fee_payment_items')
+    .select('enrollment_id')
+    .in(
+      'enrollment_id',
+      enrollments.map((e) => e.enrollmentId)
+    );
+
+  if (billedError) return { error: billedError.message };
+
+  const alreadyBilled = new Set(
+    (billedItems ?? [])
+      .map((item) => item.enrollment_id as string | null)
+      .filter((id): id is string => Boolean(id))
+  );
+
+  const unbilled = enrollments.filter((e) => !alreadyBilled.has(e.enrollmentId));
+  if (unbilled.length === 0) return null;
+
+  const chargedAmount = Math.round(unbilled.length * unitFee * 100) / 100;
+  const courseLabels = unbilled.map((e) => `${e.code} — ${e.name}`).join(', ');
+  const descriptionPrefix = 'Unit retake fees';
+
+  const { data: existingInvoices, error: existingError } = await supabase
+    .from('fee_payments')
+    .select('id, description, discount_amount')
+    .eq('student_id', studentId)
+    .eq('term_id', termId)
+    .order('created_at', { ascending: true })
+    .limit(1);
+
+  if (existingError) return { error: existingError.message };
+  const existingFeePayment = existingInvoices?.[0] ?? null;
+
+  let feePaymentId: string;
+
+  if (existingFeePayment) {
+    feePaymentId = existingFeePayment.id as string;
+
+    const { data: existingItems } = await supabase
+      .from('fee_payment_items')
+      .select('amount')
+      .eq('fee_payment_id', feePaymentId);
+
+    const existingItemsTotal = (existingItems ?? []).reduce(
+      (sum, item) => sum + Number(item.amount ?? 0),
+      0
+    );
+    const discount = Number(existingFeePayment.discount_amount ?? 0);
+    const finalAmount = Math.max(existingItemsTotal + chargedAmount - discount, 0);
+
+    const { error: updateError } = await supabase
+      .from('fee_payments')
+      .update({
+        amount: finalAmount,
+        description: existingFeePayment.description
+          ? `${existingFeePayment.description}, ${courseLabels}`
+          : `${descriptionPrefix}: ${courseLabels}`,
+      })
+      .eq('id', feePaymentId);
+
+    if (updateError) return { error: updateError.message };
+  } else {
+    const { data: feePayment, error: feeError } = await supabase
+      .from('fee_payments')
+      .insert({
+        student_id: studentId,
+        term_id: termId,
+        amount: chargedAmount,
+        amount_paid: 0,
+        status: 'pending',
+        description: `${descriptionPrefix}: ${courseLabels}`,
+      })
+      .select('id')
+      .single();
+
+    if (feeError) return { error: feeError.message };
+    feePaymentId = feePayment.id as string;
+  }
+
+  const { error: itemsError } = await supabase.from('fee_payment_items').insert(
+    unbilled.map((e) => ({
+      fee_payment_id: feePaymentId,
+      course_id: e.courseId,
+      enrollment_id: e.enrollmentId,
+      amount: unitFee,
+    }))
+  );
+
+  if (itemsError) return { error: itemsError.message };
+
+  return { feePaymentId, chargedAmount };
 }

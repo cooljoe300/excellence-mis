@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getProfile } from '@/app/actions/dashboard';
-import { getAdmissionNumberFormat, getAdmissionYear, getPaymentSettings, getRecordingAccessSettings, getSystemSettings } from '@/app/actions/system-settings';
+import { getAdmissionNumberFormat, getAdmissionYear, getPaymentSettings, getRecordingAccessSettings, getRetakeFeeSettings, getSystemSettings } from '@/app/actions/system-settings';
 import { getPrograms } from '@/app/actions/programs';
 import { isPesapalConfigured, getPesapalMissingConfig } from '@/lib/pesapal';
 import { getCoopPaymentsMissingConfig, isCoopPaymentsConfigured } from '@/lib/coop-payments';
@@ -11,6 +11,7 @@ import { WhatsAppSettingsCard } from '@/components/settings/whatsapp-settings-ca
 import { ApprovalNotificationsCard } from '@/components/settings/approval-notifications-card';
 import { getApprovalNotificationSettings } from '@/app/actions/approval-notifications';
 import { RecordingAccessSettingsCard } from '@/components/settings/recording-access-settings-card';
+import { RetakeFeeSettingsCard } from '@/components/settings/retake-fee-settings-card';
 import { PopupAdSettingsCard } from '@/components/settings/popup-ad-settings-card';
 import { loadPopupAdSettings } from '@/lib/popup-ad-server';
 import { ExternalLink } from 'lucide-react';
@@ -23,6 +24,7 @@ export default async function SettingsPage() {
   const programs = isAdmin ? await getPrograms() : [];
   const paymentSettings = isAdmin ? await getPaymentSettings() : null;
   const recordingAccessSettings = isAdmin ? await getRecordingAccessSettings() : null;
+  const retakeFeeSettings = isAdmin ? await getRetakeFeeSettings() : null;
   const systemSettings = isAdmin ? await getSystemSettings() : [];
   const pesapalConfigured = isPesapalConfigured();
   const pesapalMissingConfig = getPesapalMissingConfig();
@@ -95,6 +97,10 @@ export default async function SettingsPage() {
 
         {isAdmin && recordingAccessSettings && (
           <RecordingAccessSettingsCard initialSettings={recordingAccessSettings} />
+        )}
+
+        {isAdmin && retakeFeeSettings && (
+          <RetakeFeeSettingsCard initialSettings={retakeFeeSettings} />
         )}
 
         {isAdmin && (

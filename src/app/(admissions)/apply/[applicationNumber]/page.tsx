@@ -10,12 +10,10 @@ import {
 import { InvalidLink } from '@/components/admissions/invalid-link';
 import {
   ADMISSION_STATUS_LABELS,
-  ADMISSION_PAYMENT_LABELS,
-  ADMISSION_FEE,
+  ensureAdmissionFinalized,
   getAdmissionFeeSummary,
   getAdmissionStudent,
   getApplicationByNumber,
-  getApplicationPayments,
   verifyApplicationToken,
 } from '@/lib/admissions';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
@@ -48,18 +46,16 @@ export default async function AdmissionStatusPage({
   const { t } = await searchParams;
 
   const applicationId = verifyApplicationToken(t);
-  const application = await getApplicationByNumber(decodeURIComponent(applicationNumber));
+  let application = await getApplicationByNumber(decodeURIComponent(applicationNumber));
 
   if (!applicationId || !application || application.id !== applicationId) {
     return <InvalidLink />;
   }
 
+  application = await ensureAdmissionFinalized(application);
+
   const token = t as string;
-  const payments = await getApplicationPayments(application.id);
-  const latestPayment = payments[0];
-  const paid = application.payment_status === 'paid' || application.status === 'admitted';
   const admitted = application.status === 'admitted' && Boolean(application.admission_number);
-  const payHref = `/apply/${encodeURIComponent(application.application_number)}/pay?t=${encodeURIComponent(token)}`;
   const letterHref = `/apply/${encodeURIComponent(application.application_number)}/letter?t=${encodeURIComponent(token)}`;
   const accountHref = `/apply/${encodeURIComponent(application.application_number)}/account?t=${encodeURIComponent(token)}`;
   const applicantName = [application.first_name, application.last_name].filter(Boolean).join(' ');
@@ -79,19 +75,6 @@ export default async function AdmissionStatusPage({
       state: 'done' as const,
     },
     {
-      title: 'Admission fee payment',
-      detail: paid
-        ? application.mpesa_receipt_number
-          ? `Receipt ${application.mpesa_receipt_number}`
-          : 'Verified'
-        : application.payment_status === 'pending'
-          ? 'Waiting for verification'
-          : application.payment_status === 'failed'
-            ? 'Last attempt failed — you can retry'
-            : `Not paid (${ADMISSION_PAYMENT_LABELS[application.payment_status]})`,
-      state: paid ? ('done' as const) : application.payment_status === 'pending' ? ('current' as const) : ('todo' as const),
-    },
-    {
       title: 'Admission decision',
       detail:
         application.status === 'admitted'
@@ -100,7 +83,7 @@ export default async function AdmissionStatusPage({
             ? 'Not successful'
             : application.status === 'deferred'
               ? 'Deferred to a later intake'
-              : 'Pending payment',
+              : 'Under review',
       state:
         application.status === 'admitted'
           ? ('done' as const)
@@ -114,8 +97,17 @@ export default async function AdmissionStatusPage({
       title: 'Admission letter',
       detail: application.letter_issued_at
         ? `Issued ${formatDate(application.letter_issued_at)}`
-        : 'Issued after admission',
+        : 'Issued automatically after admission',
       state: application.letter_issued_at ? ('done' as const) : ('todo' as const),
+    },
+    {
+      title: 'Student account',
+      detail: hasAccount
+        ? 'Created — sign in to the student portal'
+        : admitted
+          ? 'Ready to create'
+          : 'Available after admission',
+      state: hasAccount ? ('done' as const) : admitted ? ('current' as const) : ('todo' as const),
     },
   ];
 
@@ -163,6 +155,18 @@ export default async function AdmissionStatusPage({
                 View / download admission letter
               </Link>
 
+              {!hasAccount && (
+                <div className="mt-4">
+                  <Link
+                    href={accountHref}
+                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                  >
+                    Create your student account
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              )}
+
               {feeSummary && feeSummary.billed > 0 && (
                 <div className="mt-4 rounded-xl border border-emerald-200 bg-white/80 p-4">
                   <p className="text-sm font-semibold text-emerald-900">
@@ -195,28 +199,19 @@ export default async function AdmissionStatusPage({
                         } billed${feeSummary.termName ? ` for ${feeSummary.termName}` : ''}. Your place is reserved, but the student register and class access open only when this balance is cleared. ${
                           hasAccount
                             ? 'Sign in to your student account to pay by M-Pesa.'
-                            : 'Create your student account below to pay by M-Pesa.'
+                            : 'Create your student account above to pay by M-Pesa.'
                         }`
                       : 'Your fees are cleared. You are a registered student and class access is open.'}
                   </p>
-                  {feeSummary.balance > 0.01 &&
-                    (hasAccount ? (
-                      <Link
-                        href="/login"
-                        className="mt-3 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
-                      >
-                        Sign in to pay fees
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    ) : (
-                      <Link
-                        href={accountHref}
-                        className="mt-3 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
-                      >
-                        Create your student account
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    ))}
+                  {feeSummary.balance > 0.01 && hasAccount && (
+                    <Link
+                      href="/login"
+                      className="mt-3 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                    >
+                      Sign in to pay fees
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  )}
                 </div>
               )}
             </div>
@@ -254,32 +249,13 @@ export default async function AdmissionStatusPage({
         </div>
       )}
 
-      {!paid && (
+      {!admitted && application.status === 'submitted' && (
         <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900">
-                {application.payment_status === 'pending'
-                  ? 'Payment verification in progress'
-                  : 'Your application is not confirmed yet'}
-              </h2>
-              <p className="mt-1 max-w-xl text-sm text-slate-600">
-                {application.payment_status === 'pending'
-                  ? 'If you have already paid, we are confirming it with M-Pesa. This usually takes less than a minute. You can retry the prompt if needed.'
-                  : `Pay the KSh ${ADMISSION_FEE.toLocaleString()} admission/application fee to confirm your place and receive your admission letter.`}
-              </p>
-              {latestPayment?.status === 'failed' && latestPayment.result_desc && (
-                <p className="mt-2 text-xs text-red-600">{latestPayment.result_desc}</p>
-              )}
-            </div>
-            <Link
-              href={payHref}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-bold text-primary hover:bg-accent-hover"
-            >
-              {application.payment_status === 'failed' ? 'Retry payment' : 'Pay admission fee'}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
+          <h2 className="text-lg font-semibold text-slate-900">Your application is being processed</h2>
+          <p className="mt-1 max-w-xl text-sm text-slate-600">
+            No admission fee is required. Your admission letter will be issued automatically once
+            your application is confirmed.
+          </p>
         </div>
       )}
 

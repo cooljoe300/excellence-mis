@@ -1,11 +1,9 @@
 import { ApplicationWizard } from '@/components/admissions/application-wizard';
 import {
-  ADMISSION_FEE,
   getPublicIntakes,
   getPublicProgrammeUnits,
   getPublicProgrammes,
 } from '@/lib/admissions';
-import { formatCurrency } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,9 +27,9 @@ export default async function ApplyPage({
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Admissions</p>
           <h1 className="mt-3 text-3xl font-bold sm:text-4xl">Apply online</h1>
           <p className="mt-3 max-w-2xl text-slate-200">
-            Complete the form below. The {formatCurrency(ADMISSION_FEE)} admission/application fee is
-            paid by M-Pesa on the next step, and your admission letter is issued automatically once
-            the payment is verified.
+            Complete the form below. Applying is free — your admission letter is issued
+            automatically and you can create your student account right after submitting. Tuition
+            is billed per semester for the units you register in.
           </p>
         </div>
       </section>

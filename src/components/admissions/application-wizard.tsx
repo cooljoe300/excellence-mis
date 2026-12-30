@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react';
 import { submitAdmissionApplication, type AdmissionFormInput } from '@/app/actions/admissions';
-import { ADMISSION_FEE, type AdmissionUnitOption } from '@/lib/admissions-constants';
+import type { AdmissionUnitOption } from '@/lib/admissions-constants';
 import { formatCurrency, cn } from '@/lib/utils';
 import type { Intake, Program } from '@/lib/types';
 
@@ -245,7 +245,7 @@ export function ApplicationWizard({
       if ('applicationNumber' in result && result.applicationNumber) {
         const token = 'token' in result ? result.token : '';
         router.push(
-          `/apply/${encodeURIComponent(result.applicationNumber)}/pay?t=${encodeURIComponent(token ?? '')}`
+          `/apply/${encodeURIComponent(result.applicationNumber)}/account?t=${encodeURIComponent(token ?? '')}`
         );
         return;
       }
@@ -550,7 +550,7 @@ export function ApplicationWizard({
             <div>
               <h2 className="text-xl font-bold text-slate-900">Contact details</h2>
               <p className="mt-1 text-sm text-slate-600">
-                We use these details to send your admission letter and payment confirmations.
+                We use these details to send your admission letter and account updates.
               </p>
             </div>
 
@@ -673,8 +673,8 @@ export function ApplicationWizard({
             <div>
               <h2 className="text-xl font-bold text-slate-900">Review and submit</h2>
               <p className="mt-1 text-sm text-slate-600">
-                Check your details. You will pay the {formatCurrency(ADMISSION_FEE)} admission fee on
-                the next page.
+                Check your details. Applying is free — your admission letter is issued
+                automatically, and you can create your student account on the next page.
               </p>
             </div>
 
@@ -718,12 +718,11 @@ export function ApplicationWizard({
             </div>
 
             <div className="rounded-xl border border-accent/40 bg-accent-light p-4 text-sm text-slate-700">
-              <p className="font-semibold text-slate-900">
-                Admission / application fee: {formatCurrency(ADMISSION_FEE)}
-              </p>
+              <p className="font-semibold text-slate-900">Applying is free</p>
               <p className="mt-1">
-                This one-time fee is non-refundable and is separate from tuition. Your application is
-                only confirmed after the payment is verified.
+                No admission/application fee is charged and your admission letter is issued
+                automatically. Tuition is billed per semester for the units you register in and is
+                payable from your student account.
               </p>
             </div>
 

@@ -88,9 +88,15 @@ export default async function AdmissionDetailPage({
           </div>
           <p className="mt-1 font-mono text-sm text-slate-600">{application.application_number}</p>
           <p className="mt-1 text-sm text-slate-500">
-            {formatCurrency(application.admission_fee)} admission fee · Payment:{' '}
-            {ADMISSION_PAYMENT_LABELS[application.payment_status]}
-            {application.paid_at ? ` on ${formatDate(application.paid_at)}` : ''}
+            {Number(application.admission_fee) > 0 ? (
+              <>
+                {formatCurrency(application.admission_fee)} admission fee · Payment:{' '}
+                {ADMISSION_PAYMENT_LABELS[application.payment_status]}
+                {application.paid_at ? ` on ${formatDate(application.paid_at)}` : ''}
+              </>
+            ) : (
+              'Free admission — no application fee charged'
+            )}
           </p>
         </div>
 

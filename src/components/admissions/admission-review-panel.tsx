@@ -13,7 +13,6 @@ export function AdmissionReviewPanel({ application }: { application: AdmissionAp
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const paid = application.payment_status === 'paid';
   const admitted = application.status === 'admitted';
   const closed = application.status === 'rejected' || application.status === 'withdrawn';
 
@@ -53,7 +52,7 @@ export function AdmissionReviewPanel({ application }: { application: AdmissionAp
     <div className="rounded-xl border border-slate-200 bg-white p-6">
       <h2 className="text-lg font-semibold text-slate-900">Review</h2>
       <p className="mt-1 text-sm text-slate-600">
-        Verify payment first, then approve to issue the admission letter.
+        Approve to issue the admission letter, or defer or reject with a note. Applying is free.
       </p>
 
       {error && (
@@ -90,8 +89,7 @@ export function AdmissionReviewPanel({ application }: { application: AdmissionAp
         <button
           type="button"
           onClick={() => run('approve')}
-          disabled={busy !== null || !paid || admitted}
-          title={!paid ? 'Verify the admission fee first' : undefined}
+          disabled={busy !== null || admitted}
           className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy === 'approve' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ThumbsUp className="h-4 w-4" />}

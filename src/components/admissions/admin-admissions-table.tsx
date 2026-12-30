@@ -169,17 +169,28 @@ export function AdminAdmissionsTable({
                   </p>
                 </td>
                 <td className="px-4 py-3">
-                  <p className="font-medium text-slate-900">
-                    {formatCurrency(application.admission_fee)}
-                  </p>
-                  <span
-                    className={cn(
-                      'mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold',
-                      paymentBadge[application.payment_status] ?? paymentBadge.unpaid
-                    )}
-                  >
-                    {ADMISSION_PAYMENT_LABELS[application.payment_status]}
-                  </span>
+                  {Number(application.admission_fee) > 0 ? (
+                    <>
+                      <p className="font-medium text-slate-900">
+                        {formatCurrency(application.admission_fee)}
+                      </p>
+                      <span
+                        className={cn(
+                          'mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                          paymentBadge[application.payment_status] ?? paymentBadge.unpaid
+                        )}
+                      >
+                        {ADMISSION_PAYMENT_LABELS[application.payment_status]}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-medium text-slate-900">Free</p>
+                      <span className="mt-1 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        No admission fee
+                      </span>
+                    </>
+                  )}
                 </td>
                 <td className="px-4 py-3">
                   <span

@@ -19,8 +19,8 @@ export default async function ProgrammesPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Admissions</p>
           <h1 className="mt-3 text-3xl font-bold sm:text-4xl">Our programmes</h1>
           <p className="mt-3 max-w-2xl text-slate-200">
-            Choose a programme, apply online in minutes, and pay the KSh 500 admission fee by
-            M-Pesa. All programmes are delivered fully online.
+            Choose a programme and apply online in minutes — applying is free and your admission
+            letter is issued instantly. All programmes are delivered fully online.
           </p>
         </div>
       </section>

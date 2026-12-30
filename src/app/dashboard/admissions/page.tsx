@@ -10,9 +10,7 @@ import {
   getWaitingAdmissionStudents,
 } from '@/app/actions/admissions';
 import { getCurrentUserRole } from '@/lib/auth';
-import { ADMISSION_FEE } from '@/lib/admissions';
 import { isCoopPaymentsConfigured } from '@/lib/coop-payments';
-import { formatCurrency } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,11 +27,10 @@ export default async function AdmissionsAdminPage() {
   ]);
 
   const total = applications.length;
-  const awaitingPayment = applications.filter((application) =>
+  const processing = applications.filter((application) =>
     ['submitted', 'payment_pending'].includes(application.status)
   ).length;
   const admitted = applications.filter((application) => application.status === 'admitted').length;
-  const collected = applications.filter((application) => application.payment_status === 'paid').length;
 
   const stats = [
     {
@@ -43,8 +40,8 @@ export default async function AdmissionsAdminPage() {
       accent: 'bg-primary/5 text-primary',
     },
     {
-      label: 'Awaiting payment',
-      value: awaitingPayment,
+      label: 'Processing',
+      value: processing,
       icon: Clock,
       accent: 'bg-amber-50 text-amber-700',
     },
@@ -55,8 +52,8 @@ export default async function AdmissionsAdminPage() {
       accent: 'bg-emerald-50 text-emerald-700',
     },
     {
-      label: 'Fees collected',
-      value: formatCurrency(collected * ADMISSION_FEE),
+      label: 'Awaiting unit fees',
+      value: waiting.students.length,
       icon: Banknote,
       accent: 'bg-accent-light text-accent-hover',
     },
@@ -66,7 +63,7 @@ export default async function AdmissionsAdminPage() {
     <div>
       <PageHeader
         title="Admissions"
-        description={`Online applications from the public admissions website. Submitted M-Pesa transaction codes are matched automatically against fetched Co-op Bank transactions — each application carries a ${formatCurrency(ADMISSION_FEE)} admission fee that must be verified before admission.`}
+        description="Online applications from the public admissions website. Applying is free — submitted applications are admitted automatically with an admission letter, and unit fees are invoiced per semester in the student portal."
       />
 
       {error && (

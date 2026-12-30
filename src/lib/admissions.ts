@@ -435,9 +435,6 @@ export async function finalizeAdmission(applicationId: string) {
       alreadyFinalized: true,
     };
   }
-  if (application.payment_status !== 'paid') {
-    return { error: 'The admission fee has not been verified yet.' };
-  }
 
   // If this applicant already has a student record, link it instead of
   // creating a duplicate.
@@ -510,8 +507,7 @@ export async function finalizeAdmission(applicationId: string) {
       student_id: studentId,
       admission_number: admissionNumber,
       status: 'admitted',
-      payment_status: 'paid',
-      paid_at: application.paid_at ?? new Date().toISOString(),
+      paid_at: application.paid_at ?? null,
       letter_issued_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
@@ -542,4 +538,22 @@ export async function finalizeAdmission(applicationId: string) {
   }
 
   return { studentId, admissionNumber };
+}
+
+/**
+ * Admissions are free and issued instantly. Finalise any application that is
+ * still waiting (for example one submitted before free admission was enabled)
+ * so the applicant can download the admission letter and create an account.
+ */
+export async function ensureAdmissionFinalized(application: AdmissionApplication) {
+  if (application.status === 'admitted' && application.student_id) return application;
+  if (application.status === 'admitted') {
+    // Already marked admitted but the student record link is missing; repair it.
+  } else if (!['submitted', 'payment_pending', 'paid'].includes(application.status)) {
+    return application;
+  }
+
+  const finalized = await finalizeAdmission(application.id);
+  if ('error' in finalized) return application;
+  return (await getApplicationById(application.id)) ?? application;
 }

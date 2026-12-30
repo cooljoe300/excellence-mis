@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   CreditCard,
   FileSearch,
-  GraduationCap,
   Laptop,
   Search,
   ShieldCheck,
@@ -17,15 +16,14 @@ import {
   Wallet,
 } from 'lucide-react';
 import { ProgrammeCard } from '@/components/admissions/programme-card';
-import { ADMISSION_FEE, ADMISSION_FEE_LABEL, getPublicIntakes, getPublicProgrammes } from '@/lib/admissions';
-import { formatCurrency } from '@/lib/utils';
+import { getPublicIntakes, getPublicProgrammes } from '@/lib/admissions';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'Admissions | VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
   description:
-    'Apply online to VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED. Browse flexible online programmes, pay the KSh 500 admission fee by M-Pesa, and receive your admission letter automatically.',
+    'Apply online to VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED. Applying is free — browse flexible online programmes and receive your admission letter instantly.',
 };
 
 const whyUs = [
@@ -46,8 +44,8 @@ const whyUs = [
   },
   {
     icon: ShieldCheck,
-    title: 'Secure M-Pesa payments',
-    body: 'Pay your admission fee directly through M-Pesa. Every payment is verified on the server before your place is confirmed.',
+    title: 'Free application, instant admission letter',
+    body: 'Apply at no cost and receive your admission letter immediately. There is no admission or application fee — you only pay tuition for the units you register in.',
   },
 ];
 
@@ -58,14 +56,14 @@ const steps = [
     body: 'Choose a programme and share your personal and academic details in our short online form.',
   },
   {
-    icon: CreditCard,
-    title: `Pay the ${formatCurrency(ADMISSION_FEE)} admission fee`,
-    body: 'Pay securely by M-Pesa. The fee is clearly labelled and verified before admission is confirmed.',
+    icon: BadgeCheck,
+    title: 'Get admitted instantly',
+    body: 'Submit the short form and your admission is confirmed automatically, with your official admission number and letter.',
   },
   {
-    icon: GraduationCap,
-    title: 'Receive your admission letter',
-    body: 'Once payment is verified, we generate your admission letter with your official admission number.',
+    icon: CreditCard,
+    title: 'Create your account and pay unit fees',
+    body: 'Set up your student login, then pay your first-semester unit fees by M-Pesa from the student portal whenever you are ready.',
   },
 ];
 
@@ -73,17 +71,17 @@ const faqs = [
   {
     question: 'How do I apply for a programme?',
     answer:
-      'Click “Apply Now”, choose your programme, complete the short online form, and pay the KSh 500 admission/application fee by M-Pesa. You can track your application at any time.',
+      'Click “Apply Now”, choose your programme, complete the short online form, and submit. Applying is free — your admission letter is issued immediately and you can create your student account right away.',
   },
   {
-    question: 'What is the KSh 500 fee for?',
+    question: 'Is there an admission or application fee?',
     answer:
-      'The KSh 500 is the non-refundable admission/application fee. It covers processing of your application and issuance of your admission letter. It is separate from tuition.',
+      'No. There is no admission or application fee and you do not pay anything to receive your admission letter. You only pay tuition for the units you register in each semester.',
   },
   {
     question: 'How long does the application take?',
     answer:
-      'The form takes about five minutes. Payments are matched automatically from our bank feed and your admission letter is issued as soon as the payment is verified.',
+      'The form takes about five minutes. Your admission decision and admission letter are issued as soon as you submit.',
   },
   {
     question: 'Can I pay tuition in instalments?',
@@ -96,14 +94,14 @@ const faqs = [
       'Yes. All lessons, learning materials, assessments and academic communication happen through the student portal and LMS. You only need a smartphone or laptop and internet access.',
   },
   {
-    question: 'How do I pay the application fee?',
+    question: 'How do I pay unit fees?',
     answer:
-      'After applying, pay the admission fee via M-Pesa Paybill or bank transfer using the details shown, then submit the transaction code. Incoming payments are checked automatically and your admission letter is issued once the code matches.',
+      'After applying, create your student account and open your fee statement in the student portal. Your first-semester units are invoiced there and you can pay by M-Pesa Paybill or bank transfer.',
   },
   {
     question: 'How do I track my application?',
     answer:
-      'Open “Track Application”, enter your application number and the email or phone number you used, and you will see your status, payment confirmation and admission letter.',
+      'Open “Track Application”, enter your application number and the email or phone number you used, and you will see your status, admission letter and account setup link.',
   },
 ];
 
@@ -127,9 +125,9 @@ export default async function AdmissionsHomePage() {
               Start Your Journey Towards Professional Excellence
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-200">
-              Earn a career-ready qualification online, on your schedule. Apply in minutes, pay a
-              {` ${formatCurrency(ADMISSION_FEE)} `}
-              admission fee by M-Pesa, and receive your admission letter automatically.
+              Earn a career-ready qualification online, on your schedule. Apply for free and
+              receive your admission letter instantly — then create your student account to pay
+              only your unit fees.
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -151,7 +149,7 @@ export default async function AdmissionsHomePage() {
             <dl className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-white/15 pt-6 text-sm">
               <div>
                 <dt className="text-slate-300">Application fee</dt>
-                <dd className="mt-1 text-xl font-bold text-white">{formatCurrency(ADMISSION_FEE)}</dd>
+                <dd className="mt-1 text-xl font-bold text-white">Free</dd>
               </div>
               <div>
                 <dt className="text-slate-300">Study mode</dt>
@@ -178,9 +176,9 @@ export default async function AdmissionsHomePage() {
             <div className="absolute -bottom-5 left-4 hidden rounded-xl bg-white px-5 py-4 shadow-xl sm:block">
               <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Verified M-Pesa payments
+                Instant admission letter
               </p>
-              <p className="mt-1 text-xs text-slate-500">No self-confirmation. No guesswork.</p>
+              <p className="mt-1 text-xs text-slate-500">No admission fee. No waiting.</p>
             </div>
           </div>
         </div>
@@ -308,14 +306,14 @@ export default async function AdmissionsHomePage() {
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Fees</p>
             <h2 className="mt-2 text-3xl font-bold">Clear, upfront fees</h2>
             <p className="mt-4 max-w-lg leading-relaxed text-slate-200">
-              Pay a one-off {formatCurrency(ADMISSION_FEE)} admission/application fee when you apply.
-              Tuition depends on your programme and can be paid per semester, with partial payments
-              accepted.
+              Applying is completely free — there is no admission or application fee. Tuition
+              depends on your programme and is paid per semester for the units you register in,
+              with partial payments accepted.
             </p>
             <ul className="mt-6 space-y-3 text-sm text-slate-200">
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                Admission/application fee: {formatCurrency(ADMISSION_FEE)} (non-refundable)
+                Admission/application fee: none (free application and admission letter)
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
@@ -323,15 +321,15 @@ export default async function AdmissionsHomePage() {
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                Pay by M-Pesa Paybill or bank transfer — verified automatically
+                Pay unit fees by M-Pesa Paybill or bank transfer from the student portal
               </li>
             </ul>
           </div>
 
           <div className="rounded-2xl border border-white/15 bg-white/5 p-8 backdrop-blur">
-            <p className="text-sm font-medium text-slate-300">{ADMISSION_FEE_LABEL}</p>
-            <p className="mt-2 text-5xl font-bold text-white">{formatCurrency(ADMISSION_FEE)}</p>
-            <p className="mt-2 text-sm text-slate-300">One-time, per application</p>
+            <p className="text-sm font-medium text-slate-300">Admission / Application Fee</p>
+            <p className="mt-2 text-5xl font-bold text-white">Free</p>
+            <p className="mt-2 text-sm text-slate-300">No fee to apply or get your admission letter</p>
             <div className="mt-6 space-y-3 border-t border-white/10 pt-6 text-sm text-slate-200">
               <p className="flex items-center gap-2">
                 <CreditCard className="h-4 w-4 text-accent" />
@@ -350,7 +348,7 @@ export default async function AdmissionsHomePage() {
               href="/apply"
               className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-bold text-primary transition-colors hover:bg-accent-hover"
             >
-              Apply and pay online
+              Apply for free
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -363,8 +361,8 @@ export default async function AdmissionsHomePage() {
           <div>
             <h2 className="text-2xl font-bold text-slate-900">Already applied?</h2>
             <p className="mt-2 max-w-xl text-slate-600">
-              Track your application, confirm your payment and download your admission letter using
-              your application number.
+              Track your application, download your admission letter and set up your student
+              account using your application number.
             </p>
           </div>
           <Link
@@ -400,8 +398,8 @@ export default async function AdmissionsHomePage() {
         <div className="mt-10 rounded-2xl bg-primary p-8 text-center text-white">
           <h2 className="text-2xl font-bold">Ready to begin?</h2>
           <p className="mx-auto mt-2 max-w-xl text-slate-200">
-            Applications take about five minutes. Your admission letter is issued automatically once
-            your M-Pesa payment is verified.
+            Applications take about five minutes. Applying is free and your admission letter is
+            issued automatically as soon as you submit.
           </p>
           <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
             <Link
