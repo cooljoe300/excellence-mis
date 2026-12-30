@@ -110,7 +110,7 @@ export function PopupAdSettingsCard({
   const previewSrc = settings.imageUrl.trim();
 
   return (
-    <Card className="lg:col-span-2">
+    <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Megaphone className="h-5 w-5" />
