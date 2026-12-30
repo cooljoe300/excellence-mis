@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft, ExternalLink, FileText } from 'lucide-react';
 import { AdmissionReviewPanel } from '@/components/admissions/admission-review-panel';
+import { DeleteAdmissionButton } from '@/components/admissions/delete-admission-button';
 import { PaymentActions } from '@/components/admissions/payment-actions';
 import { getAdmissionDetails } from '@/app/actions/admissions';
 import { getCurrentUserRole } from '@/lib/auth';
@@ -123,6 +124,11 @@ export default async function AdmissionDetailPage({
               Student record
             </Link>
           )}
+          <DeleteAdmissionButton
+            applicationId={application.id}
+            applicationNumber={application.application_number}
+            applicantName={applicantName}
+          />
         </div>
       </div>
 

@@ -52,35 +52,47 @@ export function AdminAdmissionsTable({
   const [pendingDelete, setPendingDelete] = useState<AdmissionApplication | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
+
+  const activeApplications = useMemo(
+    () => applications.filter((application) => !deletedIds.includes(application.id)),
+    [applications, deletedIds]
+  );
 
   async function handleDelete() {
     if (!pendingDelete) return;
     setDeleting(true);
     setActionError(null);
 
-    const result = await deleteAdmissionApplication(pendingDelete.id);
-    if (result.error) {
-      setActionError(result.error);
-      setDeleting(false);
-      return;
-    }
+    try {
+      const result = await deleteAdmissionApplication(pendingDelete.id);
+      if ('error' in result && result.error) {
+        setActionError(result.error);
+        setDeleting(false);
+        return;
+      }
 
-    setPendingDelete(null);
-    setDeleting(false);
-    router.refresh();
+      setDeletedIds((current) => [...current, pendingDelete.id]);
+      setPendingDelete(null);
+      setDeleting(false);
+      router.refresh();
+    } catch {
+      setActionError('The application could not be deleted. Please try again.');
+      setDeleting(false);
+    }
   }
 
   const counts = useMemo(() => {
-    const map: Record<string, number> = { all: applications.length };
-    applications.forEach((application) => {
+    const map: Record<string, number> = { all: activeApplications.length };
+    activeApplications.forEach((application) => {
       map[application.status] = (map[application.status] ?? 0) + 1;
     });
     return map;
-  }, [applications]);
+  }, [activeApplications]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return applications.filter((application) => {
+    return activeApplications.filter((application) => {
       const matchesStatus = status === 'all' || application.status === status;
       const name = `${application.first_name} ${application.last_name ?? ''}`.toLowerCase();
       const matchesQuery =
@@ -92,7 +104,7 @@ export function AdminAdmissionsTable({
         (application.program?.name ?? '').toLowerCase().includes(term);
       return matchesStatus && matchesQuery;
     });
-  }, [applications, query, status]);
+  }, [activeApplications, query, status]);
 
   return (
     <div>
@@ -235,7 +247,7 @@ export function AdminAdmissionsTable({
                       }}
                       aria-label={`Delete application ${application.application_number}`}
                       title="Delete application"
-                      className="inline-flex items-center justify-center rounded-lg border border-red-200 p-1.5 text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                       disabled={deleting}
                     >
                       {deleting && pendingDelete?.id === application.id ? (
@@ -243,6 +255,7 @@ export function AdminAdmissionsTable({
                       ) : (
                         <Trash2 className="h-3.5 w-3.5" />
                       )}
+                      Delete
                     </button>
                   </div>
                 </td>
@@ -259,7 +272,7 @@ export function AdminAdmissionsTable({
       </div>
 
       <p className="mt-3 text-xs text-slate-500">
-        Showing {filtered.length} of {applications.length} applications.
+        Showing {filtered.length} of {activeApplications.length} applications.
       </p>
 
       <ConfirmDialog

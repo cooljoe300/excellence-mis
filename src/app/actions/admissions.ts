@@ -427,45 +427,59 @@ export async function deleteAdmissionApplication(applicationId: string) {
   const guard = await requireStaff();
   if (guard.error) return { error: guard.error };
 
-  const admin = createAdminClient();
-  const { data: application, error: fetchError } = await admin
-    .from('admission_applications')
-    .select(
-      'id, application_number, first_name, last_name, email, phone, status, payment_status, student_id, admission_number'
-    )
-    .eq('id', applicationId)
-    .maybeSingle();
+  try {
+    const admin = createAdminClient();
+    const { data: application, error: fetchError } = await admin
+      .from('admission_applications')
+      .select(
+        'id, application_number, first_name, last_name, email, phone, status, payment_status, student_id, admission_number'
+      )
+      .eq('id', applicationId)
+      .maybeSingle();
 
-  if (fetchError) return { error: fetchError.message };
-  if (!application) return { error: 'Application not found.' };
+    if (fetchError) return { error: fetchError.message };
+    if (!application) return { error: 'Application not found.' };
 
-  // Payment attempts reference the application with ON DELETE CASCADE, so they
-  // are removed with it. Student records are independent and are kept.
-  const { error } = await admin
-    .from('admission_applications')
-    .delete()
-    .eq('id', applicationId);
+    // Payment attempts reference the application with ON DELETE CASCADE, so they
+    // are removed with it. Student records are independent and are kept.
+    const { data: deleted, error } = await admin
+      .from('admission_applications')
+      .delete()
+      .eq('id', applicationId)
+      .select('id')
+      .maybeSingle();
 
-  if (error) return { error: error.message };
+    if (error) return { error: error.message };
+    if (!deleted) return { error: 'The application could not be deleted. It may have already been removed.' };
 
-  const applicantName = [application.first_name, application.last_name]
-    .filter(Boolean)
-    .join(' ')
-    .trim();
+    const applicantName = [application.first_name, application.last_name]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
 
-  await logAudit({
-    action: 'delete',
-    module: 'admissions',
-    entityType: 'admission_application',
-    entityId: applicationId,
-    entityName: `${applicantName} (${application.application_number})`.trim(),
-    details: `Deleted admission application — status ${application.status}, payment ${application.payment_status}`,
-    previousValue: application,
-  });
+    await logAudit({
+      action: 'delete',
+      module: 'admissions',
+      entityType: 'admission_application',
+      entityId: applicationId,
+      entityName: `${applicantName} (${application.application_number})`.trim(),
+      details: `Deleted admission application — status ${application.status}, payment ${application.payment_status}`,
+      previousValue: application,
+    });
 
-  revalidatePath('/dashboard/admissions');
-  revalidatePath('/dashboard/students');
-  return { success: true };
+    revalidatePath('/dashboard');
+    revalidatePath('/dashboard/admissions');
+    revalidatePath('/dashboard/students');
+    return { success: true as const };
+  } catch (error) {
+    console.error('Delete admission application failed:', error);
+    return {
+      error:
+        error instanceof Error
+          ? `Could not delete the application: ${error.message}`
+          : 'Could not delete the application. Please try again.',
+    };
+  }
 }
 
 export async function getAdmissionApplications(search?: string, status?: string) {
