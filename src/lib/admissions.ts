@@ -10,6 +10,11 @@ import {
   type AdmissionSelectedUnit,
   type AdmissionUnitOption,
 } from '@/lib/admissions-constants';
+import {
+  DEFAULT_RETAKE_FEE_PER_UNIT,
+  RETAKE_FEE_KEY,
+  normalizeRetakeFee,
+} from '@/lib/system-settings';
 
 export * from '@/lib/admissions-constants';
 
@@ -334,19 +339,233 @@ export async function getAdmissionFeeSummary(
 /* ------------------------------------------------------------------ */
 
 /**
+ * Read the admin-configurable per-unit retake fee. Falls back to the seeded
+ * default when the setting has not been created yet.
+ */
+async function readRetakeFeePerUnit(
+  admin: ReturnType<typeof createAdminClient>
+): Promise<number> {
+  try {
+    const { data, error } = await admin
+      .from('system_settings')
+      .select('value')
+      .eq('key', RETAKE_FEE_KEY)
+      .maybeSingle();
+    if (!error) {
+      const fee = normalizeRetakeFee(data?.value);
+      if (fee !== null) return fee;
+    }
+  } catch {
+    // Fall through to the configured default below.
+  }
+  return DEFAULT_RETAKE_FEE_PER_UNIT;
+}
+
+/**
+ * Retake applications are invoiced at the configured per-unit retake fee,
+ * never at the normal course unit fee. The invoice is still per course so
+ * later registration knows the unit has already been billed.
+ */
+async function billRetakeApplicationUnits(
+  admin: ReturnType<typeof createAdminClient>,
+  studentId: string,
+  termId: string,
+  application: AdmissionApplication
+) {
+  const selectedUnits = application.selected_units ?? [];
+  const uniqueCourseIds = Array.from(
+    new Set(selectedUnits.map((unit) => unit.id).filter(Boolean))
+  );
+  if (uniqueCourseIds.length === 0) return;
+
+  const { data: courses, error: coursesError } = await admin
+    .from('courses')
+    .select('id, code, name')
+    .in('id', uniqueCourseIds);
+  if (coursesError) return;
+
+  const courseById = new Map(
+    (courses ?? []).map((course) => [
+      course.id as string,
+      course as { id: string; code: string; name: string },
+    ])
+  );
+  const billable = uniqueCourseIds
+    .map((id) => courseById.get(id))
+    .filter((course): course is { id: string; code: string; name: string } => Boolean(course));
+  if (billable.length === 0) return;
+
+  const feePerUnit = await readRetakeFeePerUnit(admin);
+  if (!Number.isFinite(feePerUnit) || feePerUnit <= 0) return;
+
+  const { data: existingInvoice, error: invoiceError } = await admin
+    .from('fee_payments')
+    .select('id, description, discount_amount')
+    .eq('student_id', studentId)
+    .eq('term_id', termId)
+    .neq('status', 'waived')
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (invoiceError) return;
+
+  if (existingInvoice) {
+    const invoiceId = existingInvoice.id as string;
+    const { data: existingItems, error: existingItemsError } = await admin
+      .from('fee_payment_items')
+      .select('course_id, amount')
+      .eq('fee_payment_id', invoiceId);
+    if (existingItemsError) return;
+
+    const billedCourseIds = new Set(
+      (existingItems ?? [])
+        .map((item) => item.course_id as string | null)
+        .filter((id): id is string => Boolean(id))
+    );
+    const unbilled = billable.filter((course) => !billedCourseIds.has(course.id));
+    if (unbilled.length === 0) return;
+
+    const existingItemsTotal = (existingItems ?? []).reduce(
+      (sum, item) => sum + Number(item.amount ?? 0),
+      0
+    );
+    const discount = Number(existingInvoice.discount_amount ?? 0);
+    const chargedAmount = Math.round(unbilled.length * feePerUnit * 100) / 100;
+    const labels = unbilled.map((course) => `${course.code} — ${course.name}`).join(', ');
+
+    const { error: updateError } = await admin
+      .from('fee_payments')
+      .update({
+        amount: Math.max(existingItemsTotal + chargedAmount - discount, 0),
+        description: existingInvoice.description
+          ? `${existingInvoice.description}, ${labels}`
+          : `Unit retake fees: ${labels}`,
+      })
+      .eq('id', invoiceId);
+    if (updateError) return;
+
+    await admin.from('fee_payment_items').insert(
+      unbilled.map((course) => ({
+        fee_payment_id: invoiceId,
+        course_id: course.id,
+        amount: feePerUnit,
+      }))
+    );
+    return;
+  }
+
+  const labels = billable.map((course) => `${course.code} — ${course.name}`).join(', ');
+  const chargedAmount = Math.round(billable.length * feePerUnit * 100) / 100;
+  const { data: invoice, error } = await admin
+    .from('fee_payments')
+    .insert({
+      student_id: studentId,
+      term_id: termId,
+      amount: chargedAmount,
+      amount_paid: 0,
+      status: 'pending',
+      description: `Unit retake fees: ${labels}`,
+    })
+    .select('id')
+    .single();
+  if (error || !invoice) return;
+
+  await admin.from('fee_payment_items').insert(
+    billable.map((course) => ({
+      fee_payment_id: invoice.id,
+      course_id: course.id,
+      amount: feePerUnit,
+    }))
+  );
+}
+
+/**
+ * Earlier retake applications were invoiced at the normal course unit fee
+ * before retake billing was separated out. Correct any still-unpaid invoice
+ * that was raised for exactly the selected retake units so returning to the
+ * application page shows the configured retake fee instead of the old amount.
+ */
+async function repairLegacyRetakeInvoice(
+  admin: ReturnType<typeof createAdminClient>,
+  application: AdmissionApplication
+) {
+  if (application.applicant_type !== 'retake' || !application.student_id) return;
+  const selectedCourseIds = new Set(
+    (application.selected_units ?? []).map((unit) => unit.id).filter(Boolean)
+  );
+  if (selectedCourseIds.size === 0) return;
+
+  const { data: invoices, error: invoicesError } = await admin
+    .from('fee_payments')
+    .select('id, amount_paid, status, description, discount_amount')
+    .eq('student_id', application.student_id)
+    .in('status', ['pending', 'partial'])
+    .order('created_at', { ascending: true });
+  if (invoicesError || !invoices?.length) return;
+
+  const legacyInvoice = invoices.find(
+    (invoice) =>
+      Number(invoice.amount_paid ?? 0) === 0 &&
+      typeof invoice.description === 'string' &&
+      invoice.description.startsWith('Semester 1 unit fees')
+  );
+  if (!legacyInvoice) return;
+
+  const invoiceId = legacyInvoice.id as string;
+  const { data: items, error: itemsError } = await admin
+    .from('fee_payment_items')
+    .select('id, course_id, amount')
+    .eq('fee_payment_id', invoiceId);
+  if (itemsError || !items?.length) return;
+  if (!items.every((item) => selectedCourseIds.has(item.course_id as string))) return;
+
+  const feePerUnit = await readRetakeFeePerUnit(admin);
+  if (!Number.isFinite(feePerUnit) || feePerUnit <= 0) return;
+
+  const needsUpdate = items.some((item) => Number(item.amount ?? 0) !== feePerUnit);
+  if (!needsUpdate) return;
+
+  for (const item of items) {
+    const { error: itemUpdateError } = await admin
+      .from('fee_payment_items')
+      .update({ amount: feePerUnit })
+      .eq('id', item.id);
+    if (itemUpdateError) return;
+  }
+
+  const total = Math.round(items.length * feePerUnit * 100) / 100;
+  const discount = Number(legacyInvoice.discount_amount ?? 0);
+  const { data: courses } = await admin
+    .from('courses')
+    .select('code, name')
+    .in('id', Array.from(selectedCourseIds));
+  const labels = (courses ?? [])
+    .map((course) => `${course.code} — ${course.name}`)
+    .join(', ');
+
+  await admin
+    .from('fee_payments')
+    .update({
+      amount: Math.max(total - discount, 0),
+      description: `Unit retake fees${labels ? `: ${labels}` : ''}`,
+    })
+    .eq('id', invoiceId);
+}
+
+/**
  * Bill the units chosen on the application so a provisional student has a
- * real fee balance to clear. Unit registration later reuses this invoice
- * instead of billing the same courses twice.
+ * real fee balance to clear. First-time applicants are billed the normal
+ * course unit fees; retake applicants are billed the configured retake fee
+ * per unit. Unit registration later reuses this invoice instead of billing
+ * the same courses twice.
  */
 async function billAdmissionUnits(
   admin: ReturnType<typeof createAdminClient>,
   studentId: string,
   application: AdmissionApplication
 ) {
-  const units = (application.selected_units ?? []).filter(
-    (unit) => Number(unit.unit_fee ?? 0) > 0
-  );
-  if (units.length === 0) return;
+  const selectedUnits = application.selected_units ?? [];
+  if (selectedUnits.length === 0) return;
 
   const { data: term } = await admin
     .from('academic_terms')
@@ -356,6 +575,14 @@ async function billAdmissionUnits(
     .limit(1)
     .maybeSingle();
   if (!term?.id) return;
+
+  if (application.applicant_type === 'retake') {
+    await billRetakeApplicationUnits(admin, studentId, term.id as string, application);
+    return;
+  }
+
+  const units = selectedUnits.filter((unit) => Number(unit.unit_fee ?? 0) > 0);
+  if (units.length === 0) return;
 
   // Migration 066 exposes an atomic, idempotent billing function so a double
   // verification cannot raise the same invoice twice.
@@ -546,7 +773,16 @@ export async function finalizeAdmission(applicationId: string) {
  * so the applicant can download the admission letter and create an account.
  */
 export async function ensureAdmissionFinalized(application: AdmissionApplication) {
-  if (application.status === 'admitted' && application.student_id) return application;
+  if (application.status === 'admitted' && application.student_id) {
+    if (application.applicant_type === 'retake') {
+      try {
+        await repairLegacyRetakeInvoice(createAdminClient(), application);
+      } catch {
+        // A read page should still render even if the repair fails.
+      }
+    }
+    return application;
+  }
   if (application.status === 'admitted') {
     // Already marked admitted but the student record link is missing; repair it.
   } else if (!['submitted', 'payment_pending', 'paid'].includes(application.status)) {
