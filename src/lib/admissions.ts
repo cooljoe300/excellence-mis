@@ -502,14 +502,28 @@ async function repairLegacyRetakeInvoice(
   application: AdmissionApplication
 ) {
   if (application.applicant_type !== 'retake' || !application.student_id) return;
-  const selectedCourseIds = new Set(
-    (application.selected_units ?? []).map((unit) => unit.id).filter(Boolean)
+
+  const selectedUnits = Array.from(
+    new Map(
+      (application.selected_units ?? [])
+        .filter((unit) => Boolean(unit.id))
+        .map((unit) => [unit.id, unit])
+    ).values()
   );
-  if (selectedCourseIds.size === 0) return;
+  if (selectedUnits.length === 0) return;
+
+  // Only repair provisional students created through admissions. Existing
+  // registered students may legitimately have their own first-semester invoice.
+  const { data: student, error: studentError } = await admin
+    .from('students')
+    .select('provisional')
+    .eq('id', application.student_id)
+    .maybeSingle();
+  if (studentError || !student?.provisional) return;
 
   const { data: invoices, error: invoicesError } = await admin
     .from('fee_payments')
-    .select('id, amount_paid, status, description, discount_amount')
+    .select('id, amount, amount_paid, status, description, discount_amount')
     .eq('student_id', application.student_id)
     .in('status', ['pending', 'partial'])
     .order('created_at', { ascending: true });
@@ -524,42 +538,84 @@ async function repairLegacyRetakeInvoice(
   if (!legacyInvoice) return;
 
   const invoiceId = legacyInvoice.id as string;
+  const feePerUnit = await readRetakeFeePerUnit(admin);
+  if (!Number.isFinite(feePerUnit) || feePerUnit <= 0) return;
+
+  const selectedCourseIds = selectedUnits.map((unit) => unit.id);
+  const selectedCourseIdSet = new Set(selectedCourseIds);
+  const { data: courses } = await admin
+    .from('courses')
+    .select('id, code, name')
+    .in('id', selectedCourseIds);
+  const courseById = new Map(
+    (courses ?? []).map((course) => [
+      course.id as string,
+      { code: course.code as string, name: course.name as string },
+    ])
+  );
+  const labels = selectedUnits
+    .map((unit) => {
+      const course = courseById.get(unit.id);
+      return `${course?.code ?? unit.code} — ${course?.name ?? unit.name}`;
+    })
+    .join(', ');
+
+  const total = Math.round(selectedUnits.length * feePerUnit * 100) / 100;
+  const discount = Number(legacyInvoice.discount_amount ?? 0);
+  const targetAmount = Math.max(total - discount, 0);
+  const targetDescription = `Unit retake fees: ${labels}`;
+
   const { data: items, error: itemsError } = await admin
     .from('fee_payment_items')
     .select('id, course_id, amount')
     .eq('fee_payment_id', invoiceId);
-  if (itemsError || !items?.length) return;
-  if (!items.every((item) => selectedCourseIds.has(item.course_id as string))) return;
+  if (itemsError) return;
 
-  const feePerUnit = await readRetakeFeePerUnit(admin);
-  if (!Number.isFinite(feePerUnit) || feePerUnit <= 0) return;
+  const existingItems = items ?? [];
+  const sameCourseSet =
+    existingItems.length === selectedUnits.length &&
+    new Set(existingItems.map((item) => item.course_id as string)).size ===
+      selectedCourseIdSet.size &&
+    existingItems.every((item) => selectedCourseIdSet.has(item.course_id as string));
 
-  const needsUpdate = items.some((item) => Number(item.amount ?? 0) !== feePerUnit);
-  if (!needsUpdate) return;
-
-  for (const item of items) {
-    const { error: itemUpdateError } = await admin
+  if (sameCourseSet) {
+    for (const item of existingItems) {
+      if (Number(item.amount ?? 0) === feePerUnit) continue;
+      const { error: itemUpdateError } = await admin
+        .from('fee_payment_items')
+        .update({ amount: feePerUnit })
+        .eq('id', item.id);
+      if (itemUpdateError) return;
+    }
+  } else {
+    const { error: deleteError } = await admin
       .from('fee_payment_items')
-      .update({ amount: feePerUnit })
-      .eq('id', item.id);
-    if (itemUpdateError) return;
+      .delete()
+      .eq('fee_payment_id', invoiceId);
+    if (deleteError) return;
+
+    const { error: insertError } = await admin.from('fee_payment_items').insert(
+      selectedUnits.map((unit) => ({
+        fee_payment_id: invoiceId,
+        course_id: unit.id,
+        amount: feePerUnit,
+      }))
+    );
+    if (insertError) return;
   }
 
-  const total = Math.round(items.length * feePerUnit * 100) / 100;
-  const discount = Number(legacyInvoice.discount_amount ?? 0);
-  const { data: courses } = await admin
-    .from('courses')
-    .select('code, name')
-    .in('id', Array.from(selectedCourseIds));
-  const labels = (courses ?? [])
-    .map((course) => `${course.code} — ${course.name}`)
-    .join(', ');
+  const alreadyCorrect =
+    Number(legacyInvoice.amount ?? 0) === targetAmount &&
+    legacyInvoice.description === targetDescription &&
+    sameCourseSet &&
+    existingItems.every((item) => Number(item.amount ?? 0) === feePerUnit);
+  if (alreadyCorrect) return;
 
   await admin
     .from('fee_payments')
     .update({
-      amount: Math.max(total - discount, 0),
-      description: `Unit retake fees${labels ? `: ${labels}` : ''}`,
+      amount: targetAmount,
+      description: targetDescription,
     })
     .eq('id', invoiceId);
 }
