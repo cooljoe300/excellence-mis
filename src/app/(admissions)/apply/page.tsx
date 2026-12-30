@@ -3,6 +3,7 @@ import {
   getPublicIntakes,
   getPublicProgrammeUnits,
   getPublicProgrammes,
+  getPublicRetakeFeePerUnit,
 } from '@/lib/admissions';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,11 @@ export default async function ApplyPage({
   searchParams: Promise<{ programme?: string }>;
 }) {
   const { programme } = await searchParams;
-  const [programs, intakes] = await Promise.all([getPublicProgrammes(), getPublicIntakes()]);
+  const [programs, intakes, retakeFeePerUnit] = await Promise.all([
+    getPublicProgrammes(),
+    getPublicIntakes(),
+    getPublicRetakeFeePerUnit(),
+  ]);
   const programmeUnits = await getPublicProgrammeUnits(programs.map((program) => program.id));
 
   return (
@@ -45,6 +50,7 @@ export default async function ApplyPage({
             programs={programs}
             intakes={intakes}
             programmeUnits={programmeUnits}
+            retakeFeePerUnit={retakeFeePerUnit}
             initialProgrammeId={programme}
           />
         )}

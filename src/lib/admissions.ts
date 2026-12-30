@@ -362,6 +362,18 @@ async function readRetakeFeePerUnit(
 }
 
 /**
+ * Public helper for the online application form: returns the configured
+ * per-unit retake fee, falling back to the seeded default.
+ */
+export async function getPublicRetakeFeePerUnit(): Promise<number> {
+  try {
+    return await readRetakeFeePerUnit(createAdminClient());
+  } catch {
+    return DEFAULT_RETAKE_FEE_PER_UNIT;
+  }
+}
+
+/**
  * Retake applications are invoiced at the configured per-unit retake fee,
  * never at the normal course unit fee. The invoice is still per course so
  * later registration knows the unit has already been billed.

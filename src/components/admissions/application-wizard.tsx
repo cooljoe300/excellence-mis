@@ -68,11 +68,13 @@ export function ApplicationWizard({
   programs,
   intakes,
   programmeUnits,
+  retakeFeePerUnit,
   initialProgrammeId,
 }: {
   programs: Program[];
   intakes: Intake[];
   programmeUnits: Record<string, AdmissionUnitOption[]>;
+  retakeFeePerUnit: number;
   initialProgrammeId?: string;
 }) {
   const router = useRouter();
@@ -417,8 +419,12 @@ export function ApplicationWizard({
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
                 <p className="font-semibold text-slate-900">{selectedProgram.name}</p>
                 <p className="mt-1">
-                  Duration: {selectedProgram.duration_months} months · Tuition:{' '}
-                  {formatCurrency(selectedProgram.tuition_fee)}
+                  Duration: {selectedProgram.duration_months} months ·{' '}
+                  {form.applicantType === 'retake' ? (
+                    <>Retake fee: {formatCurrency(retakeFeePerUnit)} per unit</>
+                  ) : (
+                    <>Tuition: {formatCurrency(selectedProgram.tuition_fee)}</>
+                  )}
                 </p>
                 {selectedProgram.description && (
                   <p className="mt-2 leading-relaxed">{selectedProgram.description}</p>
@@ -771,8 +777,14 @@ export function ApplicationWizard({
                 <p className="font-semibold">Retake application — no admission fee</p>
                 <p className="mt-1">
                   No admission/application fee applies and no payment is required to submit this
-                  retake application. You will only pay the retake fee for the unit(s) you register
-                  in once your account is set up.
+                  retake application. Retake units are billed at{' '}
+                  {formatCurrency(retakeFeePerUnit)} per unit
+                  {chosenUnits.length > 0
+                    ? ` — ${chosenUnits.length} selected unit${
+                        chosenUnits.length === 1 ? '' : 's'
+                      } = ${formatCurrency(retakeFeePerUnit * chosenUnits.length)}`
+                    : ''}{' '}
+                  once your account is set up.
                 </p>
               </div>
             ) : (
