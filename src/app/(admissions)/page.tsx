@@ -7,7 +7,10 @@ import {
   CalendarDays,
   CheckCircle2,
   CreditCard,
+  Download,
+  Eye,
   FileSearch,
+  FileText,
   Laptop,
   Search,
   ShieldCheck,
@@ -288,6 +291,40 @@ export default async function AdmissionsHomePage() {
             </li>
           ))}
         </ol>
+
+        <div className="mt-8 flex flex-col items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 sm:flex-row">
+          <div className="flex items-start gap-3 text-left">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <FileText className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="font-semibold text-slate-900">Excellence Online Application Guide</p>
+              <p className="mt-0.5 text-sm text-slate-600">
+                Read the step-by-step guide online or download a PDF copy to keep for future
+                reference.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <a
+              href="/guides/excellence-online-application-guide.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:border-primary hover:text-primary"
+            >
+              <Eye className="h-4 w-4" />
+              View guide
+            </a>
+            <a
+              href="/guides/excellence-online-application-guide.pdf"
+              download="Excellence_Online_Application_Guide.pdf"
+              className="inline-flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/10"
+            >
+              <Download className="h-4 w-4" />
+              Download PDF
+            </a>
+          </div>
+        </div>
 
         <div className="mt-10 text-center">
           <Link
