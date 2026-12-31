@@ -127,7 +127,11 @@ export function LoginForm() {
             Sign in
           </Link>
           <span className="mt-1 block text-xs">
-            Student registration is closed. Contact administration for portal access.
+            Student registration is closed.{' '}
+            <Link href="/apply" className="font-medium text-primary hover:underline">
+              Apply online
+            </Link>{' '}
+            to get started.
           </span>
         </p>
       </div>

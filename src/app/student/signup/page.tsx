@@ -19,16 +19,27 @@ export default function StudentSignupPage() {
         </div>
 
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-center text-sm text-amber-900">
-          Already have a portal account? Sign in below. Need help with access? Contact the college
-          administration.
+          Already have a portal account? Sign in below. New student?{' '}
+          <Link href="/apply" className="font-semibold text-primary hover:underline">
+            Apply online
+          </Link>{' '}
+          to become admitted and receive your portal account.
         </div>
 
-        <Link
-          href="/login"
-          className="mt-6 flex w-full items-center justify-center rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-white transition hover:bg-primary/90"
-        >
-          Go to sign in
-        </Link>
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          <Link
+            href="/apply"
+            className="flex w-full items-center justify-center rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-white transition hover:bg-primary/90"
+          >
+            Apply online
+          </Link>
+          <Link
+            href="/login"
+            className="flex w-full items-center justify-center rounded-lg border border-border px-4 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-50"
+          >
+            Go to sign in
+          </Link>
+        </div>
       </div>
     </div>
   );
