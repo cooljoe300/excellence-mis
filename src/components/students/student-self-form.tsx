@@ -33,6 +33,23 @@ const STEPS = [
   { id: 'review', label: 'Review & Submit', icon: FileText },
 ] as const;
 
+function pickCurrentTerm(academicTerms?: any[]) {
+  const terms = academicTerms ?? [];
+  const today = new Date().toISOString().split('T')[0];
+  return (
+    terms.find((term) => term.is_current === true) ??
+    terms.find(
+      (term) =>
+        typeof term.start_date === 'string' &&
+        typeof term.end_date === 'string' &&
+        term.start_date <= today &&
+        term.end_date >= today
+    ) ??
+    terms[0] ??
+    null
+  );
+}
+
 export function StudentSelfForm({
   programs,
   academicTerms,
@@ -52,9 +69,10 @@ export function StudentSelfForm({
   const [success, setSuccess] = useState<{ message: string; admissionNumber?: string } | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [selectedPhotoFile, setSelectedPhotoFile] = useState<File | null>(null);
+  const currentTerm = pickCurrentTerm(academicTerms);
   const [selectedProgramId, setSelectedProgramId] = useState(existingStudent?.program_id ?? '');
   const [selectedStudyMode, setSelectedStudyMode] = useState(existingStudent?.study_mode ?? '');
-  const [selectedTermId, setSelectedTermId] = useState<string>('');
+  const [selectedTermId, setSelectedTermId] = useState<string>(() => currentTerm?.id ?? '');
   const [currentStep, setCurrentStep] = useState(0);
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
   const formRef = useRef<HTMLFormElement>(null);
@@ -140,10 +158,9 @@ export function StudentSelfForm({
     ...programs.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` })),
   ];
 
-  const termOptions = [
-    { value: '', label: 'Select semester' },
-    ...(academicTerms || []).map((t) => ({ value: t.id, label: `${t.name} (${t.code})` })),
-  ];
+  const termOptions = currentTerm
+    ? [{ value: currentTerm.id, label: `${currentTerm.name} (${currentTerm.code})` }]
+    : [{ value: '', label: 'No current semester configured' }];
 
   function validateCurrentStep() {
     if (!formRef.current) return false;

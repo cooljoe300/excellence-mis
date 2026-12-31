@@ -34,8 +34,15 @@ export async function POST(request: NextRequest) {
 
     const studentId = student?.id;
 
-    // Use provided termId or fall back to current academic term
-    const effectiveTermId = termId || (await getCurrentAcademicTermId());
+    // Students may only load/register units for the current academic term.
+    const currentTermId = await getCurrentAcademicTermId();
+    if (termId && currentTermId && String(termId) !== currentTermId) {
+      return NextResponse.json(
+        { error: 'Units can only be registered for the current academic term.' },
+        { status: 400 }
+      );
+    }
+    const effectiveTermId = currentTermId ?? termId ?? null;
 
     let curriculum = null;
 

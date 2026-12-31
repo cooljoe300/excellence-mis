@@ -50,11 +50,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Select your programme first.' }, { status: 400 });
     }
 
-    // Use provided termId or fall back to current academic term
-    const effectiveTermId = termId || (await getCurrentAcademicTermId());
-    if (!effectiveTermId) {
-      return NextResponse.json({ error: 'No academic term selected' }, { status: 400 });
+    // Student self-registration may only register units for the current
+    // academic term. Accepting an old term id here created duplicate invoices
+    // and enrollments in a past term (for example a newly admitted student
+    // picking an old intake from the semester dropdown).
+    const currentTermId = await getCurrentAcademicTermId();
+    if (!currentTermId) {
+      return NextResponse.json({ error: 'No current academic term is set' }, { status: 400 });
     }
+    if (termId && String(termId) !== currentTermId) {
+      return NextResponse.json(
+        { error: 'Units can only be registered for the current academic term.' },
+        { status: 400 }
+      );
+    }
+    const effectiveTermId = currentTermId;
 
     const normalized = Array.from(new Set<string>(unitIds.filter(Boolean)));
 
