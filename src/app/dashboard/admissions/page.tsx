@@ -38,7 +38,7 @@ export default async function AdmissionsAdminPage() {
 
   const stats = [
     {
-      label: 'Total applications',
+      label: 'Active applications',
       value: total,
       icon: FileText,
       accent: 'bg-primary/5 text-primary',
@@ -50,14 +50,14 @@ export default async function AdmissionsAdminPage() {
       accent: 'bg-amber-50 text-amber-700',
     },
     {
-      label: 'Admitted',
+      label: 'Admitted — waiting for fees',
       value: admitted,
       icon: CheckCircle2,
       accent: 'bg-emerald-50 text-emerald-700',
     },
     {
-      label: 'Awaiting unit fees',
-      value: waiting.students.length,
+      label: 'Payment approvals pending',
+      value: pendingPayments.payments.length,
       icon: Banknote,
       accent: 'bg-accent-light text-accent-hover',
     },
@@ -67,7 +67,7 @@ export default async function AdmissionsAdminPage() {
     <div>
       <PageHeader
         title="Admissions"
-        description={`Online applications from the public admissions website. First-time applicants pay the one-time KSh ${ADMISSION_FEE.toLocaleString('en-KE')} admission fee and are admitted automatically with an admission letter once the payment is confirmed. Retake applications pay no admission fee and wait in the retake review queue until staff verify the uploaded result slip and approve or decline them.`}
+        description={`Applications still in the admissions pipeline — they are not in the Student List yet. Online applications come from the public admissions website. First-time applicants pay the one-time KSh ${ADMISSION_FEE.toLocaleString('en-KE')} admission fee and receive an admission letter; they remain here, marked “Admitted — waiting for fees”, until their unit fees are cleared. Only then do they move into the Student List automatically. Retake applications pay no admission fee and wait in the retake review queue until staff verify the uploaded result slip and approve or decline them.`}
       />
 
       {error && (
@@ -114,13 +114,23 @@ export default async function AdmissionsAdminPage() {
 
       {applications.length === 0 && !error ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <h2 className="text-lg font-semibold text-slate-900">No applications yet</h2>
+          <h2 className="text-lg font-semibold text-slate-900">No active applications</h2>
           <p className="mt-2 text-sm text-slate-600">
-            Applications submitted from the public website will appear here.
+            Applications submitted from the public website appear here until the applicant is
+            registered and moves to the Student List.
           </p>
         </div>
       ) : (
-        <AdminAdmissionsTable applications={applications} />
+        <>
+          <div className="mb-3">
+            <h2 className="text-base font-semibold text-slate-900">Applications in admissions</h2>
+            <p className="mt-0.5 text-sm text-slate-600">
+              Applicants not yet in the Student List. Registered students are managed under
+              Student List only.
+            </p>
+          </div>
+          <AdminAdmissionsTable applications={applications} />
+        </>
       )}
     </div>
   );

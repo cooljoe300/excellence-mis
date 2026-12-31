@@ -23,7 +23,7 @@ const statusOptions: { value: string; label: string }[] = [
   { value: 'retake_review', label: 'Retake review' },
   { value: 'payment_pending', label: 'Payment pending' },
   { value: 'paid', label: 'Paid' },
-  { value: 'admitted', label: 'Admitted' },
+  { value: 'admitted', label: 'Admitted (waiting)' },
   { value: 'deferred', label: 'Deferred' },
   { value: 'rejected', label: 'Rejected' },
 ];
@@ -234,7 +234,9 @@ export function AdminAdmissionsTable({
                       statusBadge[application.status] ?? statusBadge.withdrawn
                     )}
                   >
-                    {ADMISSION_STATUS_LABELS[application.status]}
+                    {application.status === 'admitted'
+                      ? 'Admitted — waiting for fees'
+                      : ADMISSION_STATUS_LABELS[application.status]}
                   </span>
                   {application.applicant_type === 'retake' && (
                     <p className="mt-1">

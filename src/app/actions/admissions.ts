@@ -815,7 +815,35 @@ export async function getAdmissionApplications(search?: string, status?: string)
 
   const { data, error } = await query;
   if (error) return { error: error.message, applications: [] as AdmissionApplication[] };
-  return { applications: (data ?? []) as AdmissionApplication[] };
+
+  // Admissions is the pipeline only. Once an applicant's provisional record is
+  // converted into a registered student, they live in Student List and are no
+  // longer shown here as an active application.
+  const rows = (data ?? []) as AdmissionApplication[];
+  const linkedStudentIds = Array.from(
+    new Set(rows.map((row) => row.student_id).filter((id): id is string => Boolean(id)))
+  );
+  if (linkedStudentIds.length > 0) {
+    const { data: students, error: studentsError } = await admin
+      .from('students')
+      .select('id, provisional')
+      .in('id', linkedStudentIds);
+    if (studentsError) {
+      return { error: studentsError.message, applications: [] as AdmissionApplication[] };
+    }
+    const registeredStudentIds = new Set(
+      (students ?? [])
+        .filter((student) => !(student as { provisional?: boolean | null }).provisional)
+        .map((student) => student.id as string)
+    );
+    return {
+      applications: rows.filter(
+        (row) => !row.student_id || !registeredStudentIds.has(row.student_id)
+      ),
+    };
+  }
+
+  return { applications: rows };
 }
 
 /**

@@ -141,7 +141,7 @@ export default function StudentsPage() {
       case 'lms':
         return student.lms_sync_status ?? '';
       case 'status':
-        return student.provisional ? 'provisional' : student.status;
+        return student.status;
       case 'fees':
         return student.feeSummary.balance;
       case 'recordings':
@@ -510,12 +510,17 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
   return (
     <div>
       <PageHeader
-        title="Students"
-        description="Manage student records and profiles"
+        title="Student List"
+        description="Registered students only. Applicants and admitted applicants still waiting to clear fees are managed under Admissions and appear here automatically once they qualify."
         action={
-          <Link href="/dashboard/students/new">
-            <Button>+ Register Student</Button>
-          </Link>
+          <>
+            <Link href="/dashboard/admissions">
+              <Button variant="secondary">Open Admissions</Button>
+            </Link>
+            <Link href="/dashboard/students/new">
+              <Button>+ Register Student</Button>
+            </Link>
+          </>
         }
       />
 
@@ -602,10 +607,19 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
 
       {students.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-white py-16 text-center">
-          <p className="text-slate-500">No students found.</p>
-          <Link href="/dashboard/students/new" className="mt-2 inline-block text-blue-700 hover:underline">
-            Add your first student
-          </Link>
+          <p className="font-medium text-slate-700">No registered students found.</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Applicants and admitted applicants waiting for fees are under Admissions, not the
+            Student List.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-sm">
+            <Link href="/dashboard/admissions" className="text-blue-700 hover:underline">
+              Open Admissions
+            </Link>
+            <Link href="/dashboard/students/new" className="text-blue-700 hover:underline">
+              Register a student
+            </Link>
+          </div>
         </div>
       ) : (
         <>
@@ -723,14 +737,7 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                     </Badge>
                   </td>
                   <td className="px-2 py-2">
-                    {student.provisional ? (
-                      <div className="flex flex-col items-start gap-1">
-                        <Badge status="pending">Provisional</Badge>
-                        <span className="text-[10px] text-slate-400">Fees not cleared</span>
-                      </div>
-                    ) : (
-                      <Badge status={student.status}>{student.status}</Badge>
-                    )}
+                    <Badge status={student.status}>{student.status}</Badge>
                   </td>
                   <td className="px-2 py-2">
                     <div className="whitespace-nowrap">

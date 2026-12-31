@@ -27,8 +27,8 @@ export function WaitingStudents({ students }: { students: WaitingAdmissionStuden
               Admitted — waiting for fees
             </h2>
             <p className="mt-0.5 text-sm text-slate-600">
-              Offer letters issued, but not yet students. They enter the student register
-              automatically when the invoice below is cleared.
+              Not in the Student List yet. Offer letters are issued and they move into the
+              Student List automatically once the invoice below is cleared.
             </p>
           </div>
         </div>
