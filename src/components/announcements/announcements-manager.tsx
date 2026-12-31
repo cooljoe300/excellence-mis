@@ -1,24 +1,32 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  ImagePlus,
   Info,
   Loader2,
   Megaphone,
   Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
 import {
   createAnnouncement,
   deleteAnnouncement,
   getAnnouncements,
   setAnnouncementActive,
+  uploadAnnouncementImage,
   type Announcement,
   type AnnouncementAudience,
   type AnnouncementType,
 } from '@/app/actions/announcements';
+import {
+  ANNOUNCEMENT_IMAGE_MAX_BYTES,
+  validateAnnouncementImage,
+} from '@/lib/announcement-image';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -58,6 +66,9 @@ export function AnnouncementsManager({
   const [type, setType] = useState<AnnouncementType>('info');
   const [audience, setAudience] = useState<AnnouncementAudience>('students');
   const [expiresAt, setExpiresAt] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -70,13 +81,58 @@ export function AnnouncementsManager({
     setAnnouncements(updated);
   }
 
+  useEffect(() => {
+    return () => {
+      if (imagePreview) URL.revokeObjectURL(imagePreview);
+    };
+  }, [imagePreview]);
+
+  function handleImageSelect(file: File | null) {
+    if (!file) return;
+    const validation = validateAnnouncementImage(file);
+    if (validation) {
+      setError(validation);
+      if (imageInputRef.current) imageInputRef.current.value = '';
+      return;
+    }
+    setError(null);
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+  }
+
+  function clearImage() {
+    setImageFile(null);
+    setImagePreview(null);
+    if (imageInputRef.current) imageInputRef.current.value = '';
+  }
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
     setSuccess(null);
 
-    const result = await createAnnouncement({ title, message, type, audience, expiresAt });
+    let imageUrl: string | null = null;
+    if (imageFile) {
+      const uploadData = new FormData();
+      uploadData.append('file', imageFile);
+      const uploadResult = await uploadAnnouncementImage(uploadData);
+      if ('error' in uploadResult) {
+        setError(uploadResult.error);
+        setSubmitting(false);
+        return;
+      }
+      imageUrl = uploadResult.url;
+    }
+
+    const result = await createAnnouncement({
+      title,
+      message,
+      imageUrl,
+      type,
+      audience,
+      expiresAt,
+    });
 
     if (!result.success) {
       setError(result.error ?? 'Could not publish the announcement.');
@@ -89,6 +145,7 @@ export function AnnouncementsManager({
     setType('info');
     setAudience('students');
     setExpiresAt('');
+    clearImage();
     setSuccess('Announcement published. It will pop up for the selected audience at their next page load.');
     await refreshList();
     setSubmitting(false);
@@ -176,6 +233,15 @@ export function AnnouncementsManager({
                         <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-slate-600">
                           {announcement.message}
                         </p>
+                        {announcement.image_url && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={announcement.image_url}
+                            alt={`Image for ${announcement.title}`}
+                            loading="lazy"
+                            className="mt-2 h-28 w-full max-w-xs rounded-lg border border-slate-200 bg-slate-50 object-cover"
+                          />
+                        )}
                         <p className="mt-2 text-xs text-slate-400">
                           Published{' '}
                           {new Date(announcement.publish_at).toLocaleDateString(undefined, {
@@ -251,6 +317,61 @@ export function AnnouncementsManager({
               maxLength={2000}
               required
             />
+
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-slate-700">
+                Image (optional)
+              </label>
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={(event) => handleImageSelect(event.target.files?.[0] ?? null)}
+              />
+              {imagePreview ? (
+                <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={imagePreview}
+                    alt="Announcement image preview"
+                    className="max-h-52 w-full object-contain"
+                  />
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-200 bg-white px-2 py-1.5">
+                    <span className="min-w-0 truncate text-xs text-slate-500">
+                      {imageFile?.name}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => imageInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-primary hover:bg-primary/5"
+                      >
+                        <Upload className="h-3 w-3" />
+                        Change
+                      </button>
+                      <button
+                        type="button"
+                        onClick={clearImage}
+                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
+                      >
+                        <X className="h-3 w-3" />
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => imageInputRef.current?.click()}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-sm text-slate-600 transition-colors hover:border-primary hover:text-primary"
+                >
+                  <ImagePlus className="h-4 w-4" />
+                  Upload image (JPG, PNG or WebP, max {Math.round(ANNOUNCEMENT_IMAGE_MAX_BYTES / (1024 * 1024))} MB)
+                </button>
+              )}
+            </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">

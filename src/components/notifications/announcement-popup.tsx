@@ -131,6 +131,14 @@ export function AnnouncementPopup() {
                 key={announcement.id}
                 className={`rounded-xl border ${config.borderColor} ${config.bgColor} p-4`}
               >
+                {announcement.image_url && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={announcement.image_url}
+                    alt={announcement.title}
+                    className="mb-3 max-h-72 w-full rounded-lg border border-black/5 bg-white object-contain"
+                  />
+                )}
                 <div className="flex items-start gap-3">
                   <div className={`rounded-lg bg-white p-2 ${config.color} shrink-0`}>
                     <Icon className="h-4 w-4" />
