@@ -7,6 +7,8 @@ import { getMpesaStkMissingConfig, normalizeKenyanPhone } from '@/lib/mpesa';
 import { getPaymentSettings } from '@/app/actions/system-settings';
 import { getCurrentUserRole } from '@/lib/auth';
 import { logAudit } from '@/lib/audit-logger';
+import { normalizeEmail } from '@/lib/email';
+import { findProfileByEmail, findStudentsByEmail } from '@/lib/student-email';
 import {
   createApplicationToken,
   finalizeAdmission,
@@ -66,7 +68,7 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
   const firstName = (input.firstName ?? '').trim();
   const middleName = (input.middleName ?? '').trim();
   const lastName = (input.lastName ?? '').trim();
-  const email = (input.email ?? '').trim().toLowerCase();
+  const email = normalizeEmail(input.email);
   const phone = normalizeKenyanPhone(input.phone ?? '');
   const programId = (input.programId ?? '').trim();
 
@@ -758,6 +760,21 @@ export async function createApplicantAccount(input: {
     };
   }
 
+  // One email address can only belong to one student record. If an older
+  // duplicate record exists, stop here instead of linking two students to the
+  // same login account.
+  const { students: sameEmailStudents, error: sameEmailError } = await findStudentsByEmail(admin,
+    email);
+  if (sameEmailError) {
+    return { error: `Could not check existing student records: ${sameEmailError}` };
+  }
+  if (sameEmailStudents.some((row) => row.id !== student.id)) {
+    return {
+      error:
+        'This email is already used by another student record. Contact the admissions office so we can merge the records before creating your account.',
+    };
+  }
+
   const authAdmin = (admin.auth as unknown as { admin: AdminAuth }).admin;
 
   // Reuse an existing auth user for this email instead of failing the signup.
@@ -769,12 +786,28 @@ export async function createApplicantAccount(input: {
     }
     const users = data?.users ?? [];
     existingUser =
-      users.find((user) => (user.email ?? '').toLowerCase() === email) ?? null;
+      users.find((user) => normalizeEmail(user.email) === email) ?? null;
     if (users.length < 1000) break;
   }
 
   let userId: string | null = null;
   let createdUserId: string | null = null;
+
+  // Never attach this email to a profile that belongs to a different account.
+  // Run this check before creating or updating any login credentials.
+  const { profile: profileWithEmail, error: profileEmailError } = await findProfileByEmail(
+    admin,
+    email
+  );
+  if (profileEmailError) {
+    return { error: `Could not check existing profiles: ${profileEmailError}` };
+  }
+  if (profileWithEmail && profileWithEmail.id !== existingUser?.id) {
+    return {
+      error:
+        'This email is already used by another portal account. Sign in with that account or contact the admissions office.',
+    };
+  }
 
   if (existingUser) {
     const { data: profile } = await admin
@@ -787,6 +820,24 @@ export async function createApplicantAccount(input: {
       return {
         error:
           'This email is already used by a staff account. Contact the admissions office to change the email on your application.',
+      };
+    }
+
+    // A login account may only be linked to one student record.
+    const { data: linkedStudent, error: linkedStudentError } = await admin
+      .from('students')
+      .select('id')
+      .eq('profile_id', existingUser.id)
+      .neq('id', student.id)
+      .limit(1)
+      .maybeSingle();
+    if (linkedStudentError) {
+      return { error: `Could not check linked student accounts: ${linkedStudentError.message}` };
+    }
+    if (linkedStudent) {
+      return {
+        error:
+          'This email is already linked to another student account. Sign in with that account or contact the admissions office.',
       };
     }
 

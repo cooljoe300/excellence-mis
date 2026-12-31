@@ -3,6 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient, findAuthUserByEmail } from '@/lib/supabase/admin';
+import { normalizeEmail } from '@/lib/email';
+import { findProfileByEmail } from '@/lib/student-email';
 import type { UserRole } from '@/lib/types';
 import { logAudit } from '@/lib/audit-logger';
 
@@ -161,20 +163,23 @@ export async function createUser(formData: {
     if (superadminGate.error) return { error: 'Only superadmins can assign the superadmin role.' };
   }
 
+  const normalizedEmail = normalizeEmail(email);
+  if (!normalizedEmail) return { error: 'Enter a valid email address.' };
+
   const admin = createAdminClient();
 
   // Check if email already exists in auth.users (paginated across all users)
-  const { user: existingAuthUser } = await findAuthUserByEmail(admin, email);
+  const { user: existingAuthUser } = await findAuthUserByEmail(admin, normalizedEmail);
   if (existingAuthUser) {
     return { error: 'A user with this email already exists in the authentication system. Please edit the existing user instead.' };
   }
 
-  // Check if email already exists in profiles
-  const { data: existingProfile } = await admin
-    .from('profiles')
-    .select('id, email')
-    .eq('email', email.toLowerCase().trim())
-    .maybeSingle();
+  // Check if email already exists in profiles (case-insensitive)
+  const { profile: existingProfile, error: profileLookupError } = await findProfileByEmail(admin,
+    normalizedEmail);
+  if (profileLookupError) {
+    return { error: `Could not check existing users: ${profileLookupError}` };
+  }
 
   if (existingProfile) {
     return { error: 'A user with this email already exists. Please edit the existing user instead.' };
@@ -182,7 +187,7 @@ export async function createUser(formData: {
 
   // Create auth user
   const { data: authData, error: authError } = await ((admin as any).auth.admin).createUser({
-    email: email.toLowerCase().trim(),
+    email: normalizedEmail,
     password: temporaryPassword,
     email_confirm: true,
     user_metadata: {
@@ -211,7 +216,7 @@ export async function createUser(formData: {
     .upsert(
       {
         id: authData.user.id,
-        email: email.toLowerCase().trim(),
+        email: normalizedEmail,
         full_name: `${firstName} ${lastName}`.trim(),
         role,
         phone: phone || null,
@@ -234,7 +239,7 @@ export async function createUser(formData: {
   return { 
     success: true, 
     userId: authData.user.id,
-    email: email.toLowerCase().trim(),
+    email: normalizedEmail,
     fullName: `${firstName} ${lastName}`.trim(),
     role,
   };

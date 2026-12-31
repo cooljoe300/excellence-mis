@@ -3,6 +3,8 @@
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient, findAuthUserByEmail } from '@/lib/supabase/admin';
 import { revalidatePath } from 'next/cache';
+import { isValidEmailAddress, normalizeEmail } from '@/lib/email';
+import { findProfileByEmail, findStudentsByEmail } from '@/lib/student-email';
 import {
   deregisterStudentEnrollmentsAndFees,
   isRestrictedStudentStatus,
@@ -240,27 +242,43 @@ export async function createStudent(formData: FormData) {
     return { error: 'Please select a program. Admission numbers are based on the student program.' };
   }
 
-  const email = formData.get('email') as string;
+  const email = normalizeEmail(formData.get('email'));
   const firstName = formData.get('first_name') as string;
   const lastName = formData.get('last_name') as string;
   const phone = (formData.get('phone') as string) || null;
 
-  // Check if student already exists with this email or phone
-  const { data: existingStudent, error: studentCheckError } = await supabase
-    .from('students')
-    .select('id, admission_number, email, phone, first_name, last_name')
-    .or(`email.eq.${email},phone.eq.${phone}`)
-    .limit(1)
-    .maybeSingle();
-
-  if (studentCheckError) {
-    return { error: 'Error checking for existing student: ' + studentCheckError.message };
+  if (!isValidEmailAddress(email)) {
+    return { error: 'Enter a valid email address.' };
   }
 
+  // One email address can only belong to one student account. Match emails
+  // case-insensitively so `Student@x.com` cannot create a second record for
+  // `student@x.com`.
+  const { students: emailMatches, error: emailCheckError } = await findStudentsByEmail(adminSupabase,
+    email);
+  if (emailCheckError) {
+    return { error: 'Error checking for existing student: ' + emailCheckError };
+  }
+  const existingStudentByEmail = emailMatches[0] ?? null;
+
+  const { data: existingStudentByPhone, error: phoneCheckError } = phone
+    ? await supabase
+        .from('students')
+        .select('id, admission_number, email, phone, first_name, last_name')
+        .eq('phone', phone)
+        .limit(1)
+        .maybeSingle()
+    : { data: null, error: null };
+
+  if (phoneCheckError) {
+    return { error: 'Error checking for existing student: ' + phoneCheckError.message };
+  }
+
+  const existingStudent = existingStudentByEmail ?? existingStudentByPhone;
   if (existingStudent) {
-    const matchReason = existingStudent.email === email 
-      ? 'email' 
-      : existingStudent.phone === phone ? 'phone number' : 'email or phone';
+    const matchReason = existingStudentByEmail
+      ? 'email'
+      : 'phone number';
     return { 
       error: `A student with this ${matchReason} already exists. Student: ${existingStudent.first_name} ${existingStudent.last_name} (${existingStudent.admission_number}). Please check the existing student record instead of creating a duplicate.` 
     };
@@ -278,6 +296,17 @@ export async function createStudent(formData: FormData) {
 
   // Create auth account if it doesn't exist
   if (!existingAuthUser) {
+    const { profile: profileWithEmail, error: profileEmailError } = await findProfileByEmail(adminSupabase,
+      email);
+    if (profileEmailError) {
+      return { error: `Failed to check existing accounts: ${profileEmailError}` };
+    }
+    if (profileWithEmail) {
+      return {
+        error: `The email ${email} already belongs to another portal account. Each account can only use one email address.`,
+      };
+    }
+
     temporaryPassword = generateTemporaryPassword();
     const { data: authData, error: authError } = await ((adminSupabase as any).auth.admin).createUser({
       email,
@@ -300,7 +329,7 @@ export async function createStudent(formData: FormData) {
       .upsert(
         {
           id: authUserId,
-          email: email,
+          email,
           full_name: `${firstName} ${lastName}`,
           role: 'student',
           must_change_password: true,
@@ -328,6 +357,34 @@ export async function createStudent(formData: FormData) {
     if (profile && profile.role !== 'student') {
       return {
         error: `The email ${email} already belongs to a ${profile.role} account. Use a different email for the student or update the existing account instead.`,
+      };
+    }
+
+    // Do not create a second student record for an account that is already
+    // linked to one.
+    const { data: linkedStudent, error: linkedStudentError } = await adminSupabase
+      .from('students')
+      .select('id, admission_number, first_name, last_name')
+      .eq('profile_id', existingAuthUser.id)
+      .limit(1)
+      .maybeSingle();
+    if (linkedStudentError) {
+      return { error: `Failed to check linked student record: ${linkedStudentError.message}` };
+    }
+    if (linkedStudent) {
+      return {
+        error: `This email already has a student account: ${linkedStudent.first_name} ${linkedStudent.last_name} (${linkedStudent.admission_number}). Only one student account is allowed per email; edit the existing student instead.`,
+      };
+    }
+
+    const { profile: profileWithEmail, error: profileEmailError } = await findProfileByEmail(adminSupabase,
+      email);
+    if (profileEmailError) {
+      return { error: `Failed to check existing accounts: ${profileEmailError}` };
+    }
+    if (profileWithEmail && profileWithEmail.id !== existingAuthUser.id) {
+      return {
+        error: `The email ${email} already belongs to another portal account. Each account can only use one email address.`,
       };
     }
 
@@ -475,16 +532,38 @@ export async function updateStudent(id: string, formData: FormData) {
   const guard = await requireStudentStaff();
   if (guard.error) return { error: guard.error };
   const supabase = await createClient();
+  const adminSupabase = createAdminClient();
   const newStatus = (formData.get('status') as StudentStatus) || undefined;
 
   const { data: existing, error: existingError } = await supabase
     .from('students')
-    .select('status, program_id, intake_id')
+    .select('status, program_id, intake_id, email, profile_id')
     .eq('id', id)
     .single();
 
   if (existingError) return { error: existingError.message };
   const nextStatus = newStatus ?? existing.status;
+
+  const rawEmail = formData.get('email');
+  const normalizedEmail =
+    rawEmail === null ? normalizeEmail(existing.email) : normalizeEmail(rawEmail);
+  if (!isValidEmailAddress(normalizedEmail)) {
+    return { error: 'Enter a valid email address.' };
+  }
+
+  // One email address can only belong to one student account. Ignore the row
+  // being edited so saving other changes keeps working.
+  const { students: emailMatches, error: emailCheckError } = await findStudentsByEmail(adminSupabase,
+    normalizedEmail);
+  if (emailCheckError) {
+    return { error: `Could not check existing student emails: ${emailCheckError}` };
+  }
+  const duplicateEmailStudent = emailMatches.find((row) => row.id !== id);
+  if (duplicateEmailStudent) {
+    return {
+      error: `The email ${normalizedEmail} already belongs to ${duplicateEmailStudent.first_name} ${duplicateEmailStudent.last_name} (${duplicateEmailStudent.admission_number}). Each student account can only use one unique email.`,
+    };
+  }
 
   const requestedProgramId = (formData.get('program_id') as string) || null;
   if (requestedProgramId && requestedProgramId !== existing.program_id) {
@@ -519,7 +598,7 @@ export async function updateStudent(id: string, formData: FormData) {
   const updateData: Record<string, any> = {
     first_name: (formData.get('first_name') as string) ?? '',
     last_name: (formData.get('last_name') as string) ?? '',
-    email: (formData.get('email') as string) ?? '',
+    email: normalizedEmail,
     phone: (formData.get('phone') as string) || null,
     date_of_birth: (formData.get('date_of_birth') as string) || null,
     gender: (formData.get('gender') as string) || null,
@@ -545,11 +624,76 @@ export async function updateStudent(id: string, formData: FormData) {
     updateData.photo_url = photoResult.photoUrl;
   }
 
+  // Keep the login account and profile on the same single email as the
+  // student record so one account never ends up with two different emails.
+  const previousEmail = normalizeEmail(existing.email);
+  const emailChanged = normalizedEmail !== previousEmail;
+  let accountEmailUpdated = false;
+  if (emailChanged) {
+    const { profile: profileWithEmail, error: profileEmailError } = await findProfileByEmail(adminSupabase,
+      normalizedEmail);
+    if (profileEmailError) {
+      return { error: `Could not check existing accounts: ${profileEmailError}` };
+    }
+    if (profileWithEmail && profileWithEmail.id !== existing.profile_id) {
+      return {
+        error: `The email ${normalizedEmail} already belongs to another portal account. Each account can only use one email address.`,
+      };
+    }
+
+    const authLookup = await findAuthUserByEmail(adminSupabase, normalizedEmail);
+    if (authLookup.error) {
+      return { error: `Could not check existing accounts: ${authLookup.error}` };
+    }
+    if (authLookup.user && authLookup.user.id !== existing.profile_id) {
+      return {
+        error: `The email ${normalizedEmail} already belongs to another login account. Each account can only use one email address.`,
+      };
+    }
+
+    if (existing.profile_id) {
+      const { error: authEmailError } = await ((adminSupabase as any).auth.admin).updateUserById(
+        existing.profile_id,
+        { email: normalizedEmail, email_confirm: true }
+      );
+      if (authEmailError) {
+        return { error: `Could not update the login email: ${authEmailError.message}` };
+      }
+
+      const { error: profileEmailUpdateError } = await adminSupabase
+        .from('profiles')
+        .update({ email: normalizedEmail, updated_at: new Date().toISOString() })
+        .eq('id', existing.profile_id);
+      if (profileEmailUpdateError) {
+        if (previousEmail) {
+          await ((adminSupabase as any).auth.admin).updateUserById(existing.profile_id, {
+            email: previousEmail,
+            email_confirm: true,
+          });
+        }
+        return { error: `Could not update the profile email: ${profileEmailUpdateError.message}` };
+      }
+      accountEmailUpdated = true;
+    }
+  }
+
   const { error } = await supabase
     .from('students')
     .update(updateData)
     .eq('id', id);
-  if (error) return { error: error.message };
+  if (error) {
+    if (accountEmailUpdated && existing.profile_id && previousEmail) {
+      await ((adminSupabase as any).auth.admin).updateUserById(existing.profile_id, {
+        email: previousEmail,
+        email_confirm: true,
+      });
+      await adminSupabase
+        .from('profiles')
+        .update({ email: previousEmail })
+        .eq('id', existing.profile_id);
+    }
+    return { error: error.message };
+  }
 
   // Keep student_intakes in sync with the chosen intake. Migration 058's
   // trigger handles primary rows for non-null intakes; clearing an intake must

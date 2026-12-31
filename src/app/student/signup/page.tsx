@@ -42,13 +42,15 @@ export default function StudentSignupPage() {
 
     try {
       const supabase = createClient();
+      const normalizedEmail = email.trim().toLowerCase();
       
       // First, check if an existing student record exists with this email
       // This handles the case where Admin already registered the student
       const { data: existingStudent, error: checkError } = await supabase
         .from('students')
         .select('id, admission_number, first_name, last_name, email, profile_id, program:programs(*)')
-        .eq('email', email.toLowerCase().trim())
+        .ilike('email', normalizedEmail)
+        .limit(1)
         .maybeSingle();
 
       if (checkError) {
@@ -59,7 +61,7 @@ export default function StudentSignupPage() {
 
       // Create the auth account
       const { data, error: signUpError } = await (supabase.auth as any).signUp({
-        email: email.toLowerCase().trim(),
+        email: normalizedEmail,
         password,
         options: {
           data: { role: 'student' },
@@ -83,7 +85,8 @@ export default function StudentSignupPage() {
         const { error: linkError } = await supabase
           .from('students')
           .update({ profile_id: data.user.id })
-          .eq('id', existingStudent.id);
+          .eq('id', existingStudent.id)
+          .is('profile_id', null);
 
         if (linkError) {
           console.error('Failed to link existing student:', linkError);

@@ -1,6 +1,8 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { normalizeKenyanPhone } from '@/lib/mpesa';
+import { normalizeEmail } from '@/lib/email';
+import { findStudentsByEmail } from '@/lib/student-email';
 import { getCurriculaForProgramIds } from '@/lib/curriculum';
 import type { Intake, Program, Student } from '@/lib/types';
 import {
@@ -732,13 +734,16 @@ export async function finalizeAdmission(applicationId: string) {
   }
 
   // If this applicant already has a student record, link it instead of
-  // creating a duplicate.
-  const { data: existingStudent } = await admin
-    .from('students')
-    .select('id, admission_number, student_number')
-    .ilike('email', application.email.trim())
-    .limit(1)
-    .maybeSingle();
+  // creating a duplicate. Emails are matched case-insensitively and trimmed,
+  // and one email maps to a single student record.
+  const normalizedEmail = normalizeEmail(application.email);
+  const { students: existingStudents, error: existingStudentsError } =
+    await findStudentsByEmail(admin, normalizedEmail);
+  if (existingStudentsError) {
+    return { error: `Could not check existing student records: ${existingStudentsError}` };
+  }
+  const existingStudent =
+    existingStudents.find((row) => row.profile_id) ?? existingStudents[0] ?? null;
 
   let studentId: string | null = existingStudent?.id ?? null;
   let admissionNumber: string | null =
@@ -752,7 +757,7 @@ export async function finalizeAdmission(applicationId: string) {
         profile_id: null,
         first_name: application.first_name,
         last_name: application.last_name || application.first_name,
-        email: application.email.trim(),
+        email: normalizedEmail,
         phone: application.phone,
         date_of_birth: application.date_of_birth,
         gender: application.gender,

@@ -7,6 +7,8 @@ import type { StudentStatus } from '@/lib/types';
 import { uploadStudentPassportPhoto } from '@/lib/student-photo';
 import { resolveCurrentIntakeId } from '@/lib/intake-assignment';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { normalizeEmail } from '@/lib/email';
+import { findStudentsByEmail } from '@/lib/student-email';
 import { findAndLinkStudentByVerifiedEmail, hasVerifiedEmail } from '@/lib/student-email-link';
 
 async function applyPhotoFromForm(
@@ -154,19 +156,62 @@ export async function createMyStudentRecord(formData: FormData) {
     return { error: 'First name and last name are required.' };
   }
 
-  const userEmail = user.email ?? (formData.get('email') as string);
+  const userEmail = normalizeEmail(user.email ?? (formData.get('email') as string));
   const phone = (formData.get('phone') as string) || null;
   const admin = createAdminClient();
+
+  if (!userEmail) {
+    return { error: 'Your account does not have an email address. Contact administration.' };
+  }
+
+  // One login account can only be linked to one student record. If this
+  // account is already linked, update that record instead of creating another.
+  const { data: studentByProfile, error: studentByProfileError } = await admin
+    .from('students')
+    .select('id, profile_id, admission_number, student_number, email, phone, first_name, last_name')
+    .eq('profile_id', user.id)
+    .limit(1)
+    .maybeSingle();
+
+  if (studentByProfileError) {
+    return { error: 'Error checking for existing student: ' + studentByProfileError.message };
+  }
+
+  if (studentByProfile) {
+    if (normalizeEmail(studentByProfile.email) !== userEmail) {
+      return {
+        error:
+          'This account is already linked to a different student email. Each account can only have one email; contact administration to correct it.',
+      };
+    }
+
+    const updateResult = await updateMyStudentRecord(studentByProfile.id, formData);
+    if (updateResult.error) return updateResult;
+
+    return {
+      success: true,
+      id: studentByProfile.id,
+      admissionNumber: studentByProfile.admission_number ?? studentByProfile.student_number,
+    };
+  }
 
   // Look up existing records with the server client: RLS hides unlinked rows
   // from student sessions, which would otherwise make the insert fail on the
   // unique email/phone constraint.
-  if (userEmail) {
-    const { data: existingStudent } = await admin
-      .from('students')
-      .select('id, profile_id, admission_number, email, phone, first_name, last_name')
-      .eq('email', userEmail)
-      .maybeSingle();
+  const { students: emailMatches, error: emailLookupError } = await findStudentsByEmail(admin,
+    userEmail);
+  if (emailLookupError) {
+    return { error: 'Error checking for existing student: ' + emailLookupError };
+  }
+  if (emailMatches.length > 1) {
+    return {
+      error:
+        'More than one student record uses this email. Contact administration so the duplicate records can be merged.',
+    };
+  }
+
+  {
+    const existingStudent = emailMatches[0] ?? null;
 
     if (existingStudent) {
       if (!existingStudent.profile_id) {
@@ -198,7 +243,7 @@ export async function createMyStudentRecord(formData: FormData) {
         return {
           success: true,
           id: existingStudent.id,
-          admissionNumber: existingStudent.admission_number,
+          admissionNumber: existingStudent.admission_number ?? existingStudent.student_number,
         };
       } else if (existingStudent.profile_id !== user.id) {
         return { 
@@ -212,7 +257,7 @@ export async function createMyStudentRecord(formData: FormData) {
         return {
           success: true,
           id: existingStudent.id,
-          admissionNumber: existingStudent.admission_number,
+          admissionNumber: existingStudent.admission_number ?? existingStudent.student_number,
         };
       }
     }

@@ -1,4 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import { normalizeEmail } from '@/lib/email';
+
 
 interface AuthUserLike {
   id: string;
@@ -22,13 +24,19 @@ export async function findAndLinkStudentByVerifiedEmail<T = Record<string, any>>
   if (!hasVerifiedEmail(user)) return { data: null, error: null };
 
   const admin = createAdminClient();
-  const { data: student, error } = await admin
+  const normalizedEmail = normalizeEmail(user.email);
+  if (!normalizedEmail) return { data: null, error: null };
+
+  const { data: matches, error } = await admin
     .from('students')
     .select(select)
-    .eq('email', user.email as string)
-    .maybeSingle();
+    .ilike('email', normalizedEmail);
 
   if (error) return { data: null, error: error.message };
+  const student =
+    ((matches ?? []) as Record<string, any>[]).find(
+      (row) => normalizeEmail(row.email) === normalizedEmail
+    ) ?? null;
   if (!student) return { data: null, error: null };
 
   const row = student as Record<string, any>;
@@ -38,6 +46,18 @@ export async function findAndLinkStudentByVerifiedEmail<T = Record<string, any>>
   }
 
   if (!row.profile_id) {
+    // Never attach a second student record to a login account that is already
+    // linked to a different student.
+    const { data: otherLinkedStudent, error: otherLinkError } = await admin
+      .from('students')
+      .select('id')
+      .eq('profile_id', user.id)
+      .neq('id', row.id)
+      .limit(1)
+      .maybeSingle();
+    if (otherLinkError) return { data: null, error: otherLinkError.message };
+    if (otherLinkedStudent) return { data: null, error: null };
+
     const { error: linkError } = await admin
       .from('students')
       .update({ profile_id: user.id })
