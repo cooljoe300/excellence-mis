@@ -275,27 +275,59 @@ export async function getAdmissionStudent(application: AdmissionApplication) {
 export async function getSelectedUnitsForStudent(studentId: string): Promise<{
   units: AdmissionSelectedUnit[];
   admissionFee: number;
+  isRetake: boolean;
+  retakeFeePerUnit: number;
 }> {
   try {
     const admin = createAdminClient();
-    const { data } = await admin
+    const primary = await admin
       .from('admission_applications')
-      .select('selected_units, admission_fee')
+      .select('selected_units, admission_fee, applicant_type')
       .eq('student_id', studentId)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
 
+    let data: {
+      selected_units?: unknown;
+      admission_fee?: number | string | null;
+      applicant_type?: string | null;
+    } | null = primary.data;
+
+    if (primary.error) {
+      // Support databases where migration 081 (applicant_type) has not been
+      // applied yet so first-time admission letters keep working.
+      const fallback = await admin
+        .from('admission_applications')
+        .select('selected_units, admission_fee')
+        .eq('student_id', studentId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      data = fallback.data
+        ? { ...fallback.data, applicant_type: 'first_time' }
+        : null;
+    }
+
     const units = Array.isArray(data?.selected_units)
       ? (data!.selected_units as AdmissionSelectedUnit[])
       : [];
+    const isRetake = data?.applicant_type === 'retake';
+    const retakeFeePerUnit = isRetake ? await readRetakeFeePerUnit(admin) : 0;
 
     return {
       units,
       admissionFee: Number(data?.admission_fee ?? ADMISSION_FEE),
+      isRetake,
+      retakeFeePerUnit,
     };
   } catch {
-    return { units: [], admissionFee: ADMISSION_FEE };
+    return {
+      units: [],
+      admissionFee: ADMISSION_FEE,
+      isRetake: false,
+      retakeFeePerUnit: 0,
+    };
   }
 }
 

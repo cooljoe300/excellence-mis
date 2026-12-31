@@ -24,6 +24,9 @@ interface AdmissionLetterProps {
   units?: AdmissionLetterUnit[];
   /** Admission/application fee. Admissions are free, so default to 0. */
   admissionFee?: number;
+  /** Retake applications are billed the configured retake fee, not unit fees. */
+  isRetake?: boolean;
+  retakeFeePerUnit?: number;
 }
 
 export function AdmissionLetter({
@@ -31,6 +34,8 @@ export function AdmissionLetter({
   enrollments: initialEnrollments = [],
   units,
   admissionFee = 0,
+  isRetake = false,
+  retakeFeePerUnit = 0,
 }: AdmissionLetterProps) {
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [isSendingWhatsApp, setIsSendingWhatsApp] = useState(false);
@@ -63,22 +68,39 @@ export function AdmissionLetter({
   const academicYear = '2026/2027';
 
   // Units and fees. Actual enrollments win once the student has registered;
-  // otherwise show the units chosen on the application.
+  // otherwise show the units chosen on the application. Retake applications
+  // always use the application's selected units and the configured retake fee
+  // per unit (never the normal course unit fee shown in the snapshot).
+  const retakeUnitFee =
+    isRetake && Number.isFinite(retakeFeePerUnit) && retakeFeePerUnit > 0
+      ? retakeFeePerUnit
+      : null;
+  const useApplicationUnits = isRetake && (units ?? []).length > 0;
   const unitRows =
-    enrollments.length > 0
+    !useApplicationUnits && enrollments.length > 0
       ? enrollments
           .filter((enrollment) => enrollment?.course?.name)
-          .map((enrollment) => ({
-            id: String(enrollment.course?.id ?? enrollment.id ?? enrollment.course?.code ?? ''),
-            code: String(enrollment.course?.code ?? ''),
-            name: String(enrollment.course.name),
-            unitFee: Number(enrollment.course?.unit_fee ?? 0),
-          }))
+          .map((enrollment) => {
+            const normalFee = Number(enrollment.course?.unit_fee ?? 0);
+            const enrollmentIsRetake =
+              enrollment.is_retake === true ||
+              (isRetake && enrollment.is_retake === undefined);
+            return {
+              id: String(enrollment.course?.id ?? enrollment.id ?? enrollment.course?.code ?? ''),
+              code: String(enrollment.course?.code ?? ''),
+              name: String(enrollment.course.name),
+              unitFee:
+                enrollmentIsRetake && retakeUnitFee !== null ? retakeUnitFee : normalFee,
+            };
+          })
       : (units ?? []).map((unit) => ({
           id: String(unit.id ?? unit.code),
           code: unit.code,
           name: unit.name,
-          unitFee: Number(unit.unit_fee ?? 0),
+          unitFee:
+            isRetake && retakeUnitFee !== null
+              ? retakeUnitFee
+              : Number(unit.unit_fee ?? 0),
         }));
 
   const unitFees = unitRows.reduce((sum, unit) => sum + unit.unitFee, 0);
@@ -93,6 +115,7 @@ export function AdmissionLetter({
       ? `${unit.name} (${unit.code}) at ${formatCurrency(unit.unitFee)}`
       : `${unit.name} (${unit.code})`
   );
+  const feeLabel = isRetake ? 'retake fees' : 'tuition fees';
 
   // Generate dynamic document title for print/PDF filename
   const documentTitle = `Admission Letter - ${student.first_name} ${student.last_name} - ${admissionNumber}`;
@@ -252,7 +275,7 @@ export function AdmissionLetter({
               <span className="font-semibold">Units and fees.</span>{' '}
               {unitRows.length > 0 ? (
                 <>
-                  Your tuition for this semester covers{' '}
+                  Your {feeLabel} for this semester cover{' '}
                   {unitList.map((entry, index) => (
                     <span key={unitRows[index].id}>
                       {index === 0
@@ -262,8 +285,14 @@ export function AdmissionLetter({
                           : `, ${entry}`}
                     </span>
                   ))}
-                  , bringing the total tuition fees to{' '}
+                  , bringing the total {feeLabel} to{' '}
                   <span className="font-semibold">{formatCurrency(totalFees)}</span>.
+                  {isRetake && retakeUnitFee !== null ? (
+                    <>
+                      {' '}Each retake unit is charged at{' '}
+                      <span className="font-semibold">{formatCurrency(retakeUnitFee)}</span>.
+                    </>
+                  ) : null}
                 </>
               ) : (
                 <>
@@ -271,7 +300,7 @@ export function AdmissionLetter({
                   confirm them and advise you on the fees payable.
                 </>
               )}{' '}
-              Unit fees are payable per semester.{' '}
+              {isRetake ? 'Retake fees are payable per semester.' : 'Unit fees are payable per semester.'}{' '}
               {admissionFeeAmount > 0 ? (
                 <>
                   The admission/application fee of{' '}

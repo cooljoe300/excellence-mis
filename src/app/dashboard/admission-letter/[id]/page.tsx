@@ -29,6 +29,8 @@ export default async function AdmissionLetterPage({
       enrollments={enrollments}
       units={admission.units}
       admissionFee={admission.admissionFee}
+      isRetake={admission.isRetake}
+      retakeFeePerUnit={admission.retakeFeePerUnit}
     />
   );
 }

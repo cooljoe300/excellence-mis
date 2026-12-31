@@ -6,6 +6,7 @@ import {
   ensureAdmissionFinalized,
   getAdmissionStudent,
   getApplicationByNumber,
+  getPublicRetakeFeePerUnit,
   resolveRetakeReviewStatus,
   verifyApplicationToken,
 } from '@/lib/admissions';
@@ -71,6 +72,9 @@ export default async function AdmissionLetterDownloadPage({
     return <InvalidLink title="Admission record unavailable" message="Please contact the admissions office so we can re-issue your admission letter." />;
   }
 
+  const isRetake = application.applicant_type === 'retake';
+  const retakeFeePerUnit = isRetake ? await getPublicRetakeFeePerUnit() : 0;
+
   return (
     <div className="bg-slate-100 px-4 py-8 sm:px-6">
       <div className="mx-auto mb-4 max-w-2xl">
@@ -87,6 +91,8 @@ export default async function AdmissionLetterDownloadPage({
         enrollments={[]}
         units={application.selected_units ?? []}
         admissionFee={Number(application.admission_fee)}
+        isRetake={isRetake}
+        retakeFeePerUnit={retakeFeePerUnit}
       />
 
       <div className="no-print mx-auto mt-4 max-w-2xl rounded-xl border border-slate-200 bg-white p-5">
