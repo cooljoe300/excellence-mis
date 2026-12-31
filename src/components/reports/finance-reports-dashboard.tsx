@@ -2,7 +2,7 @@
 
 import type { ReportsBundle } from '@/app/actions/reports';
 import { formatCurrency } from '@/lib/utils';
-import { invoicePaid, summarizeFeeTotals } from '@/lib/fee-money';
+import { invoicePaid, splitFeeInvoices, summarizeFeeTotals } from '@/lib/fee-money';
 import { buildReportsCatalog } from '@/lib/reports/catalog';
 import {
   CheckCircle2,
@@ -28,7 +28,10 @@ interface FinanceReportsDashboardProps {
 
 export function FinanceReportsDashboard({ data }: FinanceReportsDashboardProps) {
   const catalog = buildReportsCatalog(data)['finance-reports'];
-  const totals = summarizeFeeTotals(data.fees);
+  const { tuitionFees, admissionFees } = splitFeeInvoices(data.fees);
+  const totals = summarizeFeeTotals(tuitionFees);
+  const admissionTotals = summarizeFeeTotals(admissionFees);
+  const totalCollected = totals.paid + admissionTotals.paid;
 
   // Collections by payment method, per invoice (not per student).
   const collectionsByMethod = data.fees.reduce(
@@ -43,28 +46,43 @@ export function FinanceReportsDashboard({ data }: FinanceReportsDashboardProps) 
 
   const moneyKpis: ReportKpi[] = [
     {
-      title: 'Total Fees Expected',
+      title: 'Tuition Fees Expected',
       value: formatCurrency(totals.billed),
       icon: FileText,
       valueClassName: 'text-slate-900',
     },
     {
-      title: 'Total Received',
+      title: 'Tuition Collected',
       value: formatCurrency(totals.paid),
       icon: TrendingUp,
+      valueClassName: 'text-emerald-600',
+    },
+    {
+      title: 'Admission Fees Collected',
+      value: formatCurrency(admissionTotals.paid),
+      icon: DollarSign,
+      subtitle: `${admissionTotals.invoiceCount} paid separately`,
+      valueClassName: 'text-emerald-700',
+    },
+    {
+      title: 'Total Received',
+      value: formatCurrency(totalCollected),
+      icon: CreditCard,
+      subtitle: 'Tuition + admission fees',
       valueClassName: 'text-emerald-600',
     },
     {
       title: 'Outstanding Balance',
       value: formatCurrency(totals.outstanding),
       icon: DollarSign,
+      subtitle: 'Tuition only',
       valueClassName: 'text-red-600',
     },
     {
       title: 'Credit Balance',
       value: formatCurrency(totals.credit),
       icon: Wallet,
-      subtitle: `${totals.invoiceCount} invoices`,
+      subtitle: `${totals.invoiceCount} tuition invoices`,
       valueClassName: 'text-blue-600',
     },
   ];
@@ -113,7 +131,7 @@ export function FinanceReportsDashboard({ data }: FinanceReportsDashboardProps) 
         title="Payment Method Distribution"
         description="Collection breakdown by payment method"
         entries={methodEntries}
-        total={totals.paid}
+        total={totalCollected}
         barClassName={REPORT_BAR_COLORS.purple}
         emptyMessage="No payments have been recorded against a payment method yet."
       />

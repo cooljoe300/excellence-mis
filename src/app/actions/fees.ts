@@ -571,7 +571,6 @@ export async function markFeeAsPaid(feeId: string, formData: FormData) {
   const paymentMethod = (formData.get('payment_method') as string) || null;
   const referenceNumber = (formData.get('reference_number') as string) || null;
   const paymentDate = (formData.get('payment_date') as string) || new Date().toISOString().split('T')[0];
-  const notes = (formData.get('notes') as string) || null;
   const rawAmount = parseFloat(formData.get('amount_paid') as string);
   const amountReceived = Number.isFinite(rawAmount) ? rawAmount : null;
 
@@ -636,13 +635,6 @@ export async function markFeeAsPaid(feeId: string, formData: FormData) {
     receiptDate = today;
   }
 
-  const entryLines = [
-    fee.notes || null,
-    notes ? `[Admin mark as paid] ${notes}` : null,
-    `[Marked as paid by admin on ${new Date().toISOString()} - User: ${user.email ?? user.id}${receiptNumber ? ` - Receipt: ${receiptNumber}` : ''}]`,
-  ].filter(Boolean);
-  const mergedNotes = entryLines.length > 0 ? entryLines.join('\n') : null;
-
   // Optimistic concurrency guard: only apply if the fee has not been updated
   // by another approval/payment since we read it.
   const { data: updatedRows, error } = await supabase
@@ -656,7 +648,6 @@ export async function markFeeAsPaid(feeId: string, formData: FormData) {
       receipt_number: receiptNumber,
       receipt_date: receiptDate,
       invoice_date: fee.invoice_date || today,
-      notes: mergedNotes,
       updated_at: new Date().toISOString(),
     })
     .eq('id', feeId)

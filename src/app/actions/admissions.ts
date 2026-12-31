@@ -13,6 +13,7 @@ import { reconcileCoopPayments } from '@/lib/coop-reconciliation';
 import { deleteStudentCompletely } from '@/app/actions/students';
 import { normalizeEmail } from '@/lib/email';
 import { findProfileByEmail, findStudentsByEmail } from '@/lib/student-email';
+import { isAdmissionFeeInvoice } from '@/lib/fee-money';
 import {
   buildRetakeResultSlipPath,
   readValidatedResultSlip,
@@ -895,7 +896,7 @@ export async function getWaitingAdmissionStudents() {
       admin
         .from('fee_payments')
         .select(
-          'id, student_id, amount, amount_paid, status, created_at, term:academic_terms(name), items:fee_payment_items(id)'
+          'id, student_id, amount, amount_paid, status, description, created_at, term:academic_terms(name), items:fee_payment_items(id)'
         )
         .in('student_id', studentIds)
         .order('created_at', { ascending: false }),
@@ -906,15 +907,16 @@ export async function getWaitingAdmissionStudents() {
         .order('created_at', { ascending: false }),
     ]);
 
-    const invoiceRows = (invoices ?? []) as Array<{
+    const invoiceRows = ((invoices ?? []) as Array<{
       id: string;
       student_id: string;
       amount: number;
       amount_paid: number;
       status: string;
+      description?: string | null;
       term?: { name?: string } | { name?: string }[] | null;
       items?: Array<{ id: string }> | null;
-    }>;
+    }>).filter((invoice) => !isAdmissionFeeInvoice(invoice));
 
     const applicationRows = (applications ?? []) as Array<{
       id: string;

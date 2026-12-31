@@ -2,7 +2,7 @@ import { DocumentLetterhead } from '@/components/documents/document-letterhead';
 import { formatCurrency, formatDate, getAdmissionNumber, getFeeBalance, getOriginalFeeAmount, getDiscountAmount } from '@/lib/utils';
 import type { FeePayment, Student } from '@/lib/types';
 import type { PaymentSettings } from '@/lib/system-settings';
-import { feeDisplayDescription } from '@/lib/fee-money';
+import { feeDisplayDescription, isAdmissionFeeInvoice } from '@/lib/fee-money';
 import { FinanceStamp } from '@/components/fees/finance-stamp';
 import { PaidStamp } from '@/components/fees/paid-stamp';
 
@@ -17,7 +17,10 @@ export function FeeInvoiceDocument({
 }) {
   const admissionNumber = getAdmissionNumber(student);
   const programName = (student.program as { name: string } | null)?.name ?? '—';
-  const termName = (fee.term as { name: string } | null)?.name ?? '—';
+  const isAdmissionFee = isAdmissionFeeInvoice(fee);
+  const termName = isAdmissionFee
+    ? 'One-time admission fee (separate from tuition)'
+    : (fee.term as { name: string } | null)?.name ?? '—';
   const items = fee.items ?? [];
   const balance = getFeeBalance(fee);
   const originalAmount = getOriginalFeeAmount(fee);

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { StudentRecordingAccessCard } from '@/components/fees/student-recording-access-card';
 import { formatCurrency, formatDate, getFeeBalance } from '@/lib/utils';
-import { feeDisplayDescription } from '@/lib/fee-money';
+import { feeDisplayDescription, isAdmissionFeeInvoice, splitFeeInvoices } from '@/lib/fee-money';
 import type { FeePayment } from '@/lib/types';
 
 export default async function StudentFeeStatementPage({
@@ -25,9 +25,14 @@ export default async function StudentFeeStatementPage({
     notFound();
   }
 
-  const totalBilled = fees.reduce((sum, f) => sum + Number(f.amount ?? 0), 0);
-  const totalPaid = fees.reduce((sum, f) => sum + Number(f.amount_paid ?? 0), 0);
-  const totalDue = fees.reduce((sum, f) => sum + getFeeBalance(f), 0);
+  const { tuitionFees, admissionFees } = splitFeeInvoices(fees);
+  const totalBilled = tuitionFees.reduce((sum, f) => sum + Number(f.amount ?? 0), 0);
+  const totalPaid = tuitionFees.reduce((sum, f) => sum + Number(f.amount_paid ?? 0), 0);
+  const totalDue = tuitionFees.reduce((sum, f) => sum + getFeeBalance(f), 0);
+  const admissionFeePaid = admissionFees.reduce(
+    (sum, f) => sum + Number(f.amount_paid ?? 0),
+    0
+  );
 
   const supabase = await createClient();
   const recordingAccess = await getRecordingAccessForStudent(supabase, id);
@@ -55,6 +60,14 @@ export default async function StudentFeeStatementPage({
         </Card>
       </div>
 
+      {admissionFees.length > 0 && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <span className="font-semibold">Admission fee paid separately:</span>{' '}
+          {formatCurrency(admissionFeePaid)} (one-time, non-refundable; not included in the
+          tuition totals above).
+        </div>
+      )}
+
       <StudentRecordingAccessCard
         studentId={id}
         override={recordingAccess.override}
@@ -78,6 +91,11 @@ export default async function StudentFeeStatementPage({
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <CardTitle className="text-base">
+                        {isAdmissionFeeInvoice(fee) && (
+                          <span className="mr-2 inline-block rounded-full bg-emerald-50 px-2 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+                            Admission fee
+                          </span>
+                        )}
                         {feeDisplayDescription(fee.description, items.length > 0) || 'Fee invoice'}
                       </CardTitle>
                       <p className="mt-1 text-sm text-slate-500">

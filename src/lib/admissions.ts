@@ -7,6 +7,7 @@ import { getCurriculaForProgramIds } from '@/lib/curriculum';
 import type { Intake, Program, Student } from '@/lib/types';
 import {
   ADMISSION_FEE,
+  ADMISSION_FEE_LABEL,
   ADMISSION_RESULT_SLIP_BUCKET,
   resolveRetakeReviewStatus,
   type AdmissionApplication,
@@ -14,6 +15,7 @@ import {
   type AdmissionSelectedUnit,
   type AdmissionUnitOption,
 } from '@/lib/admissions-constants';
+import { isAdmissionFeeInvoice } from '@/lib/fee-money';
 import {
   DEFAULT_RETAKE_FEE_PER_UNIT,
   RETAKE_FEE_KEY,
@@ -189,7 +191,50 @@ export async function getPublicProgrammeUnits(
   }
 }
 
-export async function getApplicationByNumber(applicationNumber: string) {
+/**
+ * Unit fees are billed from the live course schedule, so any selected-unit
+ * snapshots returned to the UI must show the current course fee/name too.
+ */
+async function hydrateSelectedUnitsWithLiveFees(
+  admin: ReturnType<typeof createAdminClient>,
+  units: AdmissionSelectedUnit[] | null | undefined
+): Promise<AdmissionSelectedUnit[]> {
+  const list = Array.isArray(units) ? units : [];
+  const courseIds = Array.from(new Set(list.map((unit) => unit.id).filter(Boolean)));
+  if (courseIds.length === 0) return list;
+
+  try {
+    const { data: courses, error } = await admin
+      .from('courses')
+      .select('id, code, name, unit_fee')
+      .in('id', courseIds);
+    if (error || !courses?.length) return list;
+
+    const courseById = new Map(
+      courses.map((course) => [
+        course.id as string,
+        course as { id: string; code: string; name: string; unit_fee: number | null },
+      ])
+    );
+
+    return list.map((unit) => {
+      const course = courseById.get(unit.id);
+      if (!course) return unit;
+      return {
+        ...unit,
+        code: course.code ?? unit.code,
+        name: course.name ?? unit.name,
+        unit_fee: Number(course.unit_fee ?? unit.unit_fee ?? 0),
+      };
+    });
+  } catch {
+    return list;
+  }
+}
+
+export async function getApplicationByNumber(
+  applicationNumber: string
+): Promise<AdmissionApplication | null> {
   try {
     const admin = createAdminClient();
     const { data } = await admin
@@ -199,13 +244,18 @@ export async function getApplicationByNumber(applicationNumber: string) {
       )
       .eq('application_number', applicationNumber.toUpperCase().trim())
       .maybeSingle();
-    return (data as AdmissionApplication | null) ?? null;
+    if (!data) return null;
+    const application = data as AdmissionApplication;
+    return {
+      ...application,
+      selected_units: await hydrateSelectedUnitsWithLiveFees(admin, application.selected_units),
+    };
   } catch {
     return null;
   }
 }
 
-export async function getApplicationById(id: string) {
+export async function getApplicationById(id: string): Promise<AdmissionApplication | null> {
   try {
     const admin = createAdminClient();
     const { data } = await admin
@@ -215,7 +265,12 @@ export async function getApplicationById(id: string) {
       )
       .eq('id', id)
       .maybeSingle();
-    return (data as AdmissionApplication | null) ?? null;
+    if (!data) return null;
+    const application = data as AdmissionApplication;
+    return {
+      ...application,
+      selected_units: await hydrateSelectedUnitsWithLiveFees(admin, application.selected_units),
+    };
   } catch {
     return null;
   }
@@ -310,9 +365,10 @@ export async function getSelectedUnitsForStudent(studentId: string): Promise<{
         : null;
     }
 
-    const units = Array.isArray(data?.selected_units)
+    const rawUnits = Array.isArray(data?.selected_units)
       ? (data!.selected_units as AdmissionSelectedUnit[])
       : [];
+    const units = await hydrateSelectedUnitsWithLiveFees(admin, rawUnits);
     const isRetake = data?.applicant_type === 'retake';
     const retakeFeePerUnit = isRetake ? await readRetakeFeePerUnit(admin) : 0;
 
@@ -360,16 +416,19 @@ export async function getAdmissionFeeSummary(
     const admin = createAdminClient();
     const { data } = await admin
       .from('fee_payments')
-      .select('amount, amount_paid, status, term:academic_terms(name), items:fee_payment_items(id)')
+      .select(
+        'amount, amount_paid, status, description, term:academic_terms(name), items:fee_payment_items(id)'
+      )
       .eq('student_id', studentId);
 
-    const invoices = (data ?? []) as Array<{
+    const invoices = ((data ?? []) as Array<{
       amount: number;
       amount_paid: number;
       status: string;
+      description?: string | null;
       term?: { name?: string } | { name?: string }[] | null;
       items?: Array<{ id: string }> | null;
-    }>;
+    }>).filter((invoice) => !isAdmissionFeeInvoice(invoice));
     if (invoices.length === 0) return empty;
 
     const billable = invoices.filter((invoice) => invoice.status !== 'waived');
@@ -705,11 +764,12 @@ async function billAdmissionUnits(
     return;
   }
 
-  const units = selectedUnits.filter((unit) => Number(unit.unit_fee ?? 0) > 0);
+  const units = selectedUnits.filter((unit) => Boolean(unit.id));
   if (units.length === 0) return;
 
   // Migration 066 exposes an atomic, idempotent billing function so a double
-  // verification cannot raise the same invoice twice.
+  // verification cannot raise the same invoice twice. It bills the live
+  // course unit_fee schedule.
   const { error: rpcError } = await admin.rpc('bill_admission_units', {
     p_student_id: studentId,
     p_term_id: term.id,
@@ -731,19 +791,26 @@ async function billAdmissionUnits(
 
   const { data: courses } = await admin
     .from('courses')
-    .select('id')
+    .select('id, code, name, unit_fee')
     .in(
       'id',
       units.map((unit) => unit.id)
     );
-  const validCourseIds = new Set((courses ?? []).map((course) => course.id as string));
-  const billable = units.filter((unit) => validCourseIds.has(unit.id));
+  const billable = (courses ?? [])
+    .map((course) => ({
+      id: course.id as string,
+      code: course.code as string,
+      name: course.name as string,
+      unit_fee: Number(course.unit_fee ?? 0),
+    }))
+    .filter((course) => course.unit_fee > 0)
+    .sort((a, b) => a.code.localeCompare(b.code));
   if (billable.length === 0) return;
 
-  const total = billable.reduce((sum, unit) => sum + Number(unit.unit_fee ?? 0), 0);
+  const total = billable.reduce((sum, course) => sum + course.unit_fee, 0);
   if (total <= 0) return;
 
-  const labels = billable.map((unit) => `${unit.code} — ${unit.name}`).join(', ');
+  const labels = billable.map((course) => `${course.code} — ${course.name}`).join(', ');
   const { data: invoice, error } = await admin
     .from('fee_payments')
     .insert({
@@ -760,12 +827,87 @@ async function billAdmissionUnits(
   if (error || !invoice) return;
 
   await admin.from('fee_payment_items').insert(
-    billable.map((unit) => ({
+    billable.map((course) => ({
       fee_payment_id: invoice.id,
-      course_id: unit.id,
-      amount: Number(unit.unit_fee ?? 0),
+      course_id: course.id,
+      amount: course.unit_fee,
     }))
   );
+}
+
+/**
+ * Record the one-time admission/application fee as its own paid invoice so it
+ * is tracked separately from tuition/unit fees (no term, no fee items).
+ * Idempotent per (student, application number). Retake applications and
+ * legacy zero-fee applications never get one.
+ */
+async function recordAdmissionFeeInvoice(
+  admin: ReturnType<typeof createAdminClient>,
+  studentId: string,
+  application: AdmissionApplication
+) {
+  if (!studentId) return;
+  if (application.applicant_type === 'retake') return;
+  const fee = Number(application.admission_fee ?? 0);
+  if (!Number.isFinite(fee) || fee <= 0) return;
+
+  const description = `${ADMISSION_FEE_LABEL} — ${application.application_number}`;
+
+  try {
+    const { data: existing, error: existingError } = await admin
+      .from('fee_payments')
+      .select('id')
+      .eq('student_id', studentId)
+      .eq('description', description)
+      .limit(1)
+      .maybeSingle();
+    if (existingError) return;
+    if (existing) return;
+
+    const { data: completedPayment } = await admin
+      .from('admission_application_payments')
+      .select('method, mpesa_receipt_number, claimed_reference, verified_at, created_at')
+      .eq('application_id', application.id)
+      .eq('status', 'completed')
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    const reference =
+      (completedPayment?.mpesa_receipt_number as string | null) ||
+      application.mpesa_receipt_number ||
+      (completedPayment?.claimed_reference as string | null) ||
+      null;
+    const paidAt =
+      (completedPayment?.verified_at as string | null) ||
+      application.paid_at ||
+      new Date().toISOString();
+    const paidDate = paidAt.slice(0, 10);
+
+    const { error } = await admin.from('fee_payments').insert({
+      student_id: studentId,
+      term_id: null,
+      amount: fee,
+      original_amount: fee,
+      discount_amount: 0,
+      amount_paid: fee,
+      status: 'paid',
+      description,
+      payment_method: 'M-Pesa',
+      reference_number: reference,
+      paid_date: paidDate,
+      invoice_date: paidDate,
+      receipt_date: paidDate,
+    });
+
+    // 23505 = duplicate key (the partial unique index from migration 086);
+    // another concurrent request already recorded the same admission fee.
+    if (error && error.code !== '23505') {
+      console.error('Failed to record admission fee invoice:', error.message);
+    }
+  } catch (error) {
+    console.error('Failed to record admission fee invoice:', error);
+  }
 }
 
 export async function finalizeAdmission(
@@ -936,6 +1078,13 @@ export async function finalizeAdmission(
     };
   }
 
+  // Record the admission/application fee separately from tuition invoices for
+  // every admitted first-time application (including applicants who already
+  // had a student record).
+  if (studentId) {
+    await recordAdmissionFeeInvoice(admin, studentId, application);
+  }
+
   if (createdNewStudent && studentId) {
     await billAdmissionUnits(admin, studentId, application);
     // Register the admission-selected units for the term now that they are
@@ -965,14 +1114,21 @@ export async function finalizeAdmission(
  * the admission fee is confirmed. Legacy applications recorded with no fee are
  * grandfathered so their admission letter and account setup still work.
  */
-export async function ensureAdmissionFinalized(application: AdmissionApplication) {
+export async function ensureAdmissionFinalized(
+  application: AdmissionApplication
+): Promise<AdmissionApplication> {
   if (application.status === 'admitted' && application.student_id) {
-    if (application.applicant_type === 'retake') {
-      try {
-        await repairLegacyRetakeInvoice(createAdminClient(), application);
-      } catch {
-        // A read page should still render even if the repair fails.
+    const admin = createAdminClient();
+    try {
+      if (application.applicant_type === 'retake') {
+        await repairLegacyRetakeInvoice(admin, application);
+      } else {
+        // Backfill the separate paid admission fee invoice for legacy
+        // admissions recorded before it was tracked in fee_payments.
+        await recordAdmissionFeeInvoice(admin, application.student_id, application);
       }
+    } catch {
+      // A read page should still render even if the repair/backfill fails.
     }
     return application;
   }

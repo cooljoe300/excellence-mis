@@ -1,7 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { summarizeFeeTotals } from '@/lib/fee-money';
+import { splitFeeInvoices, summarizeFeeTotals } from '@/lib/fee-money';
 import type { DashboardStats } from '@/lib/types';
 
 export interface AdminDashboardStats {
@@ -18,6 +18,10 @@ export interface EnhancedDashboardStats extends DashboardStats {
   studentsByStatus: { status: string; count: number }[];
   totalExpectedFees: number;
   feesCollected: number;
+  tuitionExpectedFees: number;
+  tuitionCollected: number;
+  admissionFeesExpected: number;
+  admissionFeesCollected: number;
   outstandingFees: number;
   creditBalance: number;
   studentsWithOutstanding: number;
@@ -65,19 +69,29 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     supabase.from('programs').select('id', { count: 'exact', head: true }).eq('is_active', true),
     supabase.from('courses').select('id', { count: 'exact', head: true }).eq('is_active', true),
     supabase.from('enrollments').select('id', { count: 'exact', head: true }).eq('status', 'active'),
-    supabase.from('fee_payments').select('amount, amount_paid, status'),
+    supabase.from('fee_payments').select('amount, amount_paid, status, description'),
   ]);
 
-  // `fee_payments.amount` already reflects discounts and item changes.
+  // `fee_payments.amount` already reflects discounts and item changes. Keep
+  // admission/application fees separate from tuition revenue and invoice counts.
   const fees = (feesRes.data ?? []) as Array<{
     amount: number;
     amount_paid: number;
     status: string;
+    description?: string | null;
   }>;
+  const { tuitionFees, admissionFees } = splitFeeInvoices(fees);
 
-  const pendingFees = fees.filter((f) => f.status === 'pending' || f.status === 'partial').length;
-  const overdueFees = fees.filter((f) => f.status === 'overdue').length;
-  const totalRevenue = fees.reduce((sum, f) => sum + Number(f.amount_paid ?? 0), 0);
+  const pendingFees = tuitionFees.filter(
+    (f) => f.status === 'pending' || f.status === 'partial'
+  ).length;
+  const overdueFees = tuitionFees.filter((f) => f.status === 'overdue').length;
+  const tuitionRevenue = tuitionFees.reduce((sum, f) => sum + Number(f.amount_paid ?? 0), 0);
+  const admissionFeesCollected = admissionFees.reduce(
+    (sum, f) => sum + Number(f.amount_paid ?? 0),
+    0
+  );
+  const totalRevenue = tuitionRevenue + admissionFeesCollected;
 
   return {
     totalStudents,
@@ -88,6 +102,8 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     pendingFees,
     overdueFees,
     totalRevenue,
+    tuitionRevenue,
+    admissionFeesCollected,
   };
 }
 
@@ -117,7 +133,7 @@ export async function getEnhancedDashboardStats(): Promise<EnhancedDashboardStat
       .select('status, provisional'),
     supabase
       .from('fee_payments')
-      .select('amount, amount_paid, status, student_id')
+      .select('amount, amount_paid, status, student_id, description')
   ]);
 
   // Process program distribution
@@ -145,15 +161,19 @@ export async function getEnhancedDashboardStats(): Promise<EnhancedDashboardStat
     .map(([status, count]) => ({ status, count }))
     .sort((a, b) => b.count - a.count);
 
-  // Process financial data from the authoritative invoice amounts.
+  // Process financial data from the authoritative invoice amounts. Admission
+  // fees are tracked separately from tuition balances.
   const fees = (feesWithStudentsRes.data ?? []) as Array<{
     amount: number;
     amount_paid: number;
     status: string;
     student_id: string;
+    description?: string | null;
   }>;
+  const { tuitionFees, admissionFees } = splitFeeInvoices(fees);
 
-  const feeTotals = summarizeFeeTotals(fees);
+  const tuitionTotals = summarizeFeeTotals(tuitionFees);
+  const admissionTotals = summarizeFeeTotals(admissionFees);
 
   return {
     ...baseStats,
@@ -163,12 +183,16 @@ export async function getEnhancedDashboardStats(): Promise<EnhancedDashboardStat
       ).length,
     studentsByProgram,
     studentsByStatus,
-    totalExpectedFees: feeTotals.billed,
-    feesCollected: feeTotals.paid,
-    outstandingFees: feeTotals.outstanding,
-    creditBalance: feeTotals.credit,
-    studentsWithOutstanding: feeTotals.studentsWithBalance,
-    studentsWithCredits: feeTotals.creditStudents,
+    totalExpectedFees: tuitionTotals.billed + admissionTotals.billed,
+    feesCollected: tuitionTotals.paid + admissionTotals.paid,
+    tuitionExpectedFees: tuitionTotals.billed,
+    tuitionCollected: tuitionTotals.paid,
+    admissionFeesExpected: admissionTotals.billed,
+    admissionFeesCollected: admissionTotals.paid,
+    outstandingFees: tuitionTotals.outstanding,
+    creditBalance: tuitionTotals.credit,
+    studentsWithOutstanding: tuitionTotals.studentsWithBalance,
+    studentsWithCredits: tuitionTotals.creditStudents,
   };
 }
 

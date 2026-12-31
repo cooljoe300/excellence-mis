@@ -358,6 +358,10 @@ export interface DashboardStats {
   pendingFees: number;
   overdueFees: number;
   totalRevenue: number;
+  /** Revenue from tuition/unit invoices only (excludes admission fees). */
+  tuitionRevenue: number;
+  /** One-time admission/application fees collected separately. */
+  admissionFeesCollected: number;
 }
 
 export interface TimeSlot {

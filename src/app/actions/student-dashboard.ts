@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { getCurrentAcademicTermId } from '@/app/actions/enrollments';
 import { getRecordingAccessForStudent } from '@/lib/recording-access';
+import { isAdmissionFeeInvoice } from '@/lib/fee-money';
 import type { Student, Enrollment, FeePayment, AcademicTerm, Program, Intake } from '@/lib/types';
 
 export interface StudentDashboardData {
@@ -145,7 +146,12 @@ export async function getStudentDashboardData(): Promise<StudentDashboardData> {
     feePaymentsQuery = feePaymentsQuery.eq('term_id', termId);
   }
 
-  const { data: feePayments } = await feePaymentsQuery;
+  const { data: feePaymentsRaw } = await feePaymentsQuery;
+  // Admission/application fees are paid separately from tuition and must not
+  // affect the student's tuition balance or dashboard totals.
+  const feePayments = (feePaymentsRaw ?? []).filter(
+    (fee) => !isAdmissionFeeInvoice(fee as { description?: string | null })
+  );
 
   // Calculate academic progress
   const allEnrollments = currentEnrollments ?? [];

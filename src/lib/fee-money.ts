@@ -1,4 +1,5 @@
 import type { Student } from '@/lib/types';
+import { ADMISSION_FEE_LABEL } from '@/lib/admissions-constants';
 
 /**
  * Single source of truth for fee money.
@@ -8,7 +9,29 @@ import type { Student } from '@/lib/types';
  * Reports and dashboards must never redefine it from line items or ignore the
  * discount, otherwise the same student shows one balance on the fees page and
  * another in reports.
+ *
+ * Admission/application fees are posted as separate, already-paid fee invoices
+ * (no term, no unit items) so they never get mixed into tuition billing or
+ * outstanding balances. Use `isAdmissionFeeInvoice` to keep the two apart.
  */
+
+export function isAdmissionFeeInvoice(
+  fee: { description?: string | null } | null | undefined
+): boolean {
+  return (fee?.description ?? '').trim().startsWith(ADMISSION_FEE_LABEL);
+}
+
+export function splitFeeInvoices<T extends { description?: string | null }>(
+  fees: T[]
+): { tuitionFees: T[]; admissionFees: T[] } {
+  const tuitionFees: T[] = [];
+  const admissionFees: T[] = [];
+  for (const fee of fees) {
+    if (isAdmissionFeeInvoice(fee)) admissionFees.push(fee);
+    else tuitionFees.push(fee);
+  }
+  return { tuitionFees, admissionFees };
+}
 
 export function roundMoney(value: unknown): number {
   const parsed = typeof value === 'number' ? value : Number(value ?? 0);

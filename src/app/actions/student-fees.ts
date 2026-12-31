@@ -11,6 +11,7 @@ import { notifyApprovers } from '@/lib/approval-notifications';
 import { logAudit } from '@/lib/audit-logger';
 import { isCoopPaymentsConfigured } from '@/lib/coop-payments';
 import { reconcileCoopPayments } from '@/lib/coop-reconciliation';
+import { splitFeeInvoices } from '@/lib/fee-money';
 
 export async function getMyFeesPageData() {
   const student = await getMyStudentRecord();
@@ -48,21 +49,31 @@ export async function getMyFeesPageData() {
     fees = (fallback.data ?? []) as FeePayment[];
   }
 
+  // Admission/application fees are paid separately from tuition, so keep them
+  // out of tuition totals and outstanding balances.
+  const { tuitionFees, admissionFees } = splitFeeInvoices(fees);
+
   // `fee.amount` is already net of discounts and of deregistered units, so the
   // student portal, the staff fees page and the reports all agree.
-  const totalBilled = fees.reduce((sum, fee) => sum + Number(fee.amount ?? 0), 0);
-  const totalPaid = fees.reduce((sum, fee) => sum + Number(fee.amount_paid ?? 0), 0);
+  const totalBilled = tuitionFees.reduce((sum, fee) => sum + Number(fee.amount ?? 0), 0);
+  const totalPaid = tuitionFees.reduce((sum, fee) => sum + Number(fee.amount_paid ?? 0), 0);
   // Net the student's invoices as a whole (reports do the same) so a credit on
   // one invoice offsets a balance on another instead of being double counted.
   const totalDue = Math.max(0, totalBilled - totalPaid);
+  const admissionFeePaid = admissionFees.reduce(
+    (sum, fee) => sum + Number(fee.amount_paid ?? 0),
+    0
+  );
 
   return {
     student,
     paymentSettings,
-    fees,
+    fees: tuitionFees,
+    admissionFees,
     totalDue,
     totalPaid,
     totalBilled,
+    admissionFeePaid,
   };
 }
 

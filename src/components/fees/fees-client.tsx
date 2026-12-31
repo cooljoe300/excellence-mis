@@ -14,7 +14,7 @@ import { useToast } from '@/components/ui/toast';
 import { FeeDiscountModal } from '@/components/fees/fee-discount-modal';
 import { createFeePayment, approveFeePaymentSubmission, markFeeAsPaid, rejectFeePaymentSubmission } from '@/app/actions/fees';
 import { CoopSyncButton } from '@/components/payments/coop-sync-button';
-import { feeDisplayDescription } from '@/lib/fee-money';
+import { feeDisplayDescription, isAdmissionFeeInvoice, splitFeeInvoices } from '@/lib/fee-money';
 import type { AcademicTerm, FeePayment, FeePaymentSubmission, Student } from '@/lib/types';
 import {
   formatCurrency,
@@ -23,6 +23,7 @@ import {
   getStudentFeeDisplayStatus,
   getOriginalFeeAmount,
   getDiscountAmount,
+  cn,
 } from '@/lib/utils';
 import { CheckCircle2, XCircle, MessageCircle, Bell, Percent, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 
@@ -281,8 +282,14 @@ export function FeesClient({
   const [perPage, setPerPage] = useState<number | 'all'>(10);
   const [page, setPage] = useState(1);
 
-  const totalOutstanding = fees.reduce((sum, f) => sum + getFeeBalance(f), 0);
-  const totalPaid = fees.reduce((sum, f) => sum + Number(f.amount_paid ?? 0), 0);
+  const { tuitionFees, admissionFees } = splitFeeInvoices(fees);
+  const totalOutstanding = tuitionFees.reduce((sum, f) => sum + getFeeBalance(f), 0);
+  const tuitionPaid = tuitionFees.reduce((sum, f) => sum + Number(f.amount_paid ?? 0), 0);
+  const admissionFeesPaid = admissionFees.reduce(
+    (sum, f) => sum + Number(f.amount_paid ?? 0),
+    0
+  );
+  const totalPaid = tuitionPaid + admissionFeesPaid;
   const pendingCount = pendingApprovals.length;
 
   const pendingByFeeId = new Map<string, PendingApproval[]>();
@@ -463,7 +470,7 @@ export function FeesClient({
     <div>
       <PageHeader
         title="Fees & Payments"
-        description={`Collected: ${formatCurrency(totalPaid)} · Outstanding: ${formatCurrency(totalOutstanding)}${pendingCount > 0 ? ` · ${pendingCount} pending approval` : ''}`}
+        description={`Tuition collected: ${formatCurrency(tuitionPaid)} · Admission fees: ${formatCurrency(admissionFeesPaid)} · Total collected: ${formatCurrency(totalPaid)} · Tuition outstanding: ${formatCurrency(totalOutstanding)}${pendingCount > 0 ? ` · ${pendingCount} pending approval` : ''}`}
         action={<Button onClick={() => setShowForm(true)}>+ Record Payment</Button>}
       />
 
@@ -723,6 +730,16 @@ export function FeesClient({
                       )}
                     </td>
                     <td className="max-w-[220px] break-words px-2 py-2 text-slate-600">
+                      <span
+                        className={cn(
+                          'mb-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
+                          isAdmissionFeeInvoice(fee)
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-blue-50 text-blue-700'
+                        )}
+                      >
+                        {isAdmissionFeeInvoice(fee) ? 'Admission fee' : 'Tuition'}
+                      </span>
                       {displayDescription ? <p>{displayDescription}</p> : null}
                       <p className="mt-1 text-[11px] text-slate-500">{formatDate(fee.created_at)}</p>
                       {fee.discount_amount > 0 && (
@@ -860,15 +877,17 @@ export function FeesClient({
                               Download PDF
                             </Button>
                           </Link>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            className="gap-1 px-2"
-                            onClick={() => setDiscountFee(fee)}
-                          >
-                            <Percent className="h-3.5 w-3.5" />
-                            Discount
-                          </Button>
+                          {!isAdmissionFeeInvoice(fee) && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="gap-1 px-2"
+                              onClick={() => setDiscountFee(fee)}
+                            >
+                              <Percent className="h-3.5 w-3.5" />
+                              Discount
+                            </Button>
+                          )}
                         </div>
                       )}
                     </td>

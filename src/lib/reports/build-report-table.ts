@@ -6,6 +6,7 @@ import {
   invoiceBilled,
   invoiceCredit,
   invoicePaid,
+  splitFeeInvoices,
   studentFeeStatusLabel,
   summarizeFeeTotals,
   summarizeFeesByStudent,
@@ -437,10 +438,17 @@ function aggregatedStudentFeeRow(item: StudentFeeSummary): string[] {
 }
 
 function feeStats(fees: FeePayment[]): ReportStat[] {
-  const totals = summarizeFeeTotals(fees);
+  const { tuitionFees, admissionFees } = splitFeeInvoices(fees);
+  const totals = summarizeFeeTotals(tuitionFees);
+  const admissionTotals = summarizeFeeTotals(admissionFees);
   return [
-    { label: 'Total Billed', value: formatCurrency(totals.billed) },
-    { label: 'Total Paid', value: formatCurrency(totals.paid) },
+    { label: 'Tuition Billed', value: formatCurrency(totals.billed) },
+    { label: 'Tuition Collected', value: formatCurrency(totals.paid) },
+    { label: 'Admission Fees Collected', value: formatCurrency(admissionTotals.paid) },
+    {
+      label: 'Total Collected',
+      value: formatCurrency(totals.paid + admissionTotals.paid),
+    },
     { label: 'Outstanding Balance', value: formatCurrency(totals.outstanding) },
     { label: 'Credit Balance', value: formatCurrency(totals.credit) },
     { label: 'Students with Balances', value: String(totals.studentsWithBalance) },
@@ -637,7 +645,9 @@ export function buildReportTable(
           ['Active enrollments', String(data.stats.activeEnrollments)],
           ['Pending fee invoices', String(data.stats.pendingFees)],
           ['Overdue fee invoices', String(data.stats.overdueFees)],
-          ['Revenue collected', formatCurrency(data.stats.totalRevenue)],
+          ['Tuition revenue collected', formatCurrency(data.stats.tuitionRevenue)],
+          ['Admission fees collected', formatCurrency(data.stats.admissionFeesCollected)],
+          ['Total revenue collected', formatCurrency(data.stats.totalRevenue)],
         ],
         summary: `Generated ${generated}`,
         appliedFilters: applied,
@@ -783,7 +793,9 @@ export function buildReportTable(
     }
 
     case 'fee-summary': {
-      const totals = summarizeFeeTotals(fees);
+      const { tuitionFees, admissionFees } = splitFeeInvoices(fees);
+      const totals = summarizeFeeTotals(tuitionFees);
+      const admissionTotals = summarizeFeeTotals(admissionFees);
       const feeSummary = fees.reduce(
         (acc, fee) => {
           acc[fee.status] = (acc[fee.status] ?? 0) + 1;
@@ -795,14 +807,19 @@ export function buildReportTable(
         title: 'Fee Collection Summary',
         headers: ['Item', 'Value'],
         rows: [
-          ['Total billed', formatCurrency(totals.billed)],
-          ['Revenue collected', formatCurrency(totals.paid)],
-          ['Outstanding balance', formatCurrency(totals.outstanding)],
+          ['Tuition fees billed', formatCurrency(totals.billed)],
+          ['Tuition fees collected', formatCurrency(totals.paid)],
+          ['Admission fees collected', formatCurrency(admissionTotals.paid)],
+          [
+            'Total revenue collected',
+            formatCurrency(totals.paid + admissionTotals.paid),
+          ],
+          ['Outstanding tuition balance', formatCurrency(totals.outstanding)],
           ['Credit balance', formatCurrency(totals.credit)],
           ['Students with balances', String(totals.studentsWithBalance)],
           ...Object.entries(feeSummary).map(([status, count]) => [`Invoices (${status})`, String(count)]),
         ],
-        summary: `${fees.length} invoices · ${summarizeFeesByStudent(fees).length} students · Generated ${generated}`,
+        summary: `${tuitionFees.length} tuition invoices, ${admissionFees.length} admission fee receipts · ${summarizeFeesByStudent(tuitionFees).length} students · Generated ${generated}`,
         appliedFilters: applied,
         stats: feeStats(fees),
       };

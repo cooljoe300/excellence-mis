@@ -773,11 +773,15 @@ export function StudentFeesClient({
   totalDue,
   totalPaid,
   totalBilled,
+  admissionFees = [],
+  admissionFeePaid = 0,
   fromEnrollment = false,
   fromRegistration = false,
 }: {
   student: Student;
   fees: FeePayment[];
+  admissionFees?: FeePayment[];
+  admissionFeePaid?: number;
   paymentSettings: PaymentSettings;
   pesapalConfigured: boolean;
   pesapalMaxAmount?: number | null;
@@ -885,6 +889,59 @@ export function StudentFeesClient({
         <StatTile label="Total paid" value={formatCurrency(totalPaid)} icon={Banknote} tone="emerald" />
         <StatTile label="Outstanding" value={formatCurrency(totalDue)} icon={Wallet} tone="blue" />
       </div>
+
+      {admissionFees.length > 0 && (
+        <section className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+              <h2 className="text-sm font-bold text-emerald-900">
+                Admission fee — paid separately
+              </h2>
+            </div>
+            <span className="text-sm font-bold text-emerald-800">
+              {formatCurrency(admissionFeePaid)} paid
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-emerald-800">
+            One-time non-refundable application fee. It is not part of your tuition balance and
+            does not appear in the invoices below.
+          </p>
+          <div className="mt-3 space-y-2">
+            {admissionFees.map((fee) => (
+              <div
+                key={fee.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-900">
+                    {fee.description ?? 'Admission / Application Fee'}
+                  </p>
+                  <p className="mt-0.5 text-slate-500">
+                    {formatCurrency(fee.amount_paid)} paid
+                    {fee.paid_date || fee.created_at
+                      ? ` · ${formatDate(fee.paid_date || fee.created_at)}`
+                      : ''}
+                    {fee.reference_number ? ` · Ref ${fee.reference_number}` : ''}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Link href={`/student/fees/invoice/${fee.id}`} target="_blank">
+                    <Button size="sm" variant="secondary">
+                      View invoice
+                    </Button>
+                  </Link>
+                  <Link href={`/student/fees/fee-receipt/${fee.id}`} target="_blank">
+                    <Button size="sm" variant="secondary">
+                      View receipt
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section>
         <div className="mb-3 flex items-center gap-2">

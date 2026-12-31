@@ -30,6 +30,8 @@ export function buildExecutiveSummaryCsv(stats: DashboardStats, generatedAt: str
     ['Active enrollments', String(stats.activeEnrollments)],
     ['Pending fee invoices', String(stats.pendingFees)],
     ['Overdue fee invoices', String(stats.overdueFees)],
+    ['Tuition revenue collected (KES)', String(stats.tuitionRevenue)],
+    ['Admission fees collected (KES)', String(stats.admissionFeesCollected)],
     ['Total revenue collected (KES)', String(stats.totalRevenue)],
   ];
 }
@@ -111,6 +113,8 @@ export function buildFeeSummaryCsv(
     ['Generated', generatedAt],
     [],
     ['Total revenue collected (KES)', String(stats.totalRevenue)],
+    ['Tuition revenue collected (KES)', String(stats.tuitionRevenue)],
+    ['Admission fees collected (KES)', String(stats.admissionFeesCollected)],
     ['Pending invoices', String(stats.pendingFees)],
     ['Overdue invoices', String(stats.overdueFees)],
     [],

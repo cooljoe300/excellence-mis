@@ -3,6 +3,7 @@ import {
   DEFAULT_RECORDING_ACCESS_SETTINGS,
   RECORDING_ACCESS_KEYS,
 } from '@/lib/system-settings';
+import { isAdmissionFeeInvoice } from '@/lib/fee-money';
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -144,7 +145,7 @@ async function loadFeeTotals(
   for (const batch of chunk(studentIds, BULK_CHUNK_SIZE)) {
     const { data, error } = await supabase
       .from('fee_payments')
-      .select('student_id, amount, amount_paid, status')
+      .select('student_id, amount, amount_paid, status, description')
       .in('student_id', batch);
 
     if (error) {
@@ -157,9 +158,13 @@ async function loadFeeTotals(
       amount: number | string | null;
       amount_paid: number | string | null;
       status: string | null;
+      description?: string | null;
     }>;
 
     for (const fee of fees) {
+      // Admission fees are paid separately and must not count toward the
+      // tuition threshold for recorded-class access.
+      if (isAdmissionFeeInvoice(fee)) continue;
       const entry = totals.get(fee.student_id) ?? { billed: 0, paid: 0 };
       entry.billed += toAmount(fee.amount);
       // Only money actually confirmed counts. Pending submissions live in

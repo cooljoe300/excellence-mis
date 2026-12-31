@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { formatCurrency } from '@/lib/utils';
 import { summarizeFeesByStudent } from '@/lib/fee-money';
+import { isAdmissionFeeInvoice } from '@/lib/fee-money';
 
 export type PendingActionPriority = 'urgent' | 'high' | 'normal' | 'info';
 
@@ -93,10 +94,15 @@ export async function getAdminPendingActions(): Promise<PendingAction[]> {
     // balance on another instead of being counted twice.
     const { data: outstandingPayments } = await supabase
       .from('fee_payments')
-      .select('student_id, amount, amount_paid');
+      .select('student_id, amount, amount_paid, description');
 
     const studentsWithOutstanding = summarizeFeesByStudent(
-      (outstandingPayments ?? []) as Array<{ student_id: string; amount: number; amount_paid: number }>
+      ((outstandingPayments ?? []) as Array<{
+        student_id: string;
+        amount: number;
+        amount_paid: number;
+        description?: string | null;
+      }>).filter((fee) => !isAdmissionFeeInvoice(fee))
     ).filter((summary) => summary.balance > 0);
 
     if (studentsWithOutstanding.length > 0) {

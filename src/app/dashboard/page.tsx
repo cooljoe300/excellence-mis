@@ -243,20 +243,21 @@ export default async function DashboardPage() {
           <KPICard 
             title="Total Expected Fees" 
             value={formatCurrency(stats.totalExpectedFees)} 
-            subtitle="All student fees"
+            subtitle={`Tuition ${formatCurrency(stats.tuitionExpectedFees)} · Admission ${formatCurrency(stats.admissionFeesExpected)}`}
             icon={Wallet}
             trend="KES"
           />
           <KPICard 
             title="Fees Collected" 
             value={formatCurrency(stats.feesCollected)} 
+            subtitle={`Tuition ${formatCurrency(stats.tuitionCollected)} · Admission ${formatCurrency(stats.admissionFeesCollected)}`}
             icon={CreditCard}
             trend="KES"
           />
           <KPICard 
             title="Outstanding Balance" 
             value={formatCurrency(stats.outstandingFees)} 
-            subtitle={`${stats.studentsWithOutstanding} students`}
+            subtitle={`${stats.studentsWithOutstanding} students · tuition only`}
             icon={AlertCircle}
             trendPositive={false}
           />

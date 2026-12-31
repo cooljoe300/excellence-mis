@@ -62,6 +62,8 @@ export default async function StudentFeesPage({
       <StudentFeesClient
         student={data.student}
         fees={data.fees}
+        admissionFees={data.admissionFees}
+        admissionFeePaid={data.admissionFeePaid}
         paymentSettings={data.paymentSettings}
         pesapalConfigured={pesapalAvailability.configured}
         pesapalMaxAmount={pesapalAvailability.maxTransactionAmount}
