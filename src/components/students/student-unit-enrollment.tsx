@@ -15,16 +15,21 @@ export function StudentUnitEnrollment({
   units,
   enrolledUnitIds,
   deregisteredUnitIds,
+  admissionSelectedUnits = [],
   termMissing,
 }: {
   programName: string | null;
   units: UnitOption[];
   enrolledUnitIds: string[];
   deregisteredUnitIds: string[];
+  /** Units chosen during admission: already registered and not selectable here. */
+  admissionSelectedUnits?: Array<{ id: string; code: string; name: string; unit_fee?: number }>;
   termMissing?: boolean;
 }) {
   const router = useRouter();
-  const [selectedIds, setSelectedIds] = useState<string[]>(enrolledUnitIds);
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    enrolledUnitIds.filter((id) => units.some((unit) => unit.id === id))
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
@@ -169,6 +174,41 @@ export function StudentUnitEnrollment({
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
       )}
 
+      {admissionSelectedUnits.length > 0 && (
+        <Card className="border-emerald-200 bg-emerald-50/40">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+              Selected during admission
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 pt-0">
+            <p className="text-xs text-slate-600">
+              These units were chosen on your admission application. They are already registered and
+              included on your invoice, so they are not available for registration again.
+            </p>
+            {admissionSelectedUnits.map((unit) => (
+              <div
+                key={unit.id}
+                className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-white px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900 leading-tight">
+                    {unit.code ? `${unit.code} — ${unit.name}` : unit.name || 'Unit'}
+                  </p>
+                  <p className="text-[11px] text-emerald-700">Already registered</p>
+                </div>
+                {typeof unit.unit_fee === 'number' && unit.unit_fee > 0 && (
+                  <span className="shrink-0 text-xs font-semibold text-slate-900">
+                    {formatCurrency(unit.unit_fee)}
+                  </span>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
@@ -180,7 +220,11 @@ export function StudentUnitEnrollment({
           {termMissing ? (
             <p className="text-sm text-amber-700">No current academic term is configured.</p>
           ) : units.length === 0 ? (
-            <p className="text-sm text-slate-600">No units are available for your program yet.</p>
+            <p className="text-sm text-slate-600">
+              {admissionSelectedUnits.length > 0
+                ? 'There are no additional units available to register for your programme this semester. The units selected during admission are already registered.'
+                : 'No units are available for your program yet.'}
+            </p>
           ) : (
             <div className="space-y-4">
               <div>

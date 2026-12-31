@@ -19,6 +19,7 @@ import {
   RETAKE_FEE_KEY,
   normalizeRetakeFee,
 } from '@/lib/system-settings';
+import { syncAdmissionSelectedEnrollments } from '@/lib/admission-enrollments';
 
 export * from '@/lib/admissions-constants';
 
@@ -937,6 +938,22 @@ export async function finalizeAdmission(
 
   if (createdNewStudent && studentId) {
     await billAdmissionUnits(admin, studentId, application);
+    // Register the admission-selected units for the term now that they are
+    // billed, so the student portal does not offer them for registration again.
+    try {
+      const { data: term } = await admin
+        .from('academic_terms')
+        .select('id')
+        .eq('is_current', true)
+        .order('start_date', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (term?.id) {
+        await syncAdmissionSelectedEnrollments(admin, studentId, term.id as string);
+      }
+    } catch (error) {
+      console.error('Failed to sync admission-selected enrollments:', error);
+    }
   }
 
   return { studentId, admissionNumber };

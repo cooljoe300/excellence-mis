@@ -20,6 +20,7 @@ import {
 import { adjustFeesForDroppedEnrollments } from '@/lib/student-deregistration-fees';
 import { logAudit } from '@/lib/audit-logger';
 import { findAndLinkStudentByVerifiedEmail } from '@/lib/student-email-link';
+import { syncAdmissionSelectedEnrollments } from '@/lib/admission-enrollments';
 
 export interface UnitOption {
   id: string;
@@ -90,6 +91,7 @@ export async function getMyUnitEnrollmentData() {
       units: [] as UnitOption[],
       enrolledUnitIds: [] as string[],
       deregisteredUnitIds: [] as string[],
+      admissionSelectedUnits: [] as Array<{ id: string; code: string; name: string; unit_fee: number }>,
       error: 'No current academic term is set. Please contact the college.',
     };
   }
@@ -103,6 +105,7 @@ export async function getMyUnitEnrollmentData() {
       units: [] as UnitOption[],
       enrolledUnitIds: [] as string[],
       deregisteredUnitIds: [] as string[],
+      admissionSelectedUnits: [] as Array<{ id: string; code: string; name: string; unit_fee: number }>,
       error: 'Please select your program under My Details before registering units.',
     };
   }
@@ -122,6 +125,7 @@ export async function getMyUnitEnrollmentData() {
       units: [] as UnitOption[],
       enrolledUnitIds: [] as string[],
       deregisteredUnitIds: [] as string[],
+      admissionSelectedUnits: [] as Array<{ id: string; code: string; name: string; unit_fee: number }>,
       error:
         'No curriculum is configured for your programme yet. Please contact the college administration.',
     };
@@ -131,6 +135,25 @@ export async function getMyUnitEnrollmentData() {
   const semester = curriculum.semesters.includes(currentSemester)
     ? currentSemester
     : curriculum.semesters[0];
+
+  // Units chosen during the admission application are already registered (and
+  // billed) for the term. Make sure they exist as enrollments, then hide them
+  // from the units the student can register on this page.
+  let admissionSelectedUnits: Array<{ id: string; code: string; name: string; unit_fee: number }> = [];
+  let admissionSelectedIds = new Set<string>();
+  try {
+    const admin = createAdminClient();
+    const selection = await syncAdmissionSelectedEnrollments(admin, student.id, termId);
+    admissionSelectedUnits = selection.selectedUnits.map((unit) => ({
+      id: unit.id,
+      code: unit.code,
+      name: unit.name,
+      unit_fee: unit.unit_fee,
+    }));
+    admissionSelectedIds = new Set(selection.selectedByCourse.keys());
+  } catch (error) {
+    console.error('Failed to sync admission-selected units:', error);
+  }
 
   const [units, enrolledUnitIds, deregisteredUnitIds] = await Promise.all([
     getCurriculumUnitOptions(supabase, curriculum.id, semester),
@@ -146,9 +169,10 @@ export async function getMyUnitEnrollmentData() {
     curriculumName: curriculum.name,
     semester,
     semesters: curriculum.semesters,
-    units: units as UnitOption[],
+    units: (units as UnitOption[]).filter((unit) => !admissionSelectedIds.has(unit.id)),
     enrolledUnitIds,
     deregisteredUnitIds: deregisteredUnitIds || [],
+    admissionSelectedUnits,
     error: null,
   };
 }
@@ -197,7 +221,27 @@ export async function enrollMyUnits(courseIds: string[]) {
   const termId = await getCurrentAcademicTermId();
   if (!termId) return { error: 'No current academic term is set. Please contact the college.' };
 
+  const admin = createAdminClient();
+
+  // Units selected during admission are already registered and billed. Keep
+  // them locked server-side so they cannot be registered a second time.
+  let admissionLockedIds = new Set<string>();
+  try {
+    const selection = await syncAdmissionSelectedEnrollments(admin, student.id, termId);
+    admissionLockedIds = new Set(selection.selectedByCourse.keys());
+  } catch (error) {
+    console.error('Failed to sync admission-selected units:', error);
+  }
+
   const normalized = Array.from(new Set(courseIds.filter(Boolean)));
+
+  const lockedSelection = normalized.filter((id) => admissionLockedIds.has(id));
+  if (lockedSelection.length > 0) {
+    return {
+      error:
+        'Units selected during admission are already registered and billed. They cannot be registered again here.',
+    };
+  }
 
   const curriculumContext = await resolveStudentCurriculum(supabase, student.id);
   const curriculum = curriculumContext?.curriculum;
@@ -241,14 +285,19 @@ export async function enrollMyUnits(courseIds: string[]) {
   const existingByCourse = new Map((existing ?? []).map((e) => [e.course_id as string, e]));
   const desiredSet = new Set(normalized);
 
-  const toAdd = normalized.filter((id) => !existingByCourse.has(id));
+  const toAdd = normalized.filter(
+    (id) => !existingByCourse.has(id) && !admissionLockedIds.has(id)
+  );
 
   // Only compare against units in the student's current curriculum semester.
   // Enrollments carried over from another semester or a previous programme are
-  // preserved and must not be treated as attempted deregistrations.
+  // preserved and must not be treated as attempted deregistrations. Admission
+  // selected units are also excluded because they stay registered while the
+  // student adds other units.
   const currentSemesterCourseIds = new Set(validCourseMap.keys());
   const attemptedRemoval = (existing ?? [])
     .filter((e) => !desiredSet.has(e.course_id as string))
+    .filter((e) => !admissionLockedIds.has(e.course_id as string))
     .filter((e) => currentSemesterCourseIds.has(e.course_id as string))
     .map((e) => e.course_id as string);
 
@@ -276,9 +325,9 @@ export async function enrollMyUnits(courseIds: string[]) {
   );
   
   // Student sessions have no UPDATE policy on enrollments, fee_payments or
-  // fee_payment_items. Perform the validated writes with the server client so
-  // reactivating a deregistered unit and re-billing update reliably.
-  const admin = createAdminClient();
+  // fee_payment_items. The admin client was created earlier for the admission
+  // selection sync and is reused for these validated writes so reactivating a
+  // deregistered unit and re-billing update reliably.
 
   // Reactivate deregistered enrollments instead of creating new ones
   if (reactivatedIds.size > 0) {

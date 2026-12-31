@@ -34,7 +34,11 @@ export default async function StudentEnrollPage() {
     <div>
       <PageHeader
         title="Register units"
-        description={`Select units for ${data.programName ?? 'your program'} — each unit is billed separately`}
+        description={
+          data.admissionSelectedUnits.length > 0
+            ? `Select additional units for ${data.programName ?? 'your program'} — units chosen during admission are already registered`
+            : `Select units for ${data.programName ?? 'your program'} — each unit is billed separately`
+        }
         action={
           data.enrolledUnitIds.length > 0 ? (
             <Link href="/student/deregister">
@@ -55,6 +59,7 @@ export default async function StudentEnrollPage() {
         units={data.units}
         enrolledUnitIds={data.enrolledUnitIds}
         deregisteredUnitIds={data.deregisteredUnitIds || []}
+        admissionSelectedUnits={data.admissionSelectedUnits}
         termMissing={!data.termId}
       />
     </div>
