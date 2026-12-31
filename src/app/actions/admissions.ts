@@ -10,6 +10,7 @@ import { logAudit } from '@/lib/audit-logger';
 import { notifyApprovers } from '@/lib/approval-notifications';
 import { isCoopPaymentsConfigured } from '@/lib/coop-payments';
 import { reconcileCoopPayments } from '@/lib/coop-reconciliation';
+import { deleteStudentCompletely } from '@/app/actions/students';
 import { normalizeEmail } from '@/lib/email';
 import { findProfileByEmail, findStudentsByEmail } from '@/lib/student-email';
 import {
@@ -971,6 +972,127 @@ export async function getWaitingAdmissionStudents() {
     return {
       error: error instanceof Error ? error.message : 'Could not load admitted applicants.',
       students: [] as WaitingAdmissionStudent[],
+    };
+  }
+}
+
+/**
+ * Permanently remove an admitted applicant who is still waiting for unit fees.
+ * Only provisional (waiting) records can be removed here; students already in
+ * the register are deleted from the Students page. The linked admission
+ * application(s), invoice(s), payment records and portal login are removed too.
+ */
+export async function deleteWaitingAdmissionStudent(studentId: string) {
+  const guard = await requireStaff();
+  if (guard.error) return { error: guard.error };
+  if (!studentId || typeof studentId !== 'string') {
+    return { error: 'Waiting applicant not found.' };
+  }
+
+  try {
+    const admin = createAdminClient();
+    const { data: student, error: studentError } = await admin
+      .from('students')
+      .select('id, first_name, last_name, admission_number, student_number, provisional')
+      .eq('id', studentId)
+      .maybeSingle();
+
+    if (studentError) return { error: studentError.message };
+    if (!student) {
+      return { error: 'Waiting applicant not found. They may already have been deleted.' };
+    }
+    if (student.provisional !== true) {
+      return {
+        error:
+          'This record is no longer waiting for fees. Delete it from the Student Register instead.',
+      };
+    }
+
+    const reference = String(student.admission_number || student.student_number || '').trim();
+    if (!reference) {
+      return { error: 'This applicant has no admission number, so deletion cannot be confirmed.' };
+    }
+
+    const { data: applications } = await admin
+      .from('admission_applications')
+      .select('id, application_number, retake_result_slip_path')
+      .eq('student_id', studentId);
+
+    const linkedApplications = (applications ?? []) as Array<{
+      id: string;
+      application_number?: string | null;
+      retake_result_slip_path?: string | null;
+    }>;
+
+    // Reuse the permanent student cleanup so invoices, enrollments, payment
+    // submissions, the linked portal login and audit trail are handled
+    // consistently with Students → Delete.
+    const deletion = await deleteStudentCompletely(studentId, reference);
+    if ('error' in deletion) {
+      return { error: deletion.error ?? 'Could not delete the waiting applicant.' };
+    }
+
+    if (linkedApplications.length > 0) {
+      const { error: applicationDeleteError } = await admin
+        .from('admission_applications')
+        .delete()
+        .in(
+          'id',
+          linkedApplications.map((application) => application.id)
+        );
+
+      if (applicationDeleteError) {
+        console.warn(
+          'deleteWaitingAdmissionStudent: failed to remove linked admission application:',
+          applicationDeleteError.message
+        );
+      } else {
+        const slipPaths = linkedApplications
+          .map((application) =>
+            typeof application.retake_result_slip_path === 'string'
+              ? application.retake_result_slip_path
+              : null
+          )
+          .filter((path): path is string => Boolean(path));
+        if (slipPaths.length > 0) {
+          try {
+            await admin.storage.from(ADMISSION_RESULT_SLIP_BUCKET).remove(slipPaths);
+          } catch {
+            // Storage cleanup is best effort.
+          }
+        }
+      }
+    }
+
+    await logAudit({
+      action: 'delete',
+      module: 'admissions',
+      entityType: 'admission_application',
+      entityId: studentId,
+      entityName: `${student.first_name} ${student.last_name} (${reference})`.trim(),
+      details: `Deleted admitted applicant waiting for fees · linked application(s): ${
+        linkedApplications.map((application) => application.application_number).filter(Boolean).join(', ') || 'none'
+      }`,
+    });
+
+    revalidatePath('/dashboard');
+    revalidatePath('/dashboard/admissions');
+    revalidatePath('/dashboard/students');
+    revalidatePath('/dashboard/fees');
+    revalidatePath('/dashboard/enrollments');
+    revalidatePath('/dashboard/reports');
+
+    return {
+      success: true as const,
+      warning: 'warning' in deletion ? deletion.warning : undefined,
+    };
+  } catch (error) {
+    console.error('Delete waiting admission student failed:', error);
+    return {
+      error:
+        error instanceof Error
+          ? `Could not delete the waiting applicant: ${error.message}`
+          : 'Could not delete the waiting applicant. Please try again.',
     };
   }
 }

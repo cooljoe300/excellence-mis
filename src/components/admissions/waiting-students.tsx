@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowRight, Clock3, ExternalLink, Wallet } from 'lucide-react';
 import type { WaitingAdmissionStudent } from '@/lib/admissions-constants';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { DeleteWaitingStudentButton } from '@/components/admissions/delete-waiting-student-button';
 
 function applicantName(student: WaitingAdmissionStudent) {
   return [student.firstName, student.lastName].filter(Boolean).join(' ');
@@ -120,14 +121,22 @@ export function WaitingStudents({ students }: { students: WaitingAdmissionStuden
                   <p className="mt-1 text-xs text-slate-400">{statusText(student)}</p>
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <Link
-                    href={`/dashboard/fees?student=${student.studentId}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-primary hover:text-primary"
-                  >
-                    <Wallet className="h-3.5 w-3.5" />
-                    Record payment
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <Link
+                      href={`/dashboard/fees?student=${student.studentId}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-primary hover:text-primary"
+                    >
+                      <Wallet className="h-3.5 w-3.5" />
+                      Record payment
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                    <DeleteWaitingStudentButton
+                      studentId={student.studentId}
+                      name={applicantName(student)}
+                      reference={student.admissionNumber ?? 'Admission # pending'}
+                      applicationNumber={student.applicationNumber}
+                    />
+                  </div>
                 </td>
               </tr>
             ))}
