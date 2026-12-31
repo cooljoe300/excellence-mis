@@ -37,6 +37,7 @@ type SortKey =
   | 'admission'
   | 'student'
   | 'intakes'
+  | 'admissionFee'
   | 'description'
   | 'amount'
   | 'paid'
@@ -300,6 +301,33 @@ export function FeesClient({
     pendingByFeeId.set(feeId, list);
   }
 
+  // Admission fees are shown in their own column, aggregated per student
+  // (deposit receipts never replace the tuition invoice rows).
+  const admissionFeeByStudent = new Map<
+    string,
+    { billed: number; paid: number; receiptFee: FeePayment | null }
+  >();
+  for (const fee of admissionFees) {
+    const current = admissionFeeByStudent.get(fee.student_id) ?? {
+      billed: 0,
+      paid: 0,
+      receiptFee: null as FeePayment | null,
+    };
+    current.billed += Number(fee.amount ?? 0);
+    current.paid += Number(fee.amount_paid ?? 0);
+    if (Number(fee.amount_paid ?? 0) > 0) current.receiptFee = fee;
+    admissionFeeByStudent.set(fee.student_id, current);
+  }
+
+  // Normally every student with an admission fee has a tuition invoice, so the
+  // admission fee only appears in the column. Keep admission-only applicants
+  // visible as their own row so their receipt is not lost.
+  const tuitionStudentIds = new Set(tuitionFees.map((fee) => fee.student_id));
+  const admissionOnlyFees = admissionFees.filter(
+    (fee) => !tuitionStudentIds.has(fee.student_id)
+  );
+  const tableFees = [...tuitionFees, ...admissionOnlyFees];
+
   function getSortValue(fee: FeePayment, key: SortKey): string | number {
     const student = fee.student as Student | undefined;
     switch (key) {
@@ -313,6 +341,8 @@ export function FeesClient({
           ? intakes.map((i: any) => i.name).join(', ')
           : '';
       }
+      case 'admissionFee':
+        return admissionFeeByStudent.get(fee.student_id)?.paid ?? 0;
       case 'description':
         return fee.description ?? '';
       case 'amount':
@@ -347,7 +377,7 @@ export function FeesClient({
     .sort((a, b) => a[1].localeCompare(b[1]))
     .map(([id, name]) => ({ value: id, label: name }));
 
-  const filteredFees = fees.filter((fee) => {
+  const filteredFees = tableFees.filter((fee) => {
     if (studentFilter && fee.student_id !== studentFilter) return false;
     if (programmeFilter && (fee.student as Student | undefined)?.program?.id !== programmeFilter) {
       return false;
@@ -644,7 +674,7 @@ export function FeesClient({
             )}
             {(query || programmeFilter || studentFilter) && (
               <span className="pb-2.5 text-sm text-slate-500">
-                {filteredFees.length} of {fees.length} records
+                {filteredFees.length} of {tableFees.length} records
               </span>
             )}
           </div>
@@ -656,6 +686,7 @@ export function FeesClient({
                   <SortableTh label="Student" sortId="student" />
                   <SortableTh label="Admission No." sortId="admission" />
                   <SortableTh label="Intake(s)" sortId="intakes" />
+                  <SortableTh label="Admission Fee" sortId="admissionFee" />
                   <SortableTh label="Description" sortId="description" />
                   <SortableTh label="Amount" sortId="amount" />
                   <SortableTh label="Paid" sortId="paid" />
@@ -668,7 +699,7 @@ export function FeesClient({
             <tbody className="divide-y divide-slate-100">
               {sortedFees.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="px-2 py-12 text-center text-slate-500">
+                  <td colSpan={12} className="px-2 py-12 text-center text-slate-500">
                     {studentFilter
                       ? 'This applicant has no fee invoice yet. Raise one with “Record fee payment”.'
                       : `No records match “${searchQuery}”.`}
@@ -694,6 +725,17 @@ export function FeesClient({
                 // list in the description is redundant — strip it but keep any
                 // trailing note like "[Units deregistered — balance adjusted]".
                 const displayDescription = feeDisplayDescription(fee.description, feeItems.length > 0);
+                const admissionSummary = admissionFeeByStudent.get(fee.student_id);
+                const admissionBalance = admissionSummary
+                  ? Math.max(admissionSummary.billed - admissionSummary.paid, 0)
+                  : 0;
+                const admissionStatus = !admissionSummary
+                  ? null
+                  : admissionBalance <= 0.01
+                    ? 'paid'
+                    : admissionSummary.paid > 0
+                      ? 'partial'
+                      : 'pending';
                 const unitDetails = feeItems.length > 0 ? (
                   <div className="mt-2 space-y-1">
                     {feeItems.map((item: any) => (
@@ -727,6 +769,35 @@ export function FeesClient({
                         </div>
                       ) : (
                         '—'
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-2 text-slate-600">
+                      {isAdmissionFeeInvoice(fee) || !admissionSummary || !admissionStatus ? (
+                        <span className="text-slate-400">—</span>
+                      ) : (
+                        <div className="space-y-1">
+                          <div className="font-medium text-slate-900">
+                            {formatCurrency(admissionSummary.paid)}
+                            {admissionBalance > 0.01 && (
+                              <span className="font-normal text-slate-500">
+                                {' '}
+                                / {formatCurrency(admissionSummary.billed)}
+                              </span>
+                            )}
+                          </div>
+                          <Badge status={admissionStatus} className="whitespace-nowrap">
+                            {admissionStatus}
+                          </Badge>
+                          {admissionSummary.receiptFee && (
+                            <Link
+                              href={`/dashboard/fees/fee-receipt/${admissionSummary.receiptFee.id}`}
+                              target="_blank"
+                              className="block text-[11px] font-medium text-blue-700 hover:underline"
+                            >
+                              Receipt
+                            </Link>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td className="max-w-[220px] break-words px-2 py-2 text-slate-600">
