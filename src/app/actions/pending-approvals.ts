@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 const STAFF_ROLES = ['superadmin', 'admin', 'staff', 'teacher'];
 
@@ -48,16 +49,49 @@ export async function getPendingApprovalSummary(): Promise<PendingApprovalSummar
     return EMPTY_SUMMARY;
   }
 
-  const [feeSubmissions, deregistrationRequests] = await Promise.all([
-    supabase
-      .from('fee_payment_submissions')
-      .select('amount', { count: 'exact' })
-      .eq('status', 'pending'),
-    supabase
-      .from('student_deregistration_requests')
-      .select('*', { count: 'exact', head: true })
-      .eq('status', 'pending'),
-  ]);
+  const admin = createAdminClient();
+
+  const [feeSubmissions, deregistrationRequests, pendingAdmissionPayments, retakeApplications, portalRetakeRequests] =
+    await Promise.all([
+      admin
+        .from('fee_payment_submissions')
+        .select('amount', { count: 'exact' })
+        .eq('status', 'pending'),
+      admin
+        .from('student_deregistration_requests')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'pending'),
+      admin
+        .from('admission_application_payments')
+        .select('*', { count: 'exact', head: true })
+        .eq('method', 'manual')
+        .eq('status', 'pending'),
+      (async () => {
+        const primary = await admin
+          .from('admission_applications')
+          .select('*', { count: 'exact', head: true })
+          .eq('applicant_type', 'retake')
+          .eq('retake_review_status', 'pending')
+          .not('status', 'in', '(admitted,rejected,withdrawn)');
+
+        if (!primary.error) return primary;
+        if (primary.error.code !== '42703' && !primary.error.message.includes('retake_review_status')) {
+          return primary;
+        }
+
+        // Databases that have not applied migration 083 yet: legacy retake
+        // applications awaiting review have no retake_review_status column.
+        return admin
+          .from('admission_applications')
+          .select('*', { count: 'exact', head: true })
+          .eq('applicant_type', 'retake')
+          .not('status', 'in', '(admitted,rejected,withdrawn)');
+      })(),
+      admin
+        .from('student_retake_requests')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'pending'),
+    ]);
 
   const queues: PendingApprovalQueue[] = [];
 
@@ -74,6 +108,40 @@ export async function getPendingApprovalSummary(): Promise<PendingApprovalSummar
           : `${feeCount} payment${feeCount === 1 ? '' : 's'} waiting for approval`,
       count: feeCount,
       route: '/dashboard/fees',
+    });
+  }
+
+  const admissionPaymentCount =
+    pendingAdmissionPayments.error ? 0 : pendingAdmissionPayments.count ?? 0;
+  if (admissionPaymentCount > 0) {
+    queues.push({
+      id: 'admission-payments',
+      title: 'Admission payment approvals',
+      description: `${admissionPaymentCount} M-Pesa transaction${admissionPaymentCount === 1 ? '' : 's'} awaiting confirmation`,
+      count: admissionPaymentCount,
+      route: '/dashboard/admissions',
+    });
+  }
+
+  const retakeApplicationCount = retakeApplications.error ? 0 : retakeApplications.count ?? 0;
+  if (retakeApplicationCount > 0) {
+    queues.push({
+      id: 'retake-applications',
+      title: 'Retake application review',
+      description: `${retakeApplicationCount} retake application${retakeApplicationCount === 1 ? '' : 's'} awaiting result slip verification`,
+      count: retakeApplicationCount,
+      route: '/dashboard/admissions',
+    });
+  }
+
+  const portalRetakeCount = portalRetakeRequests.error ? 0 : portalRetakeRequests.count ?? 0;
+  if (portalRetakeCount > 0) {
+    queues.push({
+      id: 'portal-retakes',
+      title: 'Portal retake result slips',
+      description: `${portalRetakeCount} retake unit request${portalRetakeCount === 1 ? '' : 's'} awaiting result slip review`,
+      count: portalRetakeCount,
+      route: '/dashboard/admissions',
     });
   }
 

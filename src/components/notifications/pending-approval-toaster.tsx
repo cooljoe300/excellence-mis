@@ -2,7 +2,17 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Bell, CreditCard, Loader2, UserMinus, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Banknote,
+  Bell,
+  CreditCard,
+  GraduationCap,
+  Loader2,
+  Repeat,
+  UserMinus,
+  X,
+} from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,6 +26,9 @@ const FIRST_CHECK_DELAY_MS = 1_500;
 
 const queueIcons: Record<string, typeof CreditCard> = {
   'fee-payments': CreditCard,
+  'admission-payments': Banknote,
+  'retake-applications': GraduationCap,
+  'portal-retakes': Repeat,
   deregistrations: UserMinus,
 };
 
