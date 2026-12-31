@@ -9,7 +9,9 @@ import { getCurrentUserRole } from '@/lib/auth';
 import {
   ADMISSION_APPLICANT_TYPE_LABELS,
   ADMISSION_PAYMENT_LABELS,
+  ADMISSION_RETAKE_REVIEW_LABELS,
   ADMISSION_STATUS_LABELS,
+  resolveRetakeReviewStatus,
 } from '@/lib/admissions';
 import { formatCurrency, formatDate, formatDateTime, cn } from '@/lib/utils';
 
@@ -41,6 +43,19 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
   );
 }
 
+function formatFileSize(bytes: number | null | undefined) {
+  if (!bytes || bytes <= 0) return null;
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+const retakeReviewBadge: Record<string, string> = {
+  pending: 'bg-amber-50 text-amber-800',
+  approved: 'bg-emerald-50 text-emerald-700',
+  declined: 'bg-red-50 text-red-700',
+  not_required: 'bg-slate-100 text-slate-600',
+};
+
 export default async function AdmissionDetailPage({
   params,
 }: {
@@ -52,12 +67,15 @@ export default async function AdmissionDetailPage({
   }
 
   const { id } = await params;
-  const { application, payments, error } = await getAdmissionDetails(id);
+  const { application, payments, resultSlipUrl, error } = await getAdmissionDetails(id);
 
   if (!application) notFound();
 
   const applicantName = [application.first_name, application.last_name].filter(Boolean).join(' ');
   const selectedUnits = application.selected_units ?? [];
+  const isRetake = application.applicant_type === 'retake';
+  const retakeReviewStatus = resolveRetakeReviewStatus(application);
+  const slipSize = formatFileSize(application.retake_result_slip_size);
 
   return (
     <div className="space-y-6">
@@ -134,6 +152,78 @@ export default async function AdmissionDetailPage({
 
       <div className="grid gap-6 lg:grid-cols-[1fr_420px]">
         <div className="space-y-6">
+          {isRetake && (
+            <section className="rounded-xl border border-amber-200 bg-amber-50/40 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-slate-900">Retake result slip verification</h2>
+                  <p className="mt-1 text-sm text-slate-600">
+                    The applicant uploaded this result slip as proof of a prior attempt. Verify it
+                    before approving the retake.
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    'rounded-full px-3 py-1 text-xs font-semibold',
+                    retakeReviewBadge[retakeReviewStatus] ?? retakeReviewBadge.pending
+                  )}
+                >
+                  {ADMISSION_RETAKE_REVIEW_LABELS[retakeReviewStatus]}
+                </span>
+              </div>
+
+              {application.retake_result_slip_path ? (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-white p-4">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">
+                      {application.retake_result_slip_name || 'Result slip'}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {[
+                        application.retake_result_slip_type || null,
+                        slipSize,
+                        `Uploaded ${formatDateTime(application.created_at)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  {resultSlipUrl ? (
+                    <a
+                      href={resultSlipUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      View result slip
+                    </a>
+                  ) : (
+                    <span className="text-xs font-medium text-amber-800">
+                      Preview link unavailable — check migration 083 / storage bucket.
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <p className="mt-4 rounded-lg border border-amber-200 bg-white p-4 text-sm text-amber-900">
+                  No result slip is attached to this application. Approve is disabled; decline it so
+                  the applicant can reapply with the required slip.
+                </p>
+              )}
+
+              {application.retake_reviewed_at && (
+                <p className="mt-3 text-xs text-slate-500">
+                  Reviewed {formatDateTime(application.retake_reviewed_at)}
+                  {application.admin_notes ? ` · Note: ${application.admin_notes}` : ''}
+                </p>
+              )}
+              <p className="mt-2 text-xs text-slate-500">
+                Result slip links are private, expire after 15 minutes and are only generated for
+                signed-in staff.
+              </p>
+            </section>
+          )}
+
           <section className="rounded-xl border border-slate-200 bg-white p-6">
             <h2 className="text-lg font-semibold text-slate-900">Applicant details</h2>
             <dl className="mt-4 grid gap-5 sm:grid-cols-2">

@@ -10,11 +10,13 @@ import {
 import { InvalidLink } from '@/components/admissions/invalid-link';
 import {
   ADMISSION_APPLICANT_TYPE_LABELS,
+  ADMISSION_RETAKE_REVIEW_LABELS,
   ADMISSION_STATUS_LABELS,
   ensureAdmissionFinalized,
   getAdmissionFeeSummary,
   getAdmissionStudent,
   getApplicationByNumber,
+  resolveRetakeReviewStatus,
   verifyApplicationToken,
 } from '@/lib/admissions';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
@@ -68,6 +70,11 @@ export default async function AdmissionStatusPage({
   const admissionStudent =
     admitted && application.student_id ? await getAdmissionStudent(application) : null;
   const hasAccount = Boolean(admissionStudent?.profile_id);
+  const isRetake = application.applicant_type === 'retake';
+  const retakeReviewStatus = resolveRetakeReviewStatus(application);
+  const retakeDeclined = isRetake && application.status === 'rejected' && retakeReviewStatus === 'declined';
+  const retakePendingReview =
+    isRetake && application.status !== 'admitted' && retakeReviewStatus === 'pending';
 
   const timeline = [
     {
@@ -81,10 +88,14 @@ export default async function AdmissionStatusPage({
         application.status === 'admitted'
           ? 'Admitted'
           : application.status === 'rejected'
-            ? 'Not successful'
+            ? retakeDeclined
+              ? 'Retake declined'
+              : 'Not successful'
             : application.status === 'deferred'
               ? 'Deferred to a later intake'
-              : 'Under review',
+              : retakePendingReview
+                ? 'Awaiting result slip review'
+                : 'Under review',
       state:
         application.status === 'admitted'
           ? ('done' as const)
@@ -92,7 +103,9 @@ export default async function AdmissionStatusPage({
             ? ('failed' as const)
             : application.status === 'deferred'
               ? ('current' as const)
-              : ('todo' as const),
+              : retakePendingReview
+                ? ('current' as const)
+                : ('todo' as const),
     },
     {
       title: 'Admission letter',
@@ -227,10 +240,14 @@ export default async function AdmissionStatusPage({
           <div className="flex items-start gap-4">
             <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-red-600" />
             <div>
-              <h2 className="font-bold text-red-900">Application not successful</h2>
+              <h2 className="font-bold text-red-900">
+                {retakeDeclined ? 'Retake application declined' : 'Application not successful'}
+              </h2>
               <p className="mt-1 text-sm text-red-800">
                 {application.admin_notes ||
-                  'Your application was not successful this time. Contact the admissions office for guidance on the next steps.'}
+                  (retakeDeclined
+                    ? 'Your retake application was declined after reviewing your result slip. Contact the admissions office for guidance.'
+                    : 'Your application was not successful this time. Contact the admissions office for guidance on the next steps.')}
               </p>
             </div>
           </div>
@@ -252,7 +269,32 @@ export default async function AdmissionStatusPage({
         </div>
       )}
 
-      {!admitted && application.status === 'submitted' && (
+      {!admitted && application.status === 'submitted' && retakePendingReview && (
+        <div className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-6">
+          <div className="flex items-start gap-4">
+            <Clock className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+            <div>
+              <h2 className="text-lg font-semibold text-amber-900">
+                Retake application — awaiting result slip review
+              </h2>
+              <p className="mt-1 max-w-2xl text-sm leading-relaxed text-amber-900">
+                We received your result slip
+                {application.retake_result_slip_name ? (
+                  <>
+                    {' '}
+                    (<span className="font-medium">{application.retake_result_slip_name}</span>)
+                  </>
+                ) : null}
+                . The admissions office will verify it and either approve or decline your retake
+                application. You are not admitted yet and your admission letter will be issued only
+                if the retake is approved. Check this page for the decision.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!admitted && application.status === 'submitted' && !retakePendingReview && (
         <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">Your application is being processed</h2>
           <p className="mt-1 max-w-xl text-sm text-slate-600">
@@ -264,6 +306,38 @@ export default async function AdmissionStatusPage({
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6">
+        {isRetake && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold text-slate-900">Result slip verification</h2>
+              <span
+                className={cn(
+                  'rounded-full px-3 py-1 text-xs font-semibold',
+                  retakeReviewStatus === 'approved'
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : retakeReviewStatus === 'declined'
+                      ? 'bg-red-50 text-red-700'
+                      : 'bg-amber-50 text-amber-800'
+                )}
+              >
+                {ADMISSION_RETAKE_REVIEW_LABELS[retakeReviewStatus]}
+              </span>
+            </div>
+            <p className="mt-2 text-sm text-slate-700">
+              {application.retake_result_slip_name
+                ? `Uploaded: ${application.retake_result_slip_name}`
+                : 'No result slip attached to this application.'}
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              {retakeReviewStatus === 'approved'
+                ? 'Your result slip was verified and your retake was approved.'
+                : retakeReviewStatus === 'declined'
+                  ? application.admin_notes ||
+                    'Your result slip did not meet the retake requirements.'
+                  : 'The admissions office is reviewing your uploaded result slip before making a decision.'}
+            </p>
+          </div>
+        )}
         <div className="rounded-2xl border border-slate-200 bg-white p-6">
           <h2 className="text-lg font-semibold text-slate-900">Progress</h2>
           <ol className="mt-5 space-y-5">

@@ -3,9 +3,13 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Loader2, Upload, X } from 'lucide-react';
 import { submitAdmissionApplication, type AdmissionFormInput } from '@/app/actions/admissions';
-import type { AdmissionUnitOption } from '@/lib/admissions-constants';
+import {
+  ADMISSION_RESULT_SLIP_MAX_BYTES,
+  ADMISSION_RESULT_SLIP_TYPES,
+  type AdmissionUnitOption,
+} from '@/lib/admissions-constants';
 import { formatCurrency, cn } from '@/lib/utils';
 import type { Intake, Program } from '@/lib/types';
 
@@ -89,6 +93,8 @@ export function ApplicationWizard({
   const [existingApplicationNumber, setExistingApplicationNumber] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [resultSlipFile, setResultSlipFile] = useState<File | null>(null);
+  const [resultSlipInputVersion, setResultSlipInputVersion] = useState(0);
 
   const selectedProgram = useMemo(
     () => programs.find((program) => program.id === form.programId) ?? null,
@@ -118,6 +124,39 @@ export function ApplicationWizard({
       return next;
     });
     setError(null);
+  }
+
+  function selectApplicantType(value: 'first_time' | 'retake') {
+    update('applicantType', value);
+    if (value === 'first_time' && resultSlipFile) {
+      setResultSlipFile(null);
+      setResultSlipInputVersion((current) => current + 1);
+    }
+  }
+
+  function chooseResultSlip(file: File | null) {
+    if (!file) {
+      setResultSlipFile(null);
+      return;
+    }
+    setResultSlipFile(file);
+    setFieldErrors((current) => {
+      if (!current.resultSlip) return current;
+      const next = { ...current };
+      delete next.resultSlip;
+      return next;
+    });
+    setError(null);
+  }
+
+  function validateResultSlipFile(file: File | null): string | null {
+    if (!file) return 'Upload your result slip to continue with a retake application.';
+    if (!(ADMISSION_RESULT_SLIP_TYPES as readonly string[]).includes(file.type)) {
+      return 'Result slip must be a JPG, PNG, WebP image or a PDF file.';
+    }
+    if (file.size <= 0) return 'The selected result slip file is empty.';
+    if (file.size > ADMISSION_RESULT_SLIP_MAX_BYTES) return 'Result slip must be 4 MB or smaller.';
+    return null;
   }
 
   function selectProgramme(programId: string) {
@@ -170,6 +209,10 @@ export function ApplicationWizard({
     if (currentStep === 0) {
       if (!form.applicantType) {
         errors.applicantType = 'Select whether you are applying for the first time or retaking a unit.';
+      }
+      if (form.applicantType === 'retake') {
+        const slipError = validateResultSlipFile(resultSlipFile);
+        if (slipError) errors.resultSlip = slipError;
       }
       if (!form.programId) {
         errors.programId = 'Choose the programme you want to apply for.';
@@ -237,7 +280,10 @@ export function ApplicationWizard({
     setExistingApplicationNumber(null);
 
     try {
-      const result = await submitAdmissionApplication(form);
+      const result = await submitAdmissionApplication({
+        ...form,
+        resultSlip: form.applicantType === 'retake' ? resultSlipFile ?? undefined : undefined,
+      });
       if ('error' in result && result.error) {
         setError(result.error);
         if ('existingApplicationNumber' in result && result.existingApplicationNumber) {
@@ -249,8 +295,13 @@ export function ApplicationWizard({
 
       if ('applicationNumber' in result && result.applicationNumber) {
         const token = 'token' in result ? result.token : '';
+        const query = `t=${encodeURIComponent(token ?? '')}`;
+        const requiresReview =
+          'requiresReview' in result && Boolean(result.requiresReview);
         router.push(
-          `/apply/${encodeURIComponent(result.applicationNumber)}/account?t=${encodeURIComponent(token ?? '')}`
+          `/apply/${encodeURIComponent(result.applicationNumber)}${
+            requiresReview ? '' : '/account'
+          }?${query}`
         );
         return;
       }
@@ -385,7 +436,7 @@ export function ApplicationWizard({
                         name="applicantType"
                         value={option.value}
                         checked={checked}
-                        onChange={() => update('applicantType', option.value)}
+                        onChange={() => selectApplicantType(option.value)}
                         className="mt-0.5 h-4 w-4 border-slate-300 text-primary focus:ring-primary"
                       />
                       <span className="min-w-0">
@@ -399,6 +450,57 @@ export function ApplicationWizard({
                 })}
               </div>
             </Field>
+
+            {form.applicantType === 'retake' && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                <p className="text-sm font-semibold text-slate-900">Upload your result slip</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  Retake applications are reviewed by the admissions office before admission. Upload
+                  a clear photo or PDF of your result slip showing the unit(s) you previously
+                  attempted. Accepted formats: JPG, PNG, WebP or PDF, up to 4 MB.
+                </p>
+                <div className="mt-3">
+                  <Field label="Result slip" error={fieldErrors.resultSlip}>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <label
+                        htmlFor="retake-result-slip"
+                        className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-primary hover:text-primary"
+                      >
+                        <Upload className="h-4 w-4" />
+                        {resultSlipFile ? 'Choose a different file' : 'Choose result slip file'}
+                      </label>
+                      <input
+                        key={resultSlipInputVersion}
+                        id="retake-result-slip"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                        onChange={(event) => chooseResultSlip(event.target.files?.[0] ?? null)}
+                        className="sr-only"
+                      />
+                      {resultSlipFile && (
+                        <div className="flex min-w-0 items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs text-slate-700 ring-1 ring-slate-200">
+                          <span className="truncate font-medium">{resultSlipFile.name}</span>
+                          <span className="shrink-0 text-slate-400">
+                            {(resultSlipFile.size / 1024).toFixed(0)} KB
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResultSlipFile(null);
+                              setResultSlipInputVersion((current) => current + 1);
+                            }}
+                            aria-label="Remove selected result slip"
+                            className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </Field>
+                </div>
+              </div>
+            )}
 
             <Field label="Programme" error={fieldErrors.programId}>
               <select
@@ -727,8 +829,9 @@ export function ApplicationWizard({
             <div>
               <h2 className="text-xl font-bold text-slate-900">Review and submit</h2>
               <p className="mt-1 text-sm text-slate-600">
-                Check your details. Applying is free — your admission letter is issued
-                automatically, and you can create your student account on the next page.
+                {form.applicantType === 'retake'
+                  ? 'Check your details. Your retake application and result slip will be reviewed by the admissions office before admission.'
+                  : 'Check your details. Applying is free — your admission letter is issued automatically, and you can create your student account on the next page.'}
               </p>
             </div>
 
@@ -774,10 +877,14 @@ export function ApplicationWizard({
 
             {form.applicantType === 'retake' ? (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-                <p className="font-semibold">Retake application — no admission fee</p>
+                <p className="font-semibold">Retake application — result slip required</p>
                 <p className="mt-1">
                   No admission/application fee applies and no payment is required to submit this
-                  retake application. Retake units are billed at{' '}
+                  retake application. The admissions office will verify your uploaded result slip
+                  (
+                  <span className="font-medium">{resultSlipFile?.name ?? 'no file selected'}</span>
+                  ) and either approve or decline your application. If approved, your admission
+                  letter is issued and retake units are billed at{' '}
                   {formatCurrency(retakeFeePerUnit)} per unit
                   {chosenUnits.length > 0
                     ? ` — ${chosenUnits.length} selected unit${

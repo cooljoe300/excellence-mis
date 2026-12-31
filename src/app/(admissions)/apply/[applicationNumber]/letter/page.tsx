@@ -6,6 +6,7 @@ import {
   ensureAdmissionFinalized,
   getAdmissionStudent,
   getApplicationByNumber,
+  resolveRetakeReviewStatus,
   verifyApplicationToken,
 } from '@/lib/admissions';
 
@@ -36,15 +37,22 @@ export default async function AdmissionLetterDownloadPage({
   application = await ensureAdmissionFinalized(application);
 
   if (application.status !== 'admitted' || !application.student_id) {
+    const retakePending =
+      application.applicant_type === 'retake' &&
+      application.status !== 'rejected' &&
+      resolveRetakeReviewStatus(application) !== 'approved';
     return (
       <section className="mx-auto max-w-xl px-4 py-20 text-center sm:px-6">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-amber-600">
           <Clock className="h-7 w-7" />
         </div>
-        <h1 className="mt-6 text-2xl font-bold text-slate-900">Admission letter not ready yet</h1>
+        <h1 className="mt-6 text-2xl font-bold text-slate-900">
+          {retakePending ? 'Retake review in progress' : 'Admission letter not ready yet'}
+        </h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-600">
-          Your admission letter is issued automatically as soon as your application is admitted.
-          Check your application status for the latest update.
+          {retakePending
+            ? 'Your retake application is awaiting verification of your uploaded result slip. The admission letter will be issued only if the admissions office approves your retake.'
+            : 'Your admission letter is issued automatically as soon as your application is admitted. Check your application status for the latest update.'}
         </p>
         <Link
           href={`/apply/${encodeURIComponent(application.application_number)}?t=${encodeURIComponent(t as string)}`}

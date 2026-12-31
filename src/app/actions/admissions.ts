@@ -10,6 +10,11 @@ import { logAudit } from '@/lib/audit-logger';
 import { normalizeEmail } from '@/lib/email';
 import { findProfileByEmail, findStudentsByEmail } from '@/lib/student-email';
 import {
+  buildRetakeResultSlipPath,
+  readValidatedResultSlip,
+} from '@/lib/admission-documents';
+import {
+  ADMISSION_RESULT_SLIP_BUCKET,
   createApplicationToken,
   finalizeAdmission,
   generateApplicationNumber,
@@ -17,7 +22,9 @@ import {
   getApplicationById,
   getApplicationPayments,
   getPublicProgrammeUnits,
+  getRetakeResultSlipSignedUrl,
   normalizePhoneForMatch,
+  resolveRetakeReviewStatus,
   verifyApplicationToken,
   type AdmissionApplication,
   type PendingAdmissionPayment,
@@ -49,6 +56,8 @@ export interface AdmissionFormInput {
   personalStatement?: string;
   /** Course ids the applicant wishes to enroll in. */
   unitIds?: string[];
+  /** Required for retake applications: proof of the previous attempt. */
+  resultSlip?: File;
 }
 
 function clean(value: string | undefined | null) {
@@ -83,6 +92,13 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
   if (!applicantType) {
     return { error: 'Select whether you are applying for the first time or retaking a unit.' };
   }
+  const isRetake = applicantType === 'retake';
+  if (isRetake && !input.resultSlip) {
+    return {
+      error:
+        'Upload a clear photo or PDF of your result slip to apply for a retake. Staff will verify it before admission.',
+    };
+  }
   if (!phone) return { error: 'Enter a valid Kenyan mobile number (e.g. 0712 345 678).' };
   if (!programId) return { error: 'Choose the programme you want to apply for.' };
 
@@ -94,7 +110,7 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
     }
   }
 
-  let admin;
+  let admin: ReturnType<typeof createAdminClient>;
   try {
     admin = createAdminClient();
   } catch {
@@ -196,7 +212,7 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
   }
 
   const fullMiddle = middleName ? ` ${middleName}` : '';
-  const payload = {
+  const payload: Record<string, unknown> = {
     first_name: `${firstName}${fullMiddle}`,
     middle_name: null,
     last_name: lastName,
@@ -227,6 +243,46 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
     admission_fee: 0,
   };
 
+  // Retake applicants must upload a result slip. Verify the actual file bytes
+  // server-side and store it in a private bucket before creating the row.
+  let uploadedSlipPath: string | null = null;
+  if (isRetake) {
+    const slip = await readValidatedResultSlip(input.resultSlip as File);
+    if ('error' in slip) return { error: slip.error };
+
+    const path = buildRetakeResultSlipPath(slip.type);
+    const { error: uploadError } = await admin.storage
+      .from(ADMISSION_RESULT_SLIP_BUCKET)
+      .upload(path, slip.bytes, { contentType: slip.type, upsert: false });
+
+    if (uploadError) {
+      if (uploadError.message.toLowerCase().includes('bucket')) {
+        return {
+          error:
+            'Retake result slip uploads are not set up yet. Ask the administrator to run migration 083 in Supabase.',
+        };
+      }
+      return { error: `Could not upload your result slip: ${uploadError.message}` };
+    }
+
+    uploadedSlipPath = path;
+    payload.retake_result_slip_path = path;
+    payload.retake_result_slip_name = slip.name;
+    payload.retake_result_slip_type = slip.type;
+    payload.retake_result_slip_size = slip.size;
+    payload.retake_review_status = 'pending';
+  }
+
+  async function removeUploadedSlip() {
+    if (!uploadedSlipPath) return;
+    try {
+      await admin.storage.from(ADMISSION_RESULT_SLIP_BUCKET).remove([uploadedSlipPath]);
+    } catch {
+      // Best effort: never mask the original submission error.
+    }
+    uploadedSlipPath = null;
+  }
+
   let created: { id: string; application_number: string } | null = null;
   let includeApplicantType = true;
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -249,15 +305,23 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
     }
 
     // Gracefully handle databases where migration 081 has not been applied
-    // yet: keep the application flow working while still recording admission
-    // fee as zero.
+    // yet: keep the first-time application flow working. Retake applications
+    // need the new review columns, so never silently downgrade them.
     if (
       error &&
       includeApplicantType &&
       (error.code === '42703' ||
         error.message.includes('applicant_type') ||
+        error.message.includes('retake_') ||
         error.message.includes('schema cache'))
     ) {
+      if (isRetake) {
+        await removeUploadedSlip();
+        return {
+          error:
+            'Retake applications are not set up yet. Ask the administrator to run migrations 081 and 083 in Supabase.',
+        };
+      }
       includeApplicantType = false;
       console.error(
         'Admission applicant_type column is missing. Apply migration 081 in Supabase.',
@@ -272,6 +336,7 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
       error.message.toLowerCase().includes('duplicate') &&
       error.message.includes('idx_admission_applications_unique_live')
     ) {
+      await removeUploadedSlip();
       return {
         error:
           'You already have a live application for this programme. Use "Track My Application" to check its status.',
@@ -279,10 +344,11 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
     }
 
     if (error && !error.message.toLowerCase().includes('duplicate')) {
+      await removeUploadedSlip();
       if (error.message.includes('admission_applications')) {
         return {
           error:
-            'The admissions database is not up to date. Ask the administrator to run migrations 062 and 063 in Supabase.',
+            'The admissions database is not up to date. Ask the administrator to run migrations 062, 063 and 083 in Supabase.',
         };
       }
       return { error: error.message };
@@ -290,11 +356,23 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
   }
 
   if (!created) {
+    await removeUploadedSlip();
     return { error: 'Could not create a unique application number. Please try again.' };
   }
 
-  // Free admission: finalise immediately so the admission letter is issued and
-  // the applicant can set up a student account straight away.
+  if (isRetake) {
+    // Retake applications are NOT admitted automatically. Staff first verify
+    // the uploaded result slip and approve or decline the application.
+    revalidatePath('/dashboard/admissions');
+    return {
+      applicationNumber: created.application_number,
+      token: createApplicationToken(created.id),
+      requiresReview: true,
+    };
+  }
+
+  // Free first-time admission: finalise immediately so the admission letter is
+  // issued and the applicant can set up a student account straight away.
   const finalized = await finalizeAdmission(created.id);
   if ('error' in finalized) {
     console.error('Automatic admission finalisation failed:', finalized.error);
@@ -305,6 +383,7 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
   return {
     applicationNumber: created.application_number,
     token: createApplicationToken(created.id),
+    requiresReview: false,
   };
 }
 
@@ -433,9 +512,7 @@ export async function deleteAdmissionApplication(applicationId: string) {
     const admin = createAdminClient();
     const { data: application, error: fetchError } = await admin
       .from('admission_applications')
-      .select(
-        'id, application_number, first_name, last_name, email, phone, status, payment_status, student_id, admission_number'
-      )
+      .select('*')
       .eq('id', applicationId)
       .maybeSingle();
 
@@ -453,6 +530,19 @@ export async function deleteAdmissionApplication(applicationId: string) {
 
     if (error) return { error: error.message };
     if (!deleted) return { error: 'The application could not be deleted. It may have already been removed.' };
+
+    // Remove the uploaded result slip from private storage (best effort).
+    const slipPath =
+      typeof application.retake_result_slip_path === 'string'
+        ? application.retake_result_slip_path
+        : null;
+    if (slipPath) {
+      try {
+        await admin.storage.from(ADMISSION_RESULT_SLIP_BUCKET).remove([slipPath]);
+      } catch {
+        // Deleting the application should still succeed if storage cleanup fails.
+      }
+    }
 
     const applicantName = [application.first_name, application.last_name]
       .filter(Boolean)
@@ -925,12 +1015,29 @@ export async function createApplicantAccount(input: {
 
 export async function getAdmissionDetails(id: string) {
   const guard = await requireStaff();
-  if (guard.error) return { error: guard.error, application: null, payments: [] };
+  if (guard.error) {
+    return {
+      error: guard.error,
+      application: null,
+      payments: [],
+      resultSlipUrl: null as string | null,
+    };
+  }
 
   const application = await getApplicationById(id);
-  if (!application) return { error: 'Application not found.', application: null, payments: [] };
+  if (!application) {
+    return {
+      error: 'Application not found.',
+      application: null,
+      payments: [],
+      resultSlipUrl: null as string | null,
+    };
+  }
   const payments = await getApplicationPayments(id);
-  return { application, payments, error: null as string | null };
+  const resultSlipUrl = application.retake_result_slip_path
+    ? await getRetakeResultSlipSignedUrl(application.retake_result_slip_path)
+    : null;
+  return { application, payments, resultSlipUrl, error: null as string | null };
 }
 
 async function currentProfileId() {
@@ -1068,6 +1175,7 @@ export async function reviewAdmissionApplication(
 
   const admin = createAdminClient();
   const now = new Date().toISOString();
+  const reviewerId = await currentProfileId();
 
   if (action === 'regenerate_letter') {
     if (!application.student_id) {
@@ -1081,20 +1189,54 @@ export async function reviewAdmissionApplication(
     return { success: true, message: 'Admission letter regenerated.' };
   }
 
+  const isRetake = application.applicant_type === 'retake';
+  const retakeReviewStatus = resolveRetakeReviewStatus(application);
+
   if (action === 'approve') {
     if (application.status === 'admitted' && application.student_id) {
       return { success: true, message: 'Application is already admitted.' };
     }
-    const finalized = await finalizeAdmission(applicationId);
+    if (isRetake) {
+      if (application.status === 'rejected' || application.status === 'withdrawn') {
+        return {
+          error:
+            'This retake application is closed. Ask the applicant to submit a new application with their result slip.',
+        };
+      }
+      if (retakeReviewStatus === 'declined') {
+        return {
+          error:
+            'This retake application was declined. Ask the applicant to submit a new application with a valid result slip.',
+        };
+      }
+      if (!application.retake_result_slip_path) {
+        return {
+          error:
+            'This retake application has no result slip attached, so it cannot be approved. Decline it and ask the applicant to reapply with the slip.',
+        };
+      }
+    }
+    const finalized = await finalizeAdmission(
+      applicationId,
+      isRetake ? { allowRetakeApproval: true, reviewedBy: reviewerId } : undefined
+    );
     if (finalized.error) return { error: finalized.error };
     const { error: approveError } = await admin
       .from('admission_applications')
       .update({
         status: 'admitted',
         admin_notes: notes?.trim() || application.admin_notes,
+        reviewed_by: reviewerId ?? application.reviewed_by,
         reviewed_at: now,
         letter_issued_at: now,
         updated_at: now,
+        ...(isRetake
+          ? {
+              retake_review_status: 'approved',
+              retake_reviewed_at: now,
+              retake_reviewed_by: reviewerId ?? application.retake_reviewed_by ?? null,
+            }
+          : {}),
       })
       .eq('id', applicationId);
     if (approveError) return { error: approveError.message };
@@ -1104,14 +1246,28 @@ export async function reviewAdmissionApplication(
         error: 'Admitted applications cannot be rejected or deferred. Delete the admission or update the student record instead.',
       };
     }
+    if (action === 'reject' && isRetake && !notes?.trim()) {
+      return {
+        error: 'Add a reason explaining why the retake application is being declined.',
+      };
+    }
     const nextStatus = action === 'reject' ? 'rejected' : 'deferred';
+    const decliningRetake = action === 'reject' && isRetake;
     const { data: updatedRows, error: reviewError } = await admin
       .from('admission_applications')
       .update({
         status: nextStatus,
         admin_notes: notes?.trim() || application.admin_notes,
+        reviewed_by: reviewerId ?? application.reviewed_by,
         reviewed_at: now,
         updated_at: now,
+        ...(decliningRetake
+          ? {
+              retake_review_status: 'declined',
+              retake_reviewed_at: now,
+              retake_reviewed_by: reviewerId ?? application.retake_reviewed_by ?? null,
+            }
+          : {}),
       })
       .eq('id', applicationId)
       .is('student_id', null)
@@ -1127,5 +1283,6 @@ export async function reviewAdmissionApplication(
 
   revalidatePath('/dashboard/admissions');
   revalidatePath(`/dashboard/admissions/${applicationId}`);
+  revalidatePath('/apply', 'layout');
   return { success: true };
 }

@@ -63,7 +63,7 @@ export default async function AdmissionsAdminPage() {
     <div>
       <PageHeader
         title="Admissions"
-        description="Online applications from the public admissions website. Applying is free — submitted applications are admitted automatically with an admission letter, and unit fees are invoiced per semester in the student portal."
+        description="Online applications from the public admissions website. First-time applications are admitted automatically with an admission letter. Retake applications wait in the retake review queue until staff verify the uploaded result slip and approve or decline them."
       />
 
       {error && (

@@ -30,6 +30,32 @@ export const ADMISSION_APPLICANT_TYPE_LABELS: Record<AdmissionApplicantType, str
   retake: 'Retake',
 };
 
+/** Retake applicants must upload a result slip for staff verification. */
+export const ADMISSION_RESULT_SLIP_BUCKET = 'admission-documents';
+export const ADMISSION_RESULT_SLIP_MAX_BYTES = 4 * 1024 * 1024;
+export const ADMISSION_RESULT_SLIP_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+] as const;
+export type AdmissionResultSlipType = (typeof ADMISSION_RESULT_SLIP_TYPES)[number];
+
+export const ADMISSION_RETAKE_REVIEW_STATUSES = [
+  'not_required',
+  'pending',
+  'approved',
+  'declined',
+] as const;
+export type AdmissionRetakeReviewStatus = (typeof ADMISSION_RETAKE_REVIEW_STATUSES)[number];
+
+export const ADMISSION_RETAKE_REVIEW_LABELS: Record<AdmissionRetakeReviewStatus, string> = {
+  not_required: 'Not required',
+  pending: 'Awaiting review',
+  approved: 'Approved',
+  declined: 'Declined',
+};
+
 export const ADMISSION_STATUS_LABELS: Record<AdmissionStatus, string> = {
   submitted: 'Application received',
   payment_pending: 'Awaiting payment confirmation',
@@ -110,6 +136,15 @@ export interface AdmissionApplication {
   payment_status: AdmissionPaymentStatus;
   /** First-time student or retaking a unit. Retakes never pay an admission fee. */
   applicant_type?: AdmissionApplicantType | null;
+  /** Result slip uploaded by retake applicants (private storage object path). */
+  retake_result_slip_path?: string | null;
+  retake_result_slip_name?: string | null;
+  retake_result_slip_type?: string | null;
+  retake_result_slip_size?: number | null;
+  /** Retake applications stay pending until staff approve or decline the slip. */
+  retake_review_status?: AdmissionRetakeReviewStatus | null;
+  retake_reviewed_by?: string | null;
+  retake_reviewed_at?: string | null;
   admission_fee: number;
   paid_at: string | null;
   mpesa_receipt_number: string | null;
@@ -188,4 +223,24 @@ export interface PendingAdmissionPayment {
     status: AdmissionStatus;
     program: { name: string; code: string } | null;
   } | null;
+}
+
+/** Resolve the retake review state, including legacy rows created pre-migration. */
+export function resolveRetakeReviewStatus(
+  application: Pick<AdmissionApplication, 'applicant_type' | 'retake_review_status' | 'status'>
+): AdmissionRetakeReviewStatus {
+  if (application.applicant_type !== 'retake') return 'not_required';
+  const status = application.retake_review_status;
+  if (status === 'pending' || status === 'approved' || status === 'declined') return status;
+  return application.status === 'admitted' ? 'approved' : 'pending';
+}
+
+export function isRetakeAwaitingReview(
+  application: Pick<AdmissionApplication, 'applicant_type' | 'retake_review_status' | 'status'>
+): boolean {
+  return (
+    application.applicant_type === 'retake' &&
+    application.status !== 'admitted' &&
+    resolveRetakeReviewStatus(application) === 'pending'
+  );
 }

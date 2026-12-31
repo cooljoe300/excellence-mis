@@ -7,7 +7,10 @@ import { Search, Eye, Loader2, Trash2 } from 'lucide-react';
 import {
   ADMISSION_APPLICANT_TYPE_LABELS,
   ADMISSION_PAYMENT_LABELS,
+  ADMISSION_RETAKE_REVIEW_LABELS,
   ADMISSION_STATUS_LABELS,
+  isRetakeAwaitingReview,
+  resolveRetakeReviewStatus,
   type AdmissionApplication,
 } from '@/lib/admissions-constants';
 import { deleteAdmissionApplication } from '@/app/actions/admissions';
@@ -17,6 +20,7 @@ import { formatCurrency, formatDate, cn } from '@/lib/utils';
 const statusOptions: { value: string; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'submitted', label: 'Submitted' },
+  { value: 'retake_review', label: 'Retake review' },
   { value: 'payment_pending', label: 'Payment pending' },
   { value: 'paid', label: 'Paid' },
   { value: 'admitted', label: 'Admitted' },
@@ -83,9 +87,10 @@ export function AdminAdmissionsTable({
   }
 
   const counts = useMemo(() => {
-    const map: Record<string, number> = { all: activeApplications.length };
+    const map: Record<string, number> = { all: activeApplications.length, retake_review: 0 };
     activeApplications.forEach((application) => {
       map[application.status] = (map[application.status] ?? 0) + 1;
+      if (isRetakeAwaitingReview(application)) map.retake_review += 1;
     });
     return map;
   }, [activeApplications]);
@@ -93,7 +98,12 @@ export function AdminAdmissionsTable({
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
     return activeApplications.filter((application) => {
-      const matchesStatus = status === 'all' || application.status === status;
+      const matchesStatus =
+        status === 'all'
+          ? true
+          : status === 'retake_review'
+            ? isRetakeAwaitingReview(application)
+            : application.status === status;
       const name = `${application.first_name} ${application.last_name ?? ''}`.toLowerCase();
       const matchesQuery =
         !term ||
@@ -224,6 +234,22 @@ export function AdminAdmissionsTable({
                   >
                     {ADMISSION_STATUS_LABELS[application.status]}
                   </span>
+                  {application.applicant_type === 'retake' && (
+                    <p className="mt-1">
+                      <span
+                        className={cn(
+                          'inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold',
+                          resolveRetakeReviewStatus(application) === 'declined'
+                            ? 'bg-red-50 text-red-700'
+                            : resolveRetakeReviewStatus(application) === 'approved'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-amber-50 text-amber-800'
+                        )}
+                      >
+                        Retake: {ADMISSION_RETAKE_REVIEW_LABELS[resolveRetakeReviewStatus(application)]}
+                      </span>
+                    </p>
+                  )}
                   {application.admission_number && (
                     <p className="mt-1 font-mono text-[11px] text-slate-500">
                       {application.admission_number}

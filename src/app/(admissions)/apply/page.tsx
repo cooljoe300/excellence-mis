@@ -32,9 +32,9 @@ export default async function ApplyPage({
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Admissions</p>
           <h1 className="mt-3 text-3xl font-bold sm:text-4xl">Apply online</h1>
           <p className="mt-3 max-w-2xl text-slate-200">
-            Complete the form below. Applying is free — your admission letter is issued
-            automatically and you can create your student account right after submitting. Tuition
-            is billed per semester for the units you register in.
+            Complete the form below. Applying is free — first-time applicants receive their
+            admission letter instantly and can create a student account right after submitting.
+            Retake applicants upload their result slip for admissions review before admission.
           </p>
         </div>
       </section>

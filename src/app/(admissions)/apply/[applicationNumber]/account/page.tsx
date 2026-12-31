@@ -7,6 +7,7 @@ import {
   getAdmissionFeeSummary,
   getAdmissionStudent,
   getApplicationByNumber,
+  resolveRetakeReviewStatus,
   verifyApplicationToken,
 } from '@/lib/admissions';
 import { formatCurrency } from '@/lib/utils';
@@ -41,15 +42,22 @@ export default async function ApplicantAccountPage({
   const statusHref = `/apply/${encodeURIComponent(application.application_number)}?t=${encodeURIComponent(token)}`;
 
   if (application.status !== 'admitted' || !application.student_id) {
+    const retakePending =
+      application.applicant_type === 'retake' &&
+      application.status !== 'rejected' &&
+      resolveRetakeReviewStatus(application) !== 'approved';
     return (
       <section className="mx-auto max-w-xl px-4 py-20 text-center sm:px-6">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-amber-600">
           <Clock className="h-7 w-7" />
         </div>
-        <h1 className="mt-6 text-2xl font-bold text-slate-900">Account setup not open yet</h1>
+        <h1 className="mt-6 text-2xl font-bold text-slate-900">
+          {retakePending ? 'Account setup awaits retake approval' : 'Account setup not open yet'}
+        </h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-600">
-          Your student account can be created as soon as your application is admitted. Check your
-          application status for the latest update.
+          {retakePending
+            ? 'Your retake application is still awaiting admissions review of your result slip. You can create your student account once the retake is approved.'
+            : 'Your student account can be created as soon as your application is admitted. Check your application status for the latest update.'}
         </p>
         <Link
           href={statusHref}

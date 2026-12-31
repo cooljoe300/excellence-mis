@@ -7,6 +7,8 @@ import { getCurriculaForProgramIds } from '@/lib/curriculum';
 import type { Intake, Program, Student } from '@/lib/types';
 import {
   ADMISSION_FEE,
+  ADMISSION_RESULT_SLIP_BUCKET,
+  resolveRetakeReviewStatus,
   type AdmissionApplication,
   type AdmissionPayment,
   type AdmissionSelectedUnit,
@@ -229,6 +231,25 @@ export async function getApplicationPayments(applicationId: string) {
     return (data ?? []) as AdmissionPayment[];
   } catch {
     return [];
+  }
+}
+
+/**
+ * Generate a short-lived signed URL for a retake result slip in the private
+ * admission-documents bucket. Only call this after verifying the caller is
+ * staff; the URL is not stored in the database.
+ */
+export async function getRetakeResultSlipSignedUrl(path: string | null | undefined) {
+  if (!path) return null;
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin.storage
+      .from(ADMISSION_RESULT_SLIP_BUCKET)
+      .createSignedUrl(path, 60 * 15);
+    if (error) return null;
+    return data?.signedUrl ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -714,7 +735,10 @@ async function billAdmissionUnits(
   );
 }
 
-export async function finalizeAdmission(applicationId: string) {
+export async function finalizeAdmission(
+  applicationId: string,
+  options?: { allowRetakeApproval?: boolean; reviewedBy?: string | null }
+) {
   const admin = createAdminClient();
 
   const { data: fresh } = await admin
@@ -731,6 +755,26 @@ export async function finalizeAdmission(applicationId: string) {
       admissionNumber: application.admission_number,
       alreadyFinalized: true,
     };
+  }
+
+  const isRetake = application.applicant_type === 'retake';
+  const retakeReviewStatus = resolveRetakeReviewStatus(application);
+  const approvingRetake = isRetake && options?.allowRetakeApproval === true;
+
+  // Retake applications must never be auto-admitted. They stay pending until
+  // staff verify the uploaded result slip and explicitly approve them.
+  if (isRetake && retakeReviewStatus !== 'approved') {
+    if (!approvingRetake) {
+      return {
+        error:
+          'This retake application is awaiting admissions review of the result slip. It will be admitted once approved.',
+      };
+    }
+    if (!application.retake_result_slip_path) {
+      return {
+        error: 'This retake application has no result slip attached, so it cannot be approved.',
+      };
+    }
   }
 
   // If this applicant already has a student record, link it instead of
@@ -801,6 +845,7 @@ export async function finalizeAdmission(applicationId: string) {
 
   // Claim the application atomically. If another callback finalised it first,
   // discard the duplicate student row and return the winner.
+  const now = new Date().toISOString();
   const { data: linked } = await admin
     .from('admission_applications')
     .update({
@@ -808,8 +853,18 @@ export async function finalizeAdmission(applicationId: string) {
       admission_number: admissionNumber,
       status: 'admitted',
       paid_at: application.paid_at ?? null,
-      letter_issued_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      letter_issued_at: now,
+      updated_at: now,
+      ...(isRetake
+        ? {
+            retake_review_status: 'approved',
+            retake_reviewed_at: application.retake_reviewed_at ?? now,
+            ...(options?.reviewedBy ? { retake_reviewed_by: options.reviewedBy } : {}),
+          }
+        : {}),
+      ...(options?.reviewedBy
+        ? { reviewed_by: options.reviewedBy, reviewed_at: now }
+        : {}),
     })
     .eq('id', applicationId)
     .is('student_id', null)
@@ -859,6 +914,15 @@ export async function ensureAdmissionFinalized(application: AdmissionApplication
   if (application.status === 'admitted') {
     // Already marked admitted but the student record link is missing; repair it.
   } else if (!['submitted', 'payment_pending', 'paid'].includes(application.status)) {
+    return application;
+  }
+
+  // A retake application only becomes an admission after staff have verified
+  // the uploaded result slip and approved it.
+  if (
+    application.applicant_type === 'retake' &&
+    resolveRetakeReviewStatus(application) !== 'approved'
+  ) {
     return application;
   }
 
