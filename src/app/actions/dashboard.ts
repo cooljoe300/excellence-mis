@@ -29,8 +29,8 @@ export interface EnhancedDashboardStats extends DashboardStats {
 }
 
 /**
- * Registered students only — applicants waiting to clear fees are not yet in
- * the register. Falls back if migration 064 has not been applied so the
+ * Registered students only — applicants with no unit-fee payment recorded yet
+ * are not in the register. Falls back if migration 064 has not been applied so the
  * dashboard keeps rendering.
  */
 async function countRegisteredStudents(

@@ -253,7 +253,7 @@ export default async function AdmissionStatusPage({
                     {feeSummary.balance > 0.01
                       ? `${feeSummary.unitCount} unit${
                           feeSummary.unitCount === 1 ? '' : 's'
-                        } billed${feeSummary.termName ? ` for ${feeSummary.termName}` : ''}. Your place is reserved, but the student register and class access open only when this balance is cleared. ${
+                        } billed${feeSummary.termName ? ` for ${feeSummary.termName}` : ''}. Your place is reserved: as soon as you make any payment toward this invoice, you are added to the student register and class access opens. The remaining balance stays on your fee statement. ${
                           hasAccount
                             ? 'Sign in to your student account to pay by M-Pesa.'
                             : 'Create your student account above to pay by M-Pesa.'

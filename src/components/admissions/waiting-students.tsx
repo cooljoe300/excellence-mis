@@ -10,8 +10,8 @@ function applicantName(student: WaitingAdmissionStudent) {
 
 function statusText(student: WaitingAdmissionStudent) {
   if (student.billed <= 0) return 'Invoice not raised';
-  if (student.balance > 0.01) return 'Fees outstanding';
-  return 'Cleared — converting';
+  if (student.paid > 0.01) return 'Payment recorded — moving to Student List';
+  return 'No payment recorded yet';
 }
 
 export function WaitingStudents({ students }: { students: WaitingAdmissionStudent[] }) {
@@ -28,7 +28,8 @@ export function WaitingStudents({ students }: { students: WaitingAdmissionStuden
             </h2>
             <p className="mt-0.5 text-sm text-slate-600">
               Not in the Student List yet. Offer letters are issued and they move into the
-              Student List automatically once the invoice below is cleared.
+              Student List automatically as soon as any payment is recorded toward the invoice
+              below; the remaining balance stays on the invoice.
             </p>
           </div>
         </div>

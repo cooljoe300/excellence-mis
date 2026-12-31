@@ -119,7 +119,7 @@ export default async function AdmissionLetterDownloadPage({
         <p className="mt-1 text-sm text-slate-600">
           {application.applicant_type === 'retake'
             ? 'No admission fee applies. Create a student account with the email on your application to register your retake units and pay the retake fee from the student portal.'
-            : 'Your place is reserved. Create a student account with the email on your application to view the invoice and pay by M-Pesa; the account becomes a registered student once the fees are cleared.'}
+            : 'Your place is reserved. Create a student account with the email on your application to view the invoice and pay by M-Pesa; you become a registered student as soon as any payment is recorded toward the invoice.'}
         </p>
         <Link
           href={

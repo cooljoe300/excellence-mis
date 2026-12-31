@@ -146,8 +146,8 @@ export async function getStudents(search?: string) {
   const { data: students, error: studentsError } = await query;
   if (studentsError) throw new Error(studentsError.message);
 
-  // Admitted applicants stay out of the register until their fees are
-  // cleared; they are listed under Admissions → "waiting for fees".
+  // Admitted applicants stay out of the register until any unit-fee payment
+  // is recorded; they are listed under Admissions → "waiting for fees".
   const registered = (students ?? []).filter((student) => !student.provisional);
   if (registered.length === 0) return [];
 

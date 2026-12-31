@@ -795,8 +795,8 @@ export function StudentFeesClient({
   const [payMode, setPayMode] = useState<'online' | 'manual' | 'stk'>('online');
   const admissionNumber = getAdmissionNumber(student);
   const onlineVisible = ENABLE_PESAPAL && (paymentSettings.pesapalEnabled || pesapalConfigured);
-  // Provisional students (admitted, fees not yet cleared) pay through the
-  // portal; withdrawn and suspended accounts remain blocked.
+  // Provisional students (admitted, no unit-fee payment recorded yet) pay
+  // through the portal; withdrawn and suspended accounts remain blocked.
   const paymentsBlocked =
     isRestrictedStudentStatus(student.status) && !student.provisional;
 
@@ -1000,7 +1000,8 @@ export function StudentFeesClient({
         </div>
         <p className="mt-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-3 py-2 text-center text-xs text-slate-600">
           <Info className="mr-1 inline h-3.5 w-3.5 align-text-bottom text-slate-400" />
-          Partial payments are OK — your invoice stays open until the balance is cleared.
+          Partial payments are OK — any payment recorded moves you into the Student List
+          automatically, and the remaining balance stays on your invoice.
         </p>
       </section>
 

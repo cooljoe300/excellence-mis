@@ -182,7 +182,7 @@ export interface AdmissionPayment {
 
 /**
  * An applicant who has an offer letter and a provisional student record but
- * is held outside the student register until the billed unit fees are cleared.
+ * is held outside the student register until any unit-fee payment is recorded.
  */
 export interface WaitingAdmissionStudent {
   studentId: string;

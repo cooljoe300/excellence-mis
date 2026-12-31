@@ -511,7 +511,7 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
     <div>
       <PageHeader
         title="Student List"
-        description="Registered students only. Applicants and admitted applicants still waiting to clear fees are managed under Admissions and appear here automatically once they qualify."
+        description="Registered students only. Applicants and admitted applicants with no unit-fee payment recorded yet are managed under Admissions and appear here automatically once any payment is made."
         action={
           <>
             <Link href="/dashboard/admissions">
@@ -609,8 +609,8 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
         <div className="rounded-xl border border-dashed border-slate-200 bg-white py-16 text-center">
           <p className="font-medium text-slate-700">No registered students found.</p>
           <p className="mt-1 text-sm text-slate-500">
-            Applicants and admitted applicants waiting for fees are under Admissions, not the
-            Student List.
+            Applicants and admitted applicants with no unit-fee payment recorded yet are under
+            Admissions, not the Student List.
           </p>
           <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-sm">
             <Link href="/dashboard/admissions" className="text-blue-700 hover:underline">

@@ -889,7 +889,7 @@ export async function getPendingAdmissionPayments() {
 /**
  * Applicants who have paid the admission fee and received an offer letter but
  * are not yet students. They stay here, outside the student register, until
- * the invoice raised from their selected units is cleared.
+ * any payment is recorded against the invoice raised for their selected units.
  */
 export async function getWaitingAdmissionStudents() {
   const guard = await requireStaff();

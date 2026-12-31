@@ -67,7 +67,7 @@ export default async function AdmissionsAdminPage() {
     <div>
       <PageHeader
         title="Admissions"
-        description={`Applications still in the admissions pipeline — they are not in the Student List yet. Online applications come from the public admissions website. First-time applicants pay the one-time KSh ${ADMISSION_FEE.toLocaleString('en-KE')} admission fee and receive an admission letter; they remain here, marked “Admitted — waiting for fees”, until their unit fees are cleared. Only then do they move into the Student List automatically. Retake applications pay no admission fee and wait in the retake review queue until staff verify the uploaded result slip and approve or decline them.`}
+        description={`Applications still in the admissions pipeline — they are not in the Student List yet. Online applications come from the public admissions website. First-time applicants pay the one-time KSh ${ADMISSION_FEE.toLocaleString('en-KE')} admission fee and receive an admission letter; they remain here, marked “Admitted — waiting for fees”, until any payment is recorded toward their unit invoice. Once any amount is paid, they move into the Student List automatically and the remaining balance stays on their fee invoice. Retake applications pay no admission fee and wait in the retake review queue until staff verify the uploaded result slip and approve or decline them.`}
       />
 
       {error && (

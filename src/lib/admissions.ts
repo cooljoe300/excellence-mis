@@ -1001,12 +1001,12 @@ export async function finalizeAdmission(
         study_mode: application.study_mode || 'Online',
         enrollment_date: new Date().toISOString().split('T')[0],
         // Paying the admission fee does not make an applicant a full student.
-        // They stay provisional until the billed fees are cleared (migration
-        // 064 activates them automatically once the balance reaches zero).
+        // They stay provisional only until any payment is recorded toward the
+        // billed unit fees (migration 087 activates them automatically).
         status: 'inactive',
         provisional: true,
         registration_source: 'self_registered',
-        notes: `Admitted from online application ${application.application_number}. Student activated once the unit fees are cleared.`,
+        notes: `Admitted from online application ${application.application_number}. Student activated once any unit fee payment is recorded.`,
         lms_sync_status: 'not_synced',
         student_number: '',
         admission_number: '',

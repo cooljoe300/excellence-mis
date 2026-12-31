@@ -369,7 +369,8 @@ export default async function AdmissionDetailPage({
                 </p>
               )}
               <p className="mt-2 text-emerald-800">
-                Provisional student — activated automatically once the billed unit fees are cleared.
+                Provisional student — activated and added to the Student List automatically as
+                soon as any payment is recorded toward the billed unit invoice.
               </p>
             </div>
           )}

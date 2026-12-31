@@ -143,7 +143,8 @@ export default async function ApplicantAccountPage({
             {application.applicant_type === 'retake'
               ? 'pay the retake fee for the units you register in by M-Pesa from the student portal.'
               : 'pay your first-semester unit fees by M-Pesa from the student portal.'}{' '}
-            Your place converts to a registered student as soon as the invoice is cleared.
+            Your place converts to a registered student as soon as any payment is recorded toward
+            the invoice; the remaining balance stays on your fee statement.
           </p>
 
           <div className="mt-6">
