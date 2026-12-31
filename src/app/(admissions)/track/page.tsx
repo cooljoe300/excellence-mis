@@ -9,9 +9,9 @@ export const metadata = {
 export default async function TrackPage({
   searchParams,
 }: {
-  searchParams: Promise<{ application?: string }>;
+  searchParams: Promise<{ email?: string; phone?: string }>;
 }) {
-  const { application } = await searchParams;
+  const { email, phone } = await searchParams;
 
   return (
     <section className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:py-16">
@@ -22,8 +22,8 @@ export default async function TrackPage({
           </p>
           <h1 className="mt-2 text-3xl font-bold text-slate-900">Track my application</h1>
           <p className="mt-3 text-slate-600">
-            Enter your application number and the email or phone number you used to apply. For your
-            security we verify both before showing your status.
+            Enter the email address and phone number you used to apply. For your security
+            we verify both before showing your status.
           </p>
 
           <ul className="mt-8 space-y-4 text-sm text-slate-600">
@@ -54,7 +54,7 @@ export default async function TrackPage({
             Your application details are never shown without verification.
           </p>
           <div className="mt-6">
-            <TrackForm initialApplicationNumber={application} />
+            <TrackForm initialEmail={email} initialPhone={phone} />
           </div>
         </div>
       </div>

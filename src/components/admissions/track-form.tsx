@@ -6,10 +6,16 @@ import { useRouter } from 'next/navigation';
 import { AlertCircle, Loader2, Search } from 'lucide-react';
 import { trackAdmission } from '@/app/actions/admissions';
 
-export function TrackForm({ initialApplicationNumber }: { initialApplicationNumber?: string }) {
+export function TrackForm({
+  initialEmail,
+  initialPhone,
+}: {
+  initialEmail?: string;
+  initialPhone?: string;
+}) {
   const router = useRouter();
-  const [applicationNumber, setApplicationNumber] = useState(initialApplicationNumber ?? '');
-  const [contact, setContact] = useState('');
+  const [email, setEmail] = useState(initialEmail ?? '');
+  const [phone, setPhone] = useState(initialPhone ?? '');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -19,7 +25,7 @@ export function TrackForm({ initialApplicationNumber }: { initialApplicationNumb
     setLoading(true);
 
     try {
-      const result = await trackAdmission(applicationNumber, contact);
+      const result = await trackAdmission(email, phone);
       if ('error' in result && result.error) {
         setError(result.error);
       } else if ('token' in result && result.token) {
@@ -46,28 +52,32 @@ export function TrackForm({ initialApplicationNumber }: { initialApplicationNumb
       )}
 
       <div className="space-y-1.5">
-        <label htmlFor="application-number" className="block text-sm font-medium text-slate-700">
-          Application number
+        <label htmlFor="track-email" className="block text-sm font-medium text-slate-700">
+          Email address used to apply
         </label>
         <input
-          id="application-number"
-          value={applicationNumber}
-          onChange={(event) => setApplicationNumber(event.target.value.toUpperCase())}
-          placeholder="e.g. EOC26-AB3K9Z"
-          className="w-full rounded-lg border border-slate-200 px-3 py-2.5 font-mono text-sm uppercase focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          id="track-email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder="you@example.com"
+          className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
           required
         />
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="application-contact" className="block text-sm font-medium text-slate-700">
-          Email or phone used to apply
+        <label htmlFor="track-phone" className="block text-sm font-medium text-slate-700">
+          Phone number used to apply
         </label>
         <input
-          id="application-contact"
-          value={contact}
-          onChange={(event) => setContact(event.target.value)}
-          placeholder="you@example.com or 0712 345 678"
+          id="track-phone"
+          type="tel"
+          autoComplete="tel"
+          value={phone}
+          onChange={(event) => setPhone(event.target.value)}
+          placeholder="0712 345 678"
           className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
           required
         />

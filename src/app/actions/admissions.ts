@@ -684,32 +684,58 @@ export async function claimManualPayment(
   };
 }
 
-export async function trackAdmission(applicationNumber: string, contact: string) {
-  const number = applicationNumber.trim().toUpperCase();
-  const value = contact.trim();
-  if (!number || !value) {
-    return { error: 'Enter your application number and the email or phone you applied with.' };
+export async function trackAdmission(email: string, phone: string) {
+  const emailValue = email.trim();
+  const phoneValue = phone.trim();
+  if (!emailValue || !phoneValue) {
+    return { error: 'Enter the email address and phone number you used to apply.' };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)) {
+    return { error: 'Enter a valid email address.' };
+  }
+  const normalizedInputPhone = normalizePhoneForMatch(phoneValue);
+  if (normalizedInputPhone.replace(/\D/g, '').length < 9) {
+    return { error: 'Enter a valid phone number, e.g. 0712 345 678.' };
   }
 
-  const application = await getApplicationByNumber(number);
-  if (!application) {
-    return { error: 'No application matches that number. Check it and try again.' };
-  }
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from('admission_applications')
+      .select('id, application_number, email, phone, created_at')
+      .ilike('email', emailValue)
+      .order('created_at', { ascending: false })
+      .limit(20);
 
-  const emailMatch = application.email.toLowerCase() === value.toLowerCase();
-  const phoneMatch =
-    normalizePhoneForMatch(application.phone) === normalizePhoneForMatch(value);
+    if (error) {
+      return { error: 'We could not check your application right now. Please try again.' };
+    }
 
-  if (!emailMatch && !phoneMatch) {
+    const match = ((data ?? []) as Array<{
+      id: string;
+      application_number: string;
+      email: string;
+      phone: string | null;
+    }>).find(
+      (application) =>
+        application.email.toLowerCase() === emailValue.toLowerCase() &&
+        Boolean(application.phone) &&
+        normalizePhoneForMatch(application.phone as string) === normalizedInputPhone
+    );
+
+    if (!match) {
+      return {
+        error: 'No application matches that email address and phone number. Check the details and try again.',
+      };
+    }
+
     return {
-      error: 'The application number and contact details do not match our records.',
+      applicationNumber: match.application_number,
+      token: createApplicationToken(match.id),
     };
+  } catch {
+    return { error: 'We could not check your application right now. Please try again.' };
   }
-
-  return {
-    applicationNumber: application.application_number,
-    token: createApplicationToken(application.id),
-  };
 }
 
 /* ------------------------------------------------------------------ */

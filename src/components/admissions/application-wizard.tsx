@@ -385,7 +385,7 @@ export function ApplicationWizard({
                   <>
                     {' '}
                     <Link
-                      href={`/track?application=${encodeURIComponent(existingApplicationNumber)}`}
+                      href={`/track?email=${encodeURIComponent(form.email)}&phone=${encodeURIComponent(form.phone)}`}
                       className="font-semibold underline"
                     >
                       Track it now
