@@ -218,11 +218,20 @@ export interface RetakeBillableEnrollment {
   name: string;
 }
 
+function isRetakeInvoiceDescription(description: string | null | undefined): boolean {
+  return typeof description === 'string' && description.toLowerCase().includes('retake fees');
+}
+
 /**
  * Bill retake units at the configured per-unit retake fee. Retakes share the
- * student's term invoice when one already exists (the database allows only one
- * pending/partial invoice per student and term) and otherwise get their own
- * "Unit retake fees" invoice.
+ * student's active pending/partial term invoice when one exists (the database
+ * allows only one pending/partial invoice per student and term). If the retake
+ * invoice has already been settled, adding another unit creates a fresh pending
+ * invoice instead of changing the settled receipt.
+ *
+ * Units billed by an approved retake application have no enrollment_id yet.
+ * When those units are registered they are linked to their existing billed
+ * items instead of being charged twice.
  */
 export async function createRetakeFeeInvoice(
   supabase: SupabaseClient,
@@ -239,55 +248,105 @@ export async function createRetakeFeeInvoice(
   const unitFee = Number(feePerUnit);
   if (!Number.isFinite(unitFee) || unitFee <= 0) return null;
 
-  // Never bill the same enrollment twice.
-  const { data: billedItems, error: billedError } = await supabase
-    .from('fee_payment_items')
-    .select('enrollment_id')
-    .in(
-      'enrollment_id',
-      enrollments.map((e) => e.enrollmentId)
-    );
+  const { data: termInvoices, error: invoicesError } = await supabase
+    .from('fee_payments')
+    .select('id, description, discount_amount, status, amount_paid, created_at')
+    .eq('student_id', studentId)
+    .eq('term_id', termId)
+    .order('created_at', { ascending: true });
 
-  if (billedError) return { error: billedError.message };
+  if (invoicesError) return { error: invoicesError.message };
 
-  const alreadyBilled = new Set(
-    (billedItems ?? [])
-      .map((item) => item.enrollment_id as string | null)
+  const invoices = (termInvoices ?? []) as Array<{
+    id: string;
+    description: string | null;
+    discount_amount: number | null;
+    status: string;
+    amount_paid: number | null;
+  }>;
+  const invoiceIds = invoices.map((invoice) => invoice.id);
+
+  const existingItems = invoiceIds.length
+    ? (
+        await supabase
+          .from('fee_payment_items')
+          .select('id, fee_payment_id, enrollment_id, course_id, amount')
+          .in('fee_payment_id', invoiceIds)
+      )
+    : { data: [], error: null };
+
+  if (existingItems.error) return { error: existingItems.error.message };
+
+  const items = (existingItems.data ?? []) as Array<{
+    id: string;
+    fee_payment_id: string;
+    enrollment_id: string | null;
+    course_id: string | null;
+    amount: number | null;
+  }>;
+  const invoiceById = new Map(invoices.map((invoice) => [invoice.id, invoice]));
+
+  const billedEnrollmentIds = new Set(
+    items
+      .map((item) => item.enrollment_id)
       .filter((id): id is string => Boolean(id))
   );
 
-  const unbilled = enrollments.filter((e) => !alreadyBilled.has(e.enrollmentId));
+  // Retake application invoices are raised per course before the student
+  // registers the units, so they have no enrollment_id yet. Match those items
+  // by course so registration links them rather than billing again.
+  const billedRetakeItemsByCourse = new Map<string, (typeof items)[number]>();
+  for (const item of items) {
+    const invoice = invoiceById.get(item.fee_payment_id);
+    if (!isRetakeInvoiceDescription(invoice?.description)) continue;
+    if (!item.course_id) continue;
+    if (!billedRetakeItemsByCourse.has(item.course_id)) {
+      billedRetakeItemsByCourse.set(item.course_id, item);
+    }
+  }
+
+  const unbilled: RetakeBillableEnrollment[] = [];
+
+  for (const enrollment of enrollments) {
+    if (billedEnrollmentIds.has(enrollment.enrollmentId)) continue;
+
+    const existingRetakeItem = billedRetakeItemsByCourse.get(enrollment.courseId);
+    if (existingRetakeItem) {
+      billedEnrollmentIds.add(enrollment.enrollmentId);
+      if (!existingRetakeItem.enrollment_id) {
+        const { error: linkError } = await supabase
+          .from('fee_payment_items')
+          .update({ enrollment_id: enrollment.enrollmentId })
+          .eq('id', existingRetakeItem.id);
+        if (linkError) return { error: linkError.message };
+        existingRetakeItem.enrollment_id = enrollment.enrollmentId;
+      }
+      continue;
+    }
+
+    unbilled.push(enrollment);
+  }
+
   if (unbilled.length === 0) return null;
 
   const chargedAmount = Math.round(unbilled.length * unitFee * 100) / 100;
   const courseLabels = unbilled.map((e) => `${e.code} — ${e.name}`).join(', ');
   const descriptionPrefix = 'Unit retake fees';
 
-  const { data: existingInvoices, error: existingError } = await supabase
-    .from('fee_payments')
-    .select('id, description, discount_amount')
-    .eq('student_id', studentId)
-    .eq('term_id', termId)
-    .order('created_at', { ascending: true })
-    .limit(1);
-
-  if (existingError) return { error: existingError.message };
-  const existingFeePayment = existingInvoices?.[0] ?? null;
+  // Only reuse an unsettled invoice. Never mutate a paid/waived invoice when
+  // the student adds another retake unit later.
+  const existingFeePayment =
+    invoices.find((invoice) => invoice.status === 'pending' || invoice.status === 'partial') ??
+    null;
 
   let feePaymentId: string;
 
   if (existingFeePayment) {
-    feePaymentId = existingFeePayment.id as string;
+    feePaymentId = existingFeePayment.id;
 
-    const { data: existingItems } = await supabase
-      .from('fee_payment_items')
-      .select('amount')
-      .eq('fee_payment_id', feePaymentId);
-
-    const existingItemsTotal = (existingItems ?? []).reduce(
-      (sum, item) => sum + Number(item.amount ?? 0),
-      0
-    );
+    const existingItemsTotal = items
+      .filter((item) => item.fee_payment_id === feePaymentId)
+      .reduce((sum, item) => sum + Number(item.amount ?? 0), 0);
     const discount = Number(existingFeePayment.discount_amount ?? 0);
     const finalAmount = Math.max(existingItemsTotal + chargedAmount - discount, 0);
 

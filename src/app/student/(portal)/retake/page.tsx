@@ -14,7 +14,7 @@ export default async function StudentRetakePage() {
     <div>
       <PageHeader
         title="Retake Units"
-        description="Register to retake units you previously failed or did not sit for"
+        description="Register retake units you previously failed or did not sit for, or add another retake unit to your current registration"
       />
       {data.error && (
         <div className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">

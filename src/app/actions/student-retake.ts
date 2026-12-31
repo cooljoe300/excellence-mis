@@ -8,6 +8,10 @@ import { getCurrentAcademicTermId } from '@/app/actions/enrollments';
 import { findAndLinkStudentByVerifiedEmail } from '@/lib/student-email-link';
 import { logAudit } from '@/lib/audit-logger';
 import {
+  getCurriculumUnitOptions,
+  resolveStudentCurriculum,
+} from '@/lib/curriculum';
+import {
   createRetakeFeeInvoice,
   type RetakeBillableEnrollment,
 } from '@/lib/enrollment-fees';
@@ -26,6 +30,8 @@ export interface RetakeUnitOption {
   lastScore: number | null;
   lastStatus: string;
   lastTermName: string | null;
+  /** Where this retake option comes from. */
+  source?: 'attempt' | 'approved_application' | 'programme';
 }
 
 export interface CurrentRetakeUnit {
@@ -55,6 +61,7 @@ interface PortalStudent {
   status: string;
   program_id: string | null;
   profile_id: string | null;
+  provisional?: boolean | null;
 }
 
 function parseRelation<T>(value: unknown): T | null {
@@ -68,7 +75,7 @@ async function resolvePortalStudent(
   user: { id: string; email?: string | null; email_confirmed_at?: string | null; confirmed_at?: string | null }
 ): Promise<{ student: PortalStudent | null; error: string | null }> {
   const select =
-    'id, first_name, last_name, status, program_id, profile_id';
+    'id, first_name, last_name, status, program_id, profile_id, provisional';
 
   const { data: byProfile, error: profileError } = await supabase
     .from('students')
@@ -96,6 +103,228 @@ async function readRetakeFee(
   return normalizeRetakeFee(data?.value) ?? DEFAULT_RETAKE_FEE_PER_UNIT;
 }
 
+interface ApprovedRetakeApplication {
+  id: string;
+  application_number: string | null;
+  selected_units: unknown;
+  program_id: string | null;
+  curriculum_id: string | null;
+}
+
+interface SelectedUnitSnapshot {
+  id: string;
+  semester: number | null;
+}
+
+function extractSelectedUnitSnapshots(value: unknown): SelectedUnitSnapshot[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const units: SelectedUnitSnapshot[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue;
+    const id = (entry as { id?: unknown }).id;
+    if (typeof id !== 'string' || !id.trim() || seen.has(id)) continue;
+    const rawSemester = (entry as { semester?: unknown }).semester;
+    const semester = Number(rawSemester);
+    seen.add(id);
+    units.push({
+      id,
+      semester: Number.isFinite(semester) && semester > 0 ? semester : null,
+    });
+  }
+  return units;
+}
+
+/**
+ * Find the student's latest approved retake application. Students admitted
+ * through a retake application can add further retake units from their portal
+ * account without submitting a new application.
+ */
+async function loadApprovedRetakeApplication(
+  admin: ReturnType<typeof createAdminClient>,
+  studentId: string
+): Promise<ApprovedRetakeApplication | null> {
+  const baseSelect = 'id, application_number, selected_units, program_id, curriculum_id';
+
+  const primary = await admin
+    .from('admission_applications')
+    .select(`${baseSelect}, retake_review_status`)
+    .eq('student_id', studentId)
+    .eq('applicant_type', 'retake')
+    .eq('status', 'admitted')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  let data: Record<string, unknown> | null = null;
+  if (!primary.error) {
+    data = (primary.data as Record<string, unknown> | null) ?? null;
+  } else {
+    // Support databases where migration 083 has not been applied yet.
+    const fallback = await admin
+      .from('admission_applications')
+      .select(baseSelect)
+      .eq('student_id', studentId)
+      .eq('applicant_type', 'retake')
+      .eq('status', 'admitted')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (fallback.error) return null;
+    data = (fallback.data as Record<string, unknown> | null) ?? null;
+  }
+
+  if (!data) return null;
+
+  const reviewStatus =
+    typeof data.retake_review_status === 'string' ? data.retake_review_status : null;
+  if (reviewStatus && reviewStatus !== 'approved') return null;
+
+  return {
+    id: String(data.id),
+    application_number:
+      typeof data.application_number === 'string' ? data.application_number : null,
+    selected_units: data.selected_units ?? null,
+    program_id: typeof data.program_id === 'string' ? data.program_id : null,
+    curriculum_id: typeof data.curriculum_id === 'string' ? data.curriculum_id : null,
+  };
+}
+
+function isRetakeFeeInvoice(description: unknown): boolean {
+  return (
+    typeof description === 'string' &&
+    description.toLowerCase().includes('retake fees')
+  );
+}
+
+/**
+ * Retake units from an approved application are billed immediately, before
+ * the student has an enrollment row. When the student opens the retake page
+ * (or registers another unit) make sure those billed units exist as current
+ * retake enrollments and link their existing fee items, so they are not
+ * charged twice and show up under "Retakes registered this term".
+ */
+async function syncApprovedRetakeApplicationUnits(
+  admin: ReturnType<typeof createAdminClient>,
+  studentId: string,
+  termId: string,
+  application: ApprovedRetakeApplication | null
+): Promise<void> {
+  if (!application) return;
+  const courseIds = extractSelectedUnitSnapshots(application.selected_units).map(
+    (unit) => unit.id
+  );
+  if (courseIds.length === 0) return;
+
+  try {
+    const { data: invoices } = await admin
+      .from('fee_payments')
+      .select('id, description')
+      .eq('student_id', studentId)
+      .eq('term_id', termId);
+
+    const retakeInvoiceIds = (invoices ?? [])
+      .filter((invoice) => isRetakeFeeInvoice(invoice.description))
+      .map((invoice) => invoice.id as string);
+    if (retakeInvoiceIds.length === 0) return;
+
+    const { data: items } = await admin
+      .from('fee_payment_items')
+      .select('id, course_id, enrollment_id')
+      .in('fee_payment_id', retakeInvoiceIds)
+      .in('course_id', courseIds);
+    if (!items || items.length === 0) return;
+
+    const { data: termEnrollments } = await admin
+      .from('enrollments')
+      .select('id, course_id, status, is_retake')
+      .eq('student_id', studentId)
+      .eq('term_id', termId)
+      .in('course_id', courseIds);
+
+    const enrollmentByCourse = new Map<
+      string,
+      { id: string; course_id: string; status: string; is_retake?: boolean | null }
+    >();
+    for (const row of (termEnrollments ?? []) as Array<{
+      id: string;
+      course_id: string;
+      status: string;
+      is_retake?: boolean | null;
+    }>) {
+      const existing = enrollmentByCourse.get(row.course_id);
+      if (!existing || (existing.status === 'deregistered' && row.status !== 'deregistered')) {
+        enrollmentByCourse.set(row.course_id, row);
+      }
+    }
+
+    for (const item of items) {
+      const courseId = typeof item.course_id === 'string' ? item.course_id : null;
+      if (!courseId) continue;
+      const enrollment = enrollmentByCourse.get(courseId);
+      let enrollmentId: string | null = enrollment?.id ?? null;
+
+      if (enrollment && (enrollment.status === 'active' || enrollment.status === 'pending')) {
+        if (!enrollment.is_retake) {
+          const { error } = await admin
+            .from('enrollments')
+            .update({ is_retake: true })
+            .eq('id', enrollment.id);
+          if (error) continue;
+          enrollment.is_retake = true;
+        }
+      } else if (enrollment && enrollment.status === 'deregistered') {
+        const { data: reactivated, error } = await admin
+          .from('enrollments')
+          .update({
+            status: 'active',
+            is_retake: true,
+            grade: null,
+            score: null,
+            completed_at: null,
+            deregistered_at: null,
+            deregistered_by: null,
+            deregistration_reason: null,
+          })
+          .eq('id', enrollment.id)
+          .select('id')
+          .maybeSingle();
+        if (error || !reactivated) continue;
+        enrollmentId = reactivated.id as string;
+      } else {
+        const { data: inserted, error } = await admin
+          .from('enrollments')
+          .insert({
+            student_id: studentId,
+            term_id: termId,
+            course_id: courseId,
+            status: 'active',
+            is_retake: true,
+          })
+          .select('id')
+          .maybeSingle();
+        if (error || !inserted) continue;
+        enrollmentId = inserted.id as string;
+        enrollmentByCourse.set(courseId, {
+          id: enrollmentId,
+          course_id: courseId,
+          status: 'active',
+          is_retake: true,
+        });
+      }
+
+      if (enrollmentId && !item.enrollment_id) {
+        await admin
+          .from('fee_payment_items')
+          .update({ enrollment_id: enrollmentId })
+          .eq('id', item.id as string);
+      }
+    }
+  } catch {
+    // Best-effort repair; the page still renders and registration can retry.
+  }
+}
+
 interface HistoryRow {
   id: string;
   course_id: string;
@@ -119,7 +348,8 @@ interface RetakeOverview {
 async function loadRetakeOverview(
   admin: ReturnType<typeof createAdminClient>,
   studentId: string,
-  termId: string
+  termId: string,
+  approvedApplication: ApprovedRetakeApplication | null
 ): Promise<RetakeOverview> {
   const [termResult, historyResult] = await Promise.all([
     admin.from('academic_terms').select('id, name').eq('id', termId).maybeSingle(),
@@ -202,7 +432,94 @@ async function loadRetakeOverview(
       lastScore: row.score === null || row.score === undefined ? null : Number(row.score),
       lastStatus: row.status,
       lastTermName: term?.name ?? null,
+      source: 'attempt',
     });
+  }
+
+  // A student admitted through an approved retake application may add further
+  // retake units in their account. Their application units are eligible even
+  // when no previous enrollment records exist, and other units in the same
+  // curriculum semester can be added without submitting another application.
+  if (approvedApplication) {
+    const snapshots = extractSelectedUnitSnapshots(approvedApplication.selected_units);
+    const snapshotIds = snapshots.map((unit) => unit.id);
+    const existingIds = new Set(eligibleUnits.map((unit) => unit.id));
+
+    if (snapshotIds.length > 0) {
+      const { data: appCourses } = await admin
+        .from('courses')
+        .select('id, code, name, credits')
+        .in('id', snapshotIds);
+      const courseById = new Map(
+        (appCourses ?? []).map((course) => [
+          course.id as string,
+          course as { id: string; code: string; name: string; credits?: number | null },
+        ])
+      );
+
+      for (const id of snapshotIds) {
+        if (currentCourseIds.has(id) || existingIds.has(id)) continue;
+        const course = courseById.get(id);
+        if (!course) continue;
+        eligibleUnits.push({
+          id,
+          code: String(course.code),
+          name: String(course.name),
+          credits: Number(course.credits ?? 0),
+          lastGrade: null,
+          lastScore: null,
+          lastStatus: 'approved',
+          lastTermName: null,
+          source: 'approved_application',
+        });
+        existingIds.add(id);
+      }
+    }
+
+    try {
+      const context = await resolveStudentCurriculum(admin, studentId);
+      const curriculum = context?.curriculum;
+      if (curriculum && curriculum.semesters.length > 0) {
+        const snapshotSemesters = Array.from(
+          new Set(
+            snapshots
+              .map((unit) => unit.semester)
+              .filter((semester): semester is number => semester !== null)
+          )
+        ).filter((semester) => curriculum.semesters.includes(semester));
+        const studentSemester = Number(context?.student.current_semester ?? 0);
+        const fallbackSemester = curriculum.semesters.includes(studentSemester)
+          ? studentSemester
+          : curriculum.semesters[0];
+        const semesters =
+          snapshotSemesters.length > 0 ? snapshotSemesters : [fallbackSemester];
+
+        for (const semester of semesters) {
+          const programmeUnits = await getCurriculumUnitOptions(
+            admin,
+            curriculum.id,
+            semester
+          );
+          for (const unit of programmeUnits) {
+            if (currentCourseIds.has(unit.id) || existingIds.has(unit.id)) continue;
+            eligibleUnits.push({
+              id: unit.id,
+              code: unit.code,
+              name: unit.name,
+              credits: Number(unit.credits ?? 0),
+              lastGrade: null,
+              lastScore: null,
+              lastStatus: 'approved',
+              lastTermName: null,
+              source: 'programme',
+            });
+            existingIds.add(unit.id);
+          }
+        }
+      }
+    } catch {
+      // Programme units are optional; eligible application/attempt units still load.
+    }
   }
 
   eligibleUnits.sort((a, b) => a.code.localeCompare(b.code));
@@ -248,7 +565,17 @@ export async function getMyRetakeData(): Promise<StudentRetakeData> {
     };
   }
 
-  const overview = await loadRetakeOverview(admin, resolved.student.id, termId);
+  const approvedApplication = await loadApprovedRetakeApplication(admin, resolved.student.id);
+  if (approvedApplication) {
+    await syncApprovedRetakeApplicationUnits(admin, resolved.student.id, termId, approvedApplication);
+  }
+
+  const overview = await loadRetakeOverview(
+    admin,
+    resolved.student.id,
+    termId,
+    approvedApplication
+  );
   if (overview.error) {
     return {
       needsRegistration: false,
@@ -284,12 +611,20 @@ export async function registerRetakeUnits(courseIds: string[]) {
   if (!resolved.student) return { error: 'Complete your student registration first.' };
 
   const student = resolved.student;
-  if (student.status !== 'active') {
-    return { error: 'Your account is not active. Contact the college administration.' };
-  }
 
   const termId = await getCurrentAcademicTermId();
   if (!termId) return { error: 'No current academic term is set. Please contact the college.' };
+
+  const admin = createAdminClient();
+  const approvedApplication = await loadApprovedRetakeApplication(admin, student.id);
+  const isProvisionalRetakeAccount =
+    approvedApplication !== null &&
+    student.provisional === true &&
+    student.status === 'inactive';
+
+  if (student.status !== 'active' && !isProvisionalRetakeAccount) {
+    return { error: 'Your account is not active. Contact the college administration.' };
+  }
 
   const normalized = Array.from(
     new Set((courseIds ?? []).filter(Boolean).map(String))
@@ -298,10 +633,13 @@ export async function registerRetakeUnits(courseIds: string[]) {
     return { error: 'Select at least one unit to retake.' };
   }
 
-  const admin = createAdminClient();
   const feePerUnit = await readRetakeFee(admin);
 
-  const overview = await loadRetakeOverview(admin, student.id, termId);
+  if (approvedApplication) {
+    await syncApprovedRetakeApplicationUnits(admin, student.id, termId, approvedApplication);
+  }
+
+  const overview = await loadRetakeOverview(admin, student.id, termId, approvedApplication);
   if (overview.error) return { error: overview.error };
 
   const eligibleMap = new Map(overview.eligibleUnits.map((unit) => [unit.id, unit]));
@@ -309,7 +647,7 @@ export async function registerRetakeUnits(courseIds: string[]) {
   if (invalid.length > 0) {
     return {
       error:
-        'One or more selected units are not eligible for retake. Only previously attempted units that are not already on your current registration can be retaken.',
+        'One or more selected units are not eligible for retake. Select a previously attempted unit, an approved retake application unit, or a programme unit available under your approved retake application.',
     };
   }
 

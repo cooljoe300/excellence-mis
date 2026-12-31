@@ -13,6 +13,12 @@ import {
 import { CheckCircle2, Repeat } from 'lucide-react';
 
 function formatLastAttempt(unit: RetakeUnitOption): string {
+  if (unit.source === 'approved_application') {
+    return 'From your approved retake application';
+  }
+  if (unit.source === 'programme') {
+    return 'Programme unit available under your approved retake application';
+  }
   const term = unit.lastTermName ? ` in ${unit.lastTermName}` : '';
   const status =
     unit.lastStatus === 'completed'
@@ -24,6 +30,9 @@ function formatLastAttempt(unit: RetakeUnitOption): string {
 }
 
 function formatLastResult(unit: RetakeUnitOption): string {
+  if (unit.source === 'approved_application' || unit.source === 'programme') {
+    return 'Approved for retake';
+  }
   const parts: string[] = [];
   if (unit.lastGrade) parts.push(`Grade ${unit.lastGrade}`);
   if (unit.lastScore !== null) parts.push(`${unit.lastScore}%`);
@@ -199,7 +208,7 @@ export function StudentRetakeUnits({
           ) : eligibleUnits.length === 0 ? (
             <p className="text-sm text-slate-600">
               You have no units available to retake. Units appear here when you have a previous
-              attempt from an earlier term that is not already on your current registration.
+              attempt from an earlier term, or when your retake application has been approved.
             </p>
           ) : (
             <div className="space-y-2">
