@@ -126,11 +126,9 @@ export function LoginForm() {
           <Link href="/login" className="font-medium text-primary hover:underline">
             Sign in
           </Link>
-          {' · '}
-          Student?{' '}
-          <Link href="/student/signup" className="font-medium text-primary hover:underline">
-            Register here
-          </Link>
+          <span className="mt-1 block text-xs">
+            Student registration is closed. Contact administration for portal access.
+          </span>
         </p>
       </div>
     </div>
