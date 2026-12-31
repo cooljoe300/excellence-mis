@@ -11,10 +11,8 @@ import {
   getCurriculumUnitOptions,
   resolveStudentCurriculum,
 } from '@/lib/curriculum';
-import {
-  createRetakeFeeInvoice,
-  type RetakeBillableEnrollment,
-} from '@/lib/enrollment-fees';
+import { buildRetakeResultSlipPath, readValidatedResultSlip } from '@/lib/admission-documents';
+import { ADMISSION_RESULT_SLIP_BUCKET } from '@/lib/admissions-constants';
 import {
   DEFAULT_RETAKE_FEE_PER_UNIT,
   RETAKE_FEE_KEY,
@@ -42,6 +40,18 @@ export interface CurrentRetakeUnit {
   status: string;
 }
 
+export interface StudentRetakeRequest {
+  id: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  feePerUnit: number;
+  status: 'pending' | 'approved' | 'declined';
+  reviewNotes: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
 export type StudentRetakeData =
   | { needsRegistration: true }
   | {
@@ -51,6 +61,7 @@ export type StudentRetakeData =
       feePerUnit: number;
       eligibleUnits: RetakeUnitOption[];
       currentRetakes: CurrentRetakeUnit[];
+      requests: StudentRetakeRequest[];
       error: string | null;
     };
 
@@ -528,6 +539,43 @@ async function loadRetakeOverview(
   return { error: null, termName, eligibleUnits, currentRetakes };
 }
 
+async function loadStudentRetakeRequests(
+  admin: ReturnType<typeof createAdminClient>,
+  studentId: string,
+  termId: string
+): Promise<StudentRetakeRequest[]> {
+  try {
+    const { data, error } = await admin
+      .from('student_retake_requests')
+      .select(
+        'id, course_id, course_code, course_name, fee_per_unit, status, review_notes, created_at, reviewed_at'
+      )
+      .eq('student_id', studentId)
+      .eq('term_id', termId)
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (error || !data) return [];
+
+    return (data as Array<Record<string, unknown>>).map((row) => ({
+      id: String(row.id),
+      courseId: String(row.course_id),
+      courseCode: String(row.course_code ?? ''),
+      courseName: String(row.course_name ?? ''),
+      feePerUnit: Number(row.fee_per_unit ?? 0),
+      status:
+        row.status === 'approved' || row.status === 'declined'
+          ? (row.status as 'approved' | 'declined')
+          : 'pending',
+      reviewNotes: typeof row.review_notes === 'string' ? row.review_notes : null,
+      createdAt: String(row.created_at ?? ''),
+      reviewedAt: typeof row.reviewed_at === 'string' ? row.reviewed_at : null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function getMyRetakeData(): Promise<StudentRetakeData> {
   const supabase = await createClient();
   const {
@@ -544,6 +592,7 @@ export async function getMyRetakeData(): Promise<StudentRetakeData> {
       feePerUnit: DEFAULT_RETAKE_FEE_PER_UNIT,
       eligibleUnits: [],
       currentRetakes: [],
+      requests: [],
       error: resolved.error,
     };
   }
@@ -561,6 +610,7 @@ export async function getMyRetakeData(): Promise<StudentRetakeData> {
       feePerUnit,
       eligibleUnits: [],
       currentRetakes: [],
+      requests: [],
       error: 'No current academic term is set. Please contact the college.',
     };
   }
@@ -584,22 +634,29 @@ export async function getMyRetakeData(): Promise<StudentRetakeData> {
       feePerUnit,
       eligibleUnits: [],
       currentRetakes: [],
+      requests: [],
       error: overview.error,
     };
   }
+
+  const requests = await loadStudentRetakeRequests(admin, resolved.student.id, termId);
+  const pendingCourseIds = new Set(
+    requests.filter((request) => request.status === 'pending').map((request) => request.courseId)
+  );
 
   return {
     needsRegistration: false,
     termId,
     termName: overview.termName,
     feePerUnit,
-    eligibleUnits: overview.eligibleUnits,
+    eligibleUnits: overview.eligibleUnits.filter((unit) => !pendingCourseIds.has(unit.id)),
     currentRetakes: overview.currentRetakes,
+    requests,
     error: null,
   };
 }
 
-export async function registerRetakeUnits(courseIds: string[]) {
+export async function registerRetakeUnits(courseIds: string[], resultSlip?: File | null) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -670,137 +727,117 @@ export async function registerRetakeUnits(courseIds: string[]) {
     return { error: 'You are already registered to retake the selected units.' };
   }
 
-  // A unit deregistered earlier in this term can be reactivated as a retake.
-  const { data: deregisteredRows, error: deregisteredError } = await admin
-    .from('enrollments')
-    .select('id, course_id')
+  // A unit can only have one pending result-slip review at a time.
+  const { data: pendingRows, error: pendingError } = await admin
+    .from('student_retake_requests')
+    .select('course_id')
     .eq('student_id', student.id)
     .eq('term_id', termId)
-    .in('course_id', toAdd)
-    .eq('status', 'deregistered');
+    .eq('status', 'pending')
+    .in('course_id', toAdd);
 
-  if (deregisteredError) return { error: deregisteredError.message };
-
-  const deregisteredByCourse = new Map(
-    (deregisteredRows ?? []).map((row) => [row.course_id as string, row.id as string])
-  );
-
-  if (deregisteredByCourse.size > 0) {
-    const { error: reactivateError } = await admin
-      .from('enrollments')
-      .update({
-        status: 'active',
-        is_retake: true,
-        grade: null,
-        score: null,
-        completed_at: null,
-        deregistered_at: null,
-        deregistered_by: null,
-        deregistration_reason: null,
-      })
-      .in('id', Array.from(deregisteredByCourse.values()));
-
-    if (reactivateError) return { error: reactivateError.message };
-  }
-
-  const trulyNew = toAdd.filter((id) => !deregisteredByCourse.has(id));
-  if (trulyNew.length > 0) {
-    const { error: insertError } = await admin.from('enrollments').insert(
-      trulyNew.map((courseId) => ({
-        student_id: student.id,
-        term_id: termId,
-        course_id: courseId,
-        status: 'active',
-        is_retake: true,
-      }))
-    );
-
-    if (insertError) {
-      if (insertError.code === '23505') {
-        return { error: 'You are already registered for one or more of these units.' };
-      }
-      return { error: insertError.message };
-    }
-  }
-
-  // Load the saved retake enrollments so each billing item references its row.
-  const { data: savedRows, error: savedError } = await admin
-    .from('enrollments')
-    .select('id, course_id, status, course:courses(code, name)')
-    .eq('student_id', student.id)
-    .eq('term_id', termId)
-    .in('course_id', toAdd)
-    .in('status', ['active', 'pending'])
-    .eq('is_retake', true);
-
-  if (savedError) return { error: savedError.message };
-
-  const billable: RetakeBillableEnrollment[] = [];
-  for (const row of savedRows ?? []) {
-    const courseId = row.course_id as string;
-    const option = eligibleMap.get(courseId);
-    const course = parseRelation<{ code: string; name: string }>(row.course);
-    const code = course?.code ?? option?.code;
-    const name = course?.name ?? option?.name;
-    if (!code || !name) continue;
-
-    billable.push({
-      enrollmentId: row.id as string,
-      courseId,
-      code,
-      name,
-    });
-  }
-
-  let feePaymentId: string | null = null;
-  let newUnitsFee = 0;
-
-  if (billable.length > 0 && feePerUnit > 0) {
-    const invoiceResult = await createRetakeFeeInvoice(admin, {
-      studentId: student.id,
-      termId,
-      feePerUnit,
-      enrollments: billable,
-    });
-
-    if (invoiceResult && 'error' in invoiceResult) {
+  if (pendingError) {
+    if (pendingError.code === '42P01' || pendingError.code === '42703') {
       return {
-        error: `Your retake units were registered, but the fee invoice could not be created: ${invoiceResult.error}. Please contact the college administration.`,
+        error:
+          'Retake result slip review is not set up yet. Ask the administrator to run migration 084 in Supabase.',
       };
     }
-    if (invoiceResult && 'feePaymentId' in invoiceResult) {
-      feePaymentId = invoiceResult.feePaymentId;
-      newUnitsFee = invoiceResult.chargedAmount;
+    return { error: pendingError.message };
+  }
+
+  if ((pendingRows ?? []).length > 0) {
+    return {
+      error: 'One or more selected units already have a result slip awaiting staff review.',
+    };
+  }
+
+  // Every added retake unit needs a result slip, even when the student already
+  // has an approved retake application. Verify the file bytes server-side and
+  // store it privately before creating the review request.
+  const slip = await readValidatedResultSlip(resultSlip as File);
+  if ('error' in slip) return { error: slip.error };
+
+  const slipPath = buildRetakeResultSlipPath(slip.type);
+  const { error: uploadError } = await admin.storage
+    .from(ADMISSION_RESULT_SLIP_BUCKET)
+    .upload(slipPath, slip.bytes, { contentType: slip.type, upsert: false });
+
+  if (uploadError) {
+    if (uploadError.message.toLowerCase().includes('bucket')) {
+      return {
+        error:
+          'Retake result slip uploads are not set up yet. Ask the administrator to run migration 083 in Supabase.',
+      };
     }
+    return { error: `Could not upload your result slip: ${uploadError.message}` };
+  }
+
+  const requestRows = toAdd.map((courseId) => {
+    const option = eligibleMap.get(courseId)!;
+    return {
+      student_id: student.id,
+      term_id: termId,
+      course_id: courseId,
+      course_code: option.code,
+      course_name: option.name,
+      fee_per_unit: feePerUnit,
+      result_slip_path: slipPath,
+      result_slip_name: slip.name,
+      result_slip_type: slip.type,
+      result_slip_size: slip.size,
+      status: 'pending',
+    };
+  });
+
+  const { error: requestError } = await admin
+    .from('student_retake_requests')
+    .insert(requestRows);
+
+  if (requestError) {
+    try {
+      await admin.storage.from(ADMISSION_RESULT_SLIP_BUCKET).remove([slipPath]);
+    } catch {
+      // Best effort: never mask the original submission error.
+    }
+
+    if (requestError.code === '42P01' || requestError.code === '42703') {
+      return {
+        error:
+          'Retake result slip review is not set up yet. Ask the administrator to run migration 084 in Supabase.',
+      };
+    }
+    if (requestError.code === '23505') {
+      return {
+        error: 'One or more selected units already have a result slip awaiting staff review.',
+      };
+    }
+    return { error: requestError.message };
   }
 
   revalidatePath('/student');
   revalidatePath('/student/retake');
-  revalidatePath('/student/fees');
-  revalidatePath('/student/enroll');
-  revalidatePath('/student/exam-results');
+  revalidatePath('/dashboard/admissions');
 
   after(() => {
-    revalidatePath('/dashboard/enrollments');
-    revalidatePath('/dashboard/fees');
-    revalidatePath(`/dashboard/students/${student.id}`);
+    revalidatePath('/student/fees');
+    revalidatePath('/dashboard/students/' + student.id);
   });
 
   for (const courseId of toAdd) {
-    const option = eligibleMap.get(courseId);
-    if (!option) continue;
+    const option = eligibleMap.get(courseId)!;
     await logAudit({
       action: 'create',
       module: 'enrollments',
-      entityType: 'enrollment',
+      entityType: 'retake_request',
       entityId: student.id,
       entityName: `${student.first_name} ${student.last_name}`,
-      details: `Student registered unit retake: ${option.code} - ${option.name} (KES ${feePerUnit} per unit)`,
+      details: `Student submitted retake unit result slip for review: ${option.code} - ${option.name} (KES ${feePerUnit} per unit)`,
       newValue: {
         course: option.code,
         name: option.name,
-        is_retake: true,
         fee_per_unit: feePerUnit,
+        status: 'pending',
       },
       actorType: 'STUDENT',
     });
@@ -808,10 +845,11 @@ export async function registerRetakeUnits(courseIds: string[]) {
 
   return {
     success: true,
+    pendingReview: true,
     addedCount: toAdd.length,
     feePerUnit,
-    newUnitsFee,
-    feePaymentId,
+    newUnitsFee: 0,
+    feePaymentId: null as string | null,
     units: toAdd.map((id) => {
       const option = eligibleMap.get(id)!;
       return { code: option.code, name: option.name, fee: feePerUnit };

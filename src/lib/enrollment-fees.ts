@@ -133,19 +133,27 @@ export async function createFeeInvoiceForEnrollments(
 
   const courseLabels = enrollments.map((e) => `${e.code} — ${e.name}`).join(', ');
 
-  // A student can end up with more than one invoice for a term (for example a
-  // duplicate raised before migration 066). Take the oldest one instead of
-  // letting maybeSingle() fail and creating yet another invoice.
+  // Reuse only an unsettled invoice for the term. A retake student adding a
+  // first-time unit may already have a settled retake invoice; never mutate a
+  // paid/waived receipt — create a fresh pending invoice instead.
   const { data: existingInvoices, error: existingError } = await supabase
     .from('fee_payments')
     .select('id, amount, amount_paid, status, description, discount_amount')
     .eq('student_id', studentId)
     .eq('term_id', termId)
-    .order('created_at', { ascending: true })
-    .limit(1);
+    .order('created_at', { ascending: true });
 
   if (existingError) return { error: existingError.message };
-  const existingFeePayment = existingInvoices?.[0] ?? null;
+  const existingFeePayment =
+    ((existingInvoices ?? []) as Array<{
+      id: string;
+      amount: number | null;
+      amount_paid: number | null;
+      status: string;
+      description: string | null;
+      discount_amount: number | null;
+    }>).find((invoice) => invoice.status === 'pending' || invoice.status === 'partial') ??
+    null;
 
   let feePaymentId: string;
   let finalAmount: number;

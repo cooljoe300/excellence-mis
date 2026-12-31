@@ -16,7 +16,7 @@ export interface ResultSlipFileLike {
 /** Basic validation shared by the wizard and the server action. */
 export function validateRetakeResultSlip(file: ResultSlipFileLike | null | undefined): string | null {
   if (!file || typeof file.arrayBuffer !== 'function') {
-    return 'Upload your result slip to continue with a retake application.';
+    return 'Upload your result slip to continue with a retake.';
   }
   if (!ALLOWED_TYPES.has(file.type ?? '')) {
     return 'Result slip must be a JPG, PNG, WebP image or a PDF file.';

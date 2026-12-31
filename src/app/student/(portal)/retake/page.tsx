@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getMyRetakeData } from '@/app/actions/student-retake';
 import { StudentRetakeUnits } from '@/components/students/student-retake-units';
@@ -21,9 +22,16 @@ export default async function StudentRetakePage() {
           {data.error}
         </div>
       )}
+      <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+        Retake students can also register a new unit for the first time at the normal unit fee.{' '}
+        <Link href="/student/enroll" className="font-semibold underline hover:text-blue-700">
+          Register another unit as first-time
+        </Link>
+      </div>
       <StudentRetakeUnits
         eligibleUnits={data.eligibleUnits}
         currentRetakes={data.currentRetakes}
+        requests={data.requests}
         feePerUnit={data.feePerUnit}
         termName={data.termName}
         termMissing={!data.termId}

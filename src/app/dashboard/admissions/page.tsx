@@ -3,12 +3,14 @@ import { Banknote, CheckCircle2, Clock, FileText } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { AdminAdmissionsTable } from '@/components/admissions/admin-admissions-table';
 import { PendingPaymentsQueue } from '@/components/admissions/pending-payments-queue';
+import { StudentRetakeRequests } from '@/components/admissions/student-retake-requests';
 import { WaitingStudents } from '@/components/admissions/waiting-students';
 import {
   getAdmissionApplications,
   getPendingAdmissionPayments,
   getWaitingAdmissionStudents,
 } from '@/app/actions/admissions';
+import { getStudentRetakeRequests } from '@/app/actions/student-retake-review';
 import { getCurrentUserRole } from '@/lib/auth';
 import { isCoopPaymentsConfigured } from '@/lib/coop-payments';
 
@@ -20,10 +22,11 @@ export default async function AdmissionsAdminPage() {
     redirect('/dashboard');
   }
 
-  const [{ applications, error }, pendingPayments, waiting] = await Promise.all([
+  const [{ applications, error }, pendingPayments, waiting, retakeRequests] = await Promise.all([
     getAdmissionApplications(),
     getPendingAdmissionPayments(),
     getWaitingAdmissionStudents(),
+    getStudentRetakeRequests(),
   ]);
 
   const total = applications.length;
@@ -71,6 +74,11 @@ export default async function AdmissionsAdminPage() {
           {error}
         </div>
       )}
+
+      <StudentRetakeRequests
+        requests={retakeRequests.requests}
+        error={retakeRequests.error}
+      />
 
       {pendingPayments.error ? (
         <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
