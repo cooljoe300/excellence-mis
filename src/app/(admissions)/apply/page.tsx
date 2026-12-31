@@ -32,9 +32,10 @@ export default async function ApplyPage({
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Admissions</p>
           <h1 className="mt-3 text-3xl font-bold sm:text-4xl">Apply online</h1>
           <p className="mt-3 max-w-2xl text-slate-200">
-            Complete the form below. Applying is free — first-time applicants receive their
-            admission letter instantly and can create a student account right after submitting.
-            Retake applicants upload their result slip for admissions review before admission.
+            Complete the form below. First-time applicants pay a one-time KSh 500 admission fee
+            and receive their admission letter and student account access once payment is
+            confirmed. Retake applicants pay no admission fee and upload their result slip for
+            admissions review before admission.
           </p>
         </div>
       </section>

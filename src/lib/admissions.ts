@@ -809,6 +809,18 @@ export async function finalizeAdmission(
     }
   }
 
+  // First-time applicants pay the admission fee before the admission letter is
+  // issued. Legacy applications recorded with no fee (admission_fee = 0) stay
+  // grandfathered and finalise without a payment.
+  const admissionFee = Number(application.admission_fee ?? ADMISSION_FEE);
+  const requiresAdmissionPayment = !isRetake && admissionFee > 0;
+  if (requiresAdmissionPayment && application.payment_status !== 'paid') {
+    return {
+      error:
+        'The admission fee has not been confirmed yet. The admission letter is issued once the payment is verified.',
+    };
+  }
+
   // If this applicant already has a student record, link it instead of
   // creating a duplicate. Emails are matched case-insensitively and trimmed,
   // and one email maps to a single student record.
@@ -884,16 +896,19 @@ export async function finalizeAdmission(
       student_id: studentId,
       admission_number: admissionNumber,
       status: 'admitted',
-      paid_at: application.paid_at ?? null,
       letter_issued_at: now,
       updated_at: now,
       ...(isRetake
         ? {
+            paid_at: application.paid_at ?? null,
             retake_review_status: 'approved',
             retake_reviewed_at: application.retake_reviewed_at ?? now,
             ...(options?.reviewedBy ? { retake_reviewed_by: options.reviewedBy } : {}),
           }
-        : {}),
+        : {
+            payment_status: 'paid',
+            paid_at: application.paid_at ?? now,
+          }),
       ...(options?.reviewedBy
         ? { reviewed_by: options.reviewedBy, reviewed_at: now }
         : {}),
@@ -928,9 +943,10 @@ export async function finalizeAdmission(
 }
 
 /**
- * Admissions are free and issued instantly. Finalise any application that is
- * still waiting (for example one submitted before free admission was enabled)
- * so the applicant can download the admission letter and create an account.
+ * Finalise an admission when it is safe to do so: retake applications only
+ * after staff approve the result slip, and first-time applications only once
+ * the admission fee is confirmed. Legacy applications recorded with no fee are
+ * grandfathered so their admission letter and account setup still work.
  */
 export async function ensureAdmissionFinalized(application: AdmissionApplication) {
   if (application.status === 'admitted' && application.student_id) {
@@ -954,6 +970,16 @@ export async function ensureAdmissionFinalized(application: AdmissionApplication
   if (
     application.applicant_type === 'retake' &&
     resolveRetakeReviewStatus(application) !== 'approved'
+  ) {
+    return application;
+  }
+
+  // First-time applications with a payable admission fee wait for payment.
+  const admissionFee = Number(application.admission_fee ?? ADMISSION_FEE);
+  if (
+    application.applicant_type !== 'retake' &&
+    admissionFee > 0 &&
+    application.payment_status !== 'paid'
   ) {
     return application;
   }

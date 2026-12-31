@@ -118,7 +118,7 @@ export default async function AdmissionDetailPage({
             ) : application.applicant_type === 'retake' ? (
               'No admission fee charged for retakes'
             ) : (
-              'Free admission — no application fee charged'
+              'No admission fee recorded for this application'
             )}
           </p>
         </div>

@@ -218,7 +218,9 @@ export function AdminAdmissionsTable({
                     </>
                   ) : (
                     <>
-                      <p className="font-medium text-slate-900">Free</p>
+                      <p className="font-medium text-slate-900">
+                        {application.applicant_type === 'retake' ? 'None' : 'Free'}
+                      </p>
                       <span className="mt-1 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                         No admission fee
                       </span>

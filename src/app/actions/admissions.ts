@@ -3,10 +3,13 @@
 import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import { getMpesaStkMissingConfig, normalizeKenyanPhone } from '@/lib/mpesa';
+import { getMpesaStkMissingConfig, initiateStkPush, normalizeKenyanPhone } from '@/lib/mpesa';
 import { getPaymentSettings } from '@/app/actions/system-settings';
 import { getCurrentUserRole } from '@/lib/auth';
 import { logAudit } from '@/lib/audit-logger';
+import { notifyApprovers } from '@/lib/approval-notifications';
+import { isCoopPaymentsConfigured } from '@/lib/coop-payments';
+import { reconcileCoopPayments } from '@/lib/coop-reconciliation';
 import { normalizeEmail } from '@/lib/email';
 import { findProfileByEmail, findStudentsByEmail } from '@/lib/student-email';
 import {
@@ -14,6 +17,7 @@ import {
   readValidatedResultSlip,
 } from '@/lib/admission-documents';
 import {
+  ADMISSION_FEE,
   ADMISSION_RESULT_SLIP_BUCKET,
   createApplicationToken,
   finalizeAdmission,
@@ -238,9 +242,9 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
     status: 'submitted',
     payment_status: 'unpaid',
     applicant_type: applicantType,
-    // Applying and issuing the admission letter are free. Retake applications
-    // never carry an admission fee either.
-    admission_fee: 0,
+    // First-time applicants pay the one-time admission fee; retake applications
+    // never carry an admission fee.
+    admission_fee: isRetake ? 0 : ADMISSION_FEE,
   };
 
   // Retake applicants must upload a result slip. Verify the actual file bytes
@@ -371,13 +375,8 @@ export async function submitAdmissionApplication(input: AdmissionFormInput) {
     };
   }
 
-  // Free first-time admission: finalise immediately so the admission letter is
-  // issued and the applicant can set up a student account straight away.
-  const finalized = await finalizeAdmission(created.id);
-  if ('error' in finalized) {
-    console.error('Automatic admission finalisation failed:', finalized.error);
-  }
-
+  // First-time applicants pay the admission fee before the admission letter is
+  // issued. The admission is finalised by the payment verification flow.
   revalidatePath('/dashboard/admissions');
 
   return {
@@ -414,18 +413,130 @@ export async function getAdmissionPaymentAvailability() {
 export async function startAdmissionPayment(
   applicationNumber: string,
   token: string,
-  _phoneNumber: string
+  phoneNumber: string
 ) {
   const application = await applicationForToken(applicationNumber, token);
   if (!application) return { error: 'This application link is invalid or has expired.' };
-  if (application.status !== 'admitted') {
-    const finalized = await finalizeAdmission(application.id);
-    if ('error' in finalized) return { error: finalized.error };
+
+  const admissionFee = Number(application.admission_fee ?? ADMISSION_FEE);
+  if (application.applicant_type === 'retake' || admissionFee <= 0) {
+    return { error: 'No admission fee is required for this application.' };
   }
-  return {
-    alreadyPaid: true,
-    message: 'No admission fee is required. Your admission letter has already been issued.',
-  };
+  if (application.payment_status === 'paid' || application.status === 'admitted') {
+    return { alreadyPaid: true, message: 'The admission fee has already been paid.' };
+  }
+
+  const phone = normalizeKenyanPhone(phoneNumber);
+  if (!phone) return { error: 'Enter a valid Kenyan mobile number (e.g. 0712 345 678).' };
+
+  const availability = await getAdmissionPaymentAvailability();
+  if (!availability.stkEnabled) {
+    return {
+      error:
+        'M-Pesa STK push is not enabled. Pay via Paybill and submit the transaction code for verification.',
+    };
+  }
+  if (!availability.stkConfigured) {
+    return {
+      error: `M-Pesa is not fully configured (${availability.missingConfig.join(', ')}). Pay via Paybill and submit the transaction code instead.`,
+    };
+  }
+
+  const admin = createAdminClient();
+
+  // Do not fire a second prompt while a recent one is still awaiting input.
+  const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const { data: recentAttempt } = await admin
+    .from('admission_application_payments')
+    .select('id, created_at')
+    .eq('application_id', application.id)
+    .eq('method', 'stk')
+    .eq('status', 'pending')
+    .gte('created_at', twoMinutesAgo)
+    .limit(1)
+    .maybeSingle();
+
+  if (recentAttempt) {
+    return {
+      success: true,
+      requestId: recentAttempt.id,
+      message:
+        'A payment prompt was just sent. Check your phone and enter your M-Pesa PIN, or wait two minutes before retrying.',
+    };
+  }
+
+  const { data: attempt, error: insertError } = await admin
+    .from('admission_application_payments')
+    .insert({
+      application_id: application.id,
+      amount: admissionFee,
+      phone_number: phone,
+      method: 'stk',
+      status: 'pending',
+    })
+    .select('id')
+    .single();
+
+  if (insertError || !attempt) {
+    return { error: insertError?.message ?? 'Could not start the M-Pesa payment.' };
+  }
+
+  await admin
+    .from('admission_applications')
+    .update({
+      payment_status: 'pending',
+      status: application.status === 'submitted' ? 'payment_pending' : application.status,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', application.id);
+
+  const baseUrl =
+    process.env.ADMISSIONS_CALLBACK_URL?.trim() ||
+    (process.env.NEXT_PUBLIC_APP_URL
+      ? `${process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '')}/api/admissions/mpesa/callback`
+      : '');
+
+  try {
+    if (!baseUrl) {
+      throw new Error('The admissions payment callback URL is not configured.');
+    }
+
+    const stk = await initiateStkPush({
+      phoneNumber: phone,
+      amount: admissionFee,
+      accountReference: application.application_number,
+      transactionDesc: 'EOC admission',
+      callbackUrl: baseUrl,
+    });
+
+    await admin
+      .from('admission_application_payments')
+      .update({
+        checkout_request_id: stk.checkoutRequestId,
+        merchant_request_id: stk.merchantRequestId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', attempt.id);
+
+    return {
+      success: true,
+      requestId: attempt.id,
+      message: stk.responseDescription,
+    };
+  } catch (error) {
+    await admin
+      .from('admission_application_payments')
+      .update({
+        status: 'failed',
+        result_desc: error instanceof Error ? error.message : 'STK push failed.',
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', attempt.id);
+
+    return {
+      error: error instanceof Error ? error.message : 'M-Pesa could not send the payment prompt.',
+    };
+  }
 }
 
 export async function getAdmissionPaymentStatus(applicationNumber: string, token: string) {
@@ -450,17 +561,124 @@ export async function getAdmissionPaymentStatus(applicationNumber: string, token
 export async function claimManualPayment(
   applicationNumber: string,
   token: string,
-  _reference: string
+  reference: string
 ) {
   const application = await applicationForToken(applicationNumber, token);
   if (!application) return { error: 'This application link is invalid or has expired.' };
-  if (application.status !== 'admitted') {
-    const finalized = await finalizeAdmission(application.id);
-    if ('error' in finalized) return { error: finalized.error };
+
+  const admissionFee = Number(application.admission_fee ?? ADMISSION_FEE);
+  if (application.applicant_type === 'retake' || admissionFee <= 0) {
+    return { error: 'No admission fee is required for this application.' };
   }
+  if (application.payment_status === 'paid' || application.status === 'admitted') {
+    return { alreadyPaid: true, message: 'The admission fee has already been paid.' };
+  }
+
+  const claimed = reference.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6,20}$/.test(claimed)) {
+    return { error: 'Enter the M-Pesa transaction code (e.g. TFK4H7G2L9).' };
+  }
+
+  const admin = createAdminClient();
+
+  const { data: duplicate } = await admin
+    .from('admission_application_payments')
+    .select('id, application_id')
+    .eq('claimed_reference', claimed)
+    .maybeSingle();
+
+  if (duplicate) {
+    return { error: 'That transaction code has already been submitted. Please wait for verification.' };
+  }
+
+  const { data: pendingManual } = await admin
+    .from('admission_application_payments')
+    .select('id')
+    .eq('application_id', application.id)
+    .eq('method', 'manual')
+    .eq('status', 'pending')
+    .limit(1)
+    .maybeSingle();
+
+  if (pendingManual) {
+    return {
+      error:
+        'A transaction code for this application is already awaiting verification. Contact the admissions office if it has not been processed.',
+    };
+  }
+
+  const { error } = await admin.from('admission_application_payments').insert({
+    application_id: application.id,
+    amount: admissionFee,
+    phone_number: normalizePhoneForMatch(application.phone),
+    method: 'manual',
+    status: 'pending',
+    claimed_reference: claimed,
+  });
+
+  if (error) return { error: error.message };
+
+  await admin
+    .from('admission_applications')
+    .update({
+      payment_status: 'pending',
+      status: application.status === 'submitted' ? 'payment_pending' : application.status,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', application.id);
+
+  // Try to confirm the claimed code immediately from the Co-op Bank feed.
+  let autoApproved = false;
+  let autoAdmissionNumber: string | null = null;
+  let autoApprovalError: string | null = null;
+  if (isCoopPaymentsConfigured()) {
+    try {
+      const sync = await reconcileCoopPayments({ references: [claimed] });
+      if (sync.error) autoApprovalError = sync.error;
+      const match = sync.approvals.find(
+        (approval) =>
+          approval.kind === 'admission' &&
+          approval.reference.toUpperCase() === claimed
+      );
+      if (match) {
+        autoApproved = true;
+        autoAdmissionNumber = match.admissionNumber ?? null;
+      }
+    } catch (error) {
+      console.error('Automatic Co-op admission payment verification failed:', error);
+      autoApprovalError =
+        error instanceof Error ? error.message : 'Automatic verification failed.';
+    }
+  }
+
+  if (!autoApproved) {
+    // Alert the admissions team on WhatsApp, email and Telegram so the code is verified.
+    await notifyApprovers({
+      kind: 'admission_payment',
+      title: 'Admission payment awaiting verification',
+      summary: `${application.first_name} ${application.last_name} submitted an M-Pesa code for the admission fee.`,
+      details: [
+        { label: 'Applicant', value: `${application.first_name} ${application.last_name}` },
+        { label: 'Application No', value: application.application_number },
+        { label: 'Amount', value: `KES ${admissionFee.toLocaleString('en-KE')}` },
+        { label: 'M-Pesa code', value: claimed },
+        { label: 'Phone', value: application.phone },
+      ],
+      linkPath: '/dashboard/admissions',
+    });
+  } else {
+    revalidatePath('/dashboard/admissions');
+    revalidatePath(`/dashboard/admissions/${application.id}`);
+  }
+
   return {
-    alreadyPaid: true,
-    message: 'No admission fee is required. Your admission letter has already been issued.',
+    success: true,
+    autoApproved,
+    admissionNumber: autoAdmissionNumber,
+    autoApprovalError,
+    message: autoApproved
+      ? 'Payment verified from our bank feed. Your admission letter has been issued.'
+      : 'Transaction code received. It will be verified automatically from our bank feed and your admission letter issued.',
   };
 }
 

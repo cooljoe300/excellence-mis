@@ -19,8 +19,9 @@ export default async function ProgrammesPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Admissions</p>
           <h1 className="mt-3 text-3xl font-bold sm:text-4xl">Our programmes</h1>
           <p className="mt-3 max-w-2xl text-slate-200">
-            Choose a programme and apply online in minutes — applying is free and your admission
-            letter is issued instantly. All programmes are delivered fully online.
+            Choose a programme and apply online in minutes. First-time applicants pay a one-time
+            KSh 500 admission fee and receive their admission letter once payment is confirmed; retake
+            applicants pay no admission fee. All programmes are delivered fully online.
           </p>
         </div>
       </section>

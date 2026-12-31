@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Loader2, Upload, X } from 'lucide-react';
 import { submitAdmissionApplication, type AdmissionFormInput } from '@/app/actions/admissions';
 import {
+  ADMISSION_FEE,
   ADMISSION_RESULT_SLIP_MAX_BYTES,
   ADMISSION_RESULT_SLIP_TYPES,
   type AdmissionUnitOption,
@@ -300,7 +301,7 @@ export function ApplicationWizard({
           'requiresReview' in result && Boolean(result.requiresReview);
         router.push(
           `/apply/${encodeURIComponent(result.applicationNumber)}${
-            requiresReview ? '' : '/account'
+            requiresReview ? '' : '/pay'
           }?${query}`
         );
         return;
@@ -412,7 +413,7 @@ export function ApplicationWizard({
                   {
                     value: 'first_time' as const,
                     title: 'First time',
-                    description: 'I am applying to study this programme for the first time.',
+                    description: `I am applying to study this programme for the first time. A one-time ${formatCurrency(ADMISSION_FEE)} admission fee applies.`,
                   },
                   {
                     value: 'retake' as const,
@@ -831,7 +832,7 @@ export function ApplicationWizard({
               <p className="mt-1 text-sm text-slate-600">
                 {form.applicantType === 'retake'
                   ? 'Check your details. Your retake application and result slip will be reviewed by the admissions office before admission.'
-                  : 'Check your details. Applying is free — your admission letter is issued automatically, and you can create your student account on the next page.'}
+                  : `Check your details. First-time applicants pay a one-time ${formatCurrency(ADMISSION_FEE)} admission fee on the next step; your admission letter is issued as soon as payment is confirmed.`}
               </p>
             </div>
 
@@ -896,11 +897,14 @@ export function ApplicationWizard({
               </div>
             ) : (
               <div className="rounded-xl border border-accent/40 bg-accent-light p-4 text-sm text-slate-700">
-                <p className="font-semibold text-slate-900">Applying is free</p>
+                <p className="font-semibold text-slate-900">
+                  {formatCurrency(ADMISSION_FEE)} admission fee — payable after you submit
+                </p>
                 <p className="mt-1">
-                  No admission/application fee is charged and your admission letter is issued
-                  automatically. Tuition is billed per semester for the units you register in and is
-                  payable from your student account.
+                  First-time applicants pay a one-time, non-refundable{' '}
+                  {formatCurrency(ADMISSION_FEE)} admission/application fee. Your admission letter is
+                  issued once the payment is confirmed, and you can then create your student account.
+                  Tuition is separate and billed per semester for the units you register in.
                 </p>
               </div>
             )}

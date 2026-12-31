@@ -16,14 +16,16 @@ import {
   Wallet,
 } from 'lucide-react';
 import { ProgrammeCard } from '@/components/admissions/programme-card';
-import { getPublicIntakes, getPublicProgrammes } from '@/lib/admissions';
+import { ADMISSION_FEE, getPublicIntakes, getPublicProgrammes } from '@/lib/admissions';
+import { formatCurrency } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
+const ADMISSION_FEE_LABEL = formatCurrency(ADMISSION_FEE);
+
 export const metadata = {
   title: 'Admissions | VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED',
-  description:
-    'Apply online to VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED. Applying is free — browse flexible online programmes and receive your admission letter instantly.',
+  description: `Apply online to VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED. Browse flexible online programmes; first-time applicants pay a one-time ${ADMISSION_FEE_LABEL} admission fee and receive their admission letter once payment is confirmed.`,
 };
 
 const whyUs = [
@@ -44,8 +46,8 @@ const whyUs = [
   },
   {
     icon: ShieldCheck,
-    title: 'Free application, instant admission letter',
-    body: 'Apply at no cost and receive your admission letter immediately. There is no admission or application fee — you only pay tuition for the units you register in.',
+    title: `Clear ${ADMISSION_FEE_LABEL} admission fee, admission letter`,
+    body: `First-time applicants pay a one-time, non-refundable ${ADMISSION_FEE_LABEL} admission/application fee and receive their admission letter as soon as payment is confirmed. You then pay tuition only for the units you register in.`,
   },
 ];
 
@@ -53,12 +55,12 @@ const steps = [
   {
     icon: FileSearch,
     title: 'Complete your application',
-    body: 'Choose a programme and share your personal and academic details in our short online form.',
+    body: 'Choose a programme, select first time or retake, and share your personal and academic details in our short online form.',
   },
   {
     icon: BadgeCheck,
-    title: 'Get admitted instantly',
-    body: 'Submit the short form and your admission is confirmed automatically, with your official admission number and letter.',
+    title: 'Pay the admission fee and get admitted',
+    body: `First-time applicants pay the ${ADMISSION_FEE_LABEL} admission fee by M-Pesa or bank transfer; once confirmed, admission is automatic with your official admission number and letter. Retake applicants upload their result slip for review and pay no admission fee.`,
   },
   {
     icon: CreditCard,
@@ -70,18 +72,15 @@ const steps = [
 const faqs = [
   {
     question: 'How do I apply for a programme?',
-    answer:
-      'Click “Apply Now”, choose your programme, complete the short online form, and submit. Applying is free — your admission letter is issued immediately and you can create your student account right away.',
+    answer: `Click “Apply Now”, choose your programme, complete the short online form, and submit. First-time applicants then pay the one-time ${ADMISSION_FEE_LABEL} admission fee; your admission letter is issued as soon as payment is confirmed and you can create your student account right after.`,
   },
   {
     question: 'Is there an admission or application fee?',
-    answer:
-      'No. There is no admission or application fee and you do not pay anything to receive your admission letter. You only pay tuition for the units you register in each semester.',
+    answer: `Yes — first-time applicants pay a one-time, non-refundable ${ADMISSION_FEE_LABEL} admission/application fee to confirm their place and receive their admission letter. Retake applicants pay no admission fee. Tuition is separate and charged per semester for the units you register in.`,
   },
   {
     question: 'How long does the application take?',
-    answer:
-      'The form takes about five minutes. Your admission decision and admission letter are issued as soon as you submit.',
+    answer: `The form takes about five minutes. First-time applicants receive their admission decision and admission letter as soon as the ${ADMISSION_FEE_LABEL} admission fee payment is confirmed. Retake applications are reviewed after the result slip is uploaded.`,
   },
   {
     question: 'Can I pay tuition in instalments?',
@@ -125,9 +124,9 @@ export default async function AdmissionsHomePage() {
               Start Your Journey Towards Professional Excellence
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-200">
-              Earn a career-ready qualification online, on your schedule. Apply for free and
-              receive your admission letter instantly — then create your student account to pay
-              only your unit fees.
+              Earn a career-ready qualification online, on your schedule. Apply online, pay the
+              one-time {ADMISSION_FEE_LABEL} admission fee and receive your admission letter —
+              then create your student account to pay only your unit fees.
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -149,7 +148,7 @@ export default async function AdmissionsHomePage() {
             <dl className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-white/15 pt-6 text-sm">
               <div>
                 <dt className="text-slate-300">Application fee</dt>
-                <dd className="mt-1 text-xl font-bold text-white">Free</dd>
+                <dd className="mt-1 text-xl font-bold text-white">{ADMISSION_FEE_LABEL}</dd>
               </div>
               <div>
                 <dt className="text-slate-300">Study mode</dt>
@@ -157,7 +156,7 @@ export default async function AdmissionsHomePage() {
               </div>
               <div>
                 <dt className="text-slate-300">Letter issued</dt>
-                <dd className="mt-1 text-xl font-bold text-white">Instantly</dd>
+                <dd className="mt-1 text-xl font-bold text-white">After payment</dd>
               </div>
             </dl>
           </div>
@@ -176,9 +175,11 @@ export default async function AdmissionsHomePage() {
             <div className="absolute -bottom-5 left-4 hidden rounded-xl bg-white px-5 py-4 shadow-xl sm:block">
               <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Instant admission letter
+                Admission letter once payment is confirmed
               </p>
-              <p className="mt-1 text-xs text-slate-500">No admission fee. No waiting.</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Pay the {ADMISSION_FEE_LABEL} admission fee by M-Pesa.
+              </p>
             </div>
           </div>
         </div>
@@ -269,7 +270,7 @@ export default async function AdmissionsHomePage() {
           </p>
           <h2 className="mt-2 text-3xl font-bold text-slate-900">Three simple steps</h2>
           <p className="mt-3 text-slate-600">
-            From application to admission letter in one sitting.
+            From application and payment to admission letter in one sitting.
           </p>
         </div>
 
@@ -306,14 +307,16 @@ export default async function AdmissionsHomePage() {
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Fees</p>
             <h2 className="mt-2 text-3xl font-bold">Clear, upfront fees</h2>
             <p className="mt-4 max-w-lg leading-relaxed text-slate-200">
-              Applying is completely free — there is no admission or application fee. Tuition
-              depends on your programme and is paid per semester for the units you register in,
-              with partial payments accepted.
+              First-time applicants pay a one-time, non-refundable {ADMISSION_FEE_LABEL}{' '}
+              admission/application fee; retake applicants pay no admission fee. Tuition depends on
+              your programme and is paid per semester for the units you register in, with partial
+              payments accepted.
             </p>
             <ul className="mt-6 space-y-3 text-sm text-slate-200">
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                Admission/application fee: none (free application and admission letter)
+                Admission/application fee: {ADMISSION_FEE_LABEL} one-time for first-time applicants
+                (retake applicants exempt)
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
@@ -328,8 +331,10 @@ export default async function AdmissionsHomePage() {
 
           <div className="rounded-2xl border border-white/15 bg-white/5 p-8 backdrop-blur">
             <p className="text-sm font-medium text-slate-300">Admission / Application Fee</p>
-            <p className="mt-2 text-5xl font-bold text-white">Free</p>
-            <p className="mt-2 text-sm text-slate-300">No fee to apply or get your admission letter</p>
+            <p className="mt-2 text-5xl font-bold text-white">{ADMISSION_FEE_LABEL}</p>
+            <p className="mt-2 text-sm text-slate-300">
+              One-time fee for first-time applicants; retake applicants pay no admission fee
+            </p>
             <div className="mt-6 space-y-3 border-t border-white/10 pt-6 text-sm text-slate-200">
               <p className="flex items-center gap-2">
                 <CreditCard className="h-4 w-4 text-accent" />
@@ -348,7 +353,7 @@ export default async function AdmissionsHomePage() {
               href="/apply"
               className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-bold text-primary transition-colors hover:bg-accent-hover"
             >
-              Apply for free
+              Apply Now
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -398,8 +403,8 @@ export default async function AdmissionsHomePage() {
         <div className="mt-10 rounded-2xl bg-primary p-8 text-center text-white">
           <h2 className="text-2xl font-bold">Ready to begin?</h2>
           <p className="mx-auto mt-2 max-w-xl text-slate-200">
-            Applications take about five minutes. Applying is free and your admission letter is
-            issued automatically as soon as you submit.
+            Applications take about five minutes. First-time applicants pay the {ADMISSION_FEE_LABEL}{' '}
+            admission fee and receive their admission letter as soon as payment is confirmed.
           </p>
           <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
             <Link

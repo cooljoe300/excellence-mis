@@ -22,7 +22,7 @@ interface AdmissionLetterProps {
   enrollments?: any[];
   /** Units chosen during application, used until actual enrollments exist. */
   units?: AdmissionLetterUnit[];
-  /** Admission/application fee. Admissions are free, so default to 0. */
+  /** Admission/application fee paid (first-time applicants); retake applications carry no admission fee. */
   admissionFee?: number;
   /** Retake applications are billed the configured retake fee, not unit fees. */
   isRetake?: boolean;

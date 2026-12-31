@@ -10,6 +10,7 @@ import {
   resolveRetakeReviewStatus,
   verifyApplicationToken,
 } from '@/lib/admissions';
+import { formatCurrency } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,18 +43,32 @@ export default async function AdmissionLetterDownloadPage({
       application.applicant_type === 'retake' &&
       application.status !== 'rejected' &&
       resolveRetakeReviewStatus(application) !== 'approved';
+    const admissionFee = Number(application.admission_fee ?? 0);
+    const awaitingPayment =
+      !retakePending &&
+      application.applicant_type !== 'retake' &&
+      admissionFee > 0 &&
+      application.payment_status !== 'paid' &&
+      application.status !== 'rejected' &&
+      application.status !== 'deferred';
     return (
       <section className="mx-auto max-w-xl px-4 py-20 text-center sm:px-6">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-amber-600">
           <Clock className="h-7 w-7" />
         </div>
         <h1 className="mt-6 text-2xl font-bold text-slate-900">
-          {retakePending ? 'Retake review in progress' : 'Admission letter not ready yet'}
+          {retakePending
+            ? 'Retake review in progress'
+            : awaitingPayment
+              ? 'Admission fee payment required'
+              : 'Admission letter not ready yet'}
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-600">
           {retakePending
             ? 'Your retake application is awaiting verification of your uploaded result slip. The admission letter will be issued only if the admissions office approves your retake.'
-            : 'Your admission letter is issued automatically as soon as your application is admitted. Check your application status for the latest update.'}
+            : awaitingPayment
+              ? `Your admission letter is issued automatically as soon as your one-time admission fee of ${formatCurrency(admissionFee)} is confirmed. Pay the admission fee from your application status page to continue.`
+              : 'Your admission letter is issued automatically as soon as your application is admitted. Check your application status for the latest update.'}
         </p>
         <Link
           href={`/apply/${encodeURIComponent(application.application_number)}?t=${encodeURIComponent(t as string)}`}

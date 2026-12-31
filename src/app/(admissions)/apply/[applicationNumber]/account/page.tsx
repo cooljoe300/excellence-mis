@@ -46,18 +46,32 @@ export default async function ApplicantAccountPage({
       application.applicant_type === 'retake' &&
       application.status !== 'rejected' &&
       resolveRetakeReviewStatus(application) !== 'approved';
+    const admissionFee = Number(application.admission_fee ?? 0);
+    const awaitingPayment =
+      !retakePending &&
+      application.applicant_type !== 'retake' &&
+      admissionFee > 0 &&
+      application.payment_status !== 'paid' &&
+      application.status !== 'rejected' &&
+      application.status !== 'deferred';
     return (
       <section className="mx-auto max-w-xl px-4 py-20 text-center sm:px-6">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-50 text-amber-600">
           <Clock className="h-7 w-7" />
         </div>
         <h1 className="mt-6 text-2xl font-bold text-slate-900">
-          {retakePending ? 'Account setup awaits retake approval' : 'Account setup not open yet'}
+          {retakePending
+            ? 'Account setup awaits retake approval'
+            : awaitingPayment
+              ? 'Admission fee payment required'
+              : 'Account setup not open yet'}
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-600">
           {retakePending
             ? 'Your retake application is still awaiting admissions review of your result slip. You can create your student account once the retake is approved.'
-            : 'Your student account can be created as soon as your application is admitted. Check your application status for the latest update.'}
+            : awaitingPayment
+              ? `Your student account can be created once your one-time admission fee of ${formatCurrency(admissionFee)} is confirmed. Pay the admission fee from your application status page to continue.`
+              : 'Your student account can be created as soon as your application is admitted. Check your application status for the latest update.'}
         </p>
         <Link
           href={statusHref}

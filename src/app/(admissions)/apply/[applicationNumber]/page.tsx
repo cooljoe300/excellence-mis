@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import {
   ArrowRight,
+  Banknote,
   CheckCircle2,
   Clock,
   Download,
@@ -10,12 +11,15 @@ import {
 import { InvalidLink } from '@/components/admissions/invalid-link';
 import {
   ADMISSION_APPLICANT_TYPE_LABELS,
+  ADMISSION_FEE,
+  ADMISSION_PAYMENT_LABELS,
   ADMISSION_RETAKE_REVIEW_LABELS,
   ADMISSION_STATUS_LABELS,
   ensureAdmissionFinalized,
   getAdmissionFeeSummary,
   getAdmissionStudent,
   getApplicationByNumber,
+  getApplicationPayments,
   resolveRetakeReviewStatus,
   verifyApplicationToken,
 } from '@/lib/admissions';
@@ -75,6 +79,12 @@ export default async function AdmissionStatusPage({
   const retakeDeclined = isRetake && application.status === 'rejected' && retakeReviewStatus === 'declined';
   const retakePendingReview =
     isRetake && application.status !== 'admitted' && retakeReviewStatus === 'pending';
+  const admissionFee = Number(application.admission_fee ?? ADMISSION_FEE);
+  const requiresPayment = !isRetake && admissionFee > 0;
+  const paymentConfirmed = application.payment_status === 'paid' || admitted;
+  const payments = requiresPayment ? await getApplicationPayments(application.id) : [];
+  const latestPayment = payments[0] ?? null;
+  const payHref = `/apply/${encodeURIComponent(application.application_number)}/pay?t=${encodeURIComponent(token)}`;
 
   const timeline = [
     {
@@ -82,6 +92,27 @@ export default async function AdmissionStatusPage({
       detail: formatDate(application.created_at),
       state: 'done' as const,
     },
+    ...(requiresPayment
+      ? [
+          {
+            title: 'Admission fee payment',
+            detail: paymentConfirmed
+              ? `Confirmed${application.mpesa_receipt_number ? ` · ${application.mpesa_receipt_number}` : ''}${application.paid_at ? ` · ${formatDate(application.paid_at)}` : ''}`
+              : application.payment_status === 'pending'
+                ? 'Payment submitted — awaiting confirmation'
+                : application.payment_status === 'failed'
+                  ? 'Payment was not completed — retry to confirm your place'
+                  : `Pay ${formatCurrency(admissionFee)} to confirm your place`,
+            state: paymentConfirmed
+              ? ('done' as const)
+              : application.status === 'rejected' || application.status === 'deferred'
+                ? ('todo' as const)
+                : application.payment_status === 'failed'
+                  ? ('failed' as const)
+                  : ('current' as const),
+          },
+        ]
+      : []),
     {
       title: 'Admission decision',
       detail:
@@ -95,7 +126,9 @@ export default async function AdmissionStatusPage({
               ? 'Deferred to a later intake'
               : retakePendingReview
                 ? 'Awaiting result slip review'
-                : 'Under review',
+                : requiresPayment && !paymentConfirmed
+                  ? 'Automatic once the admission fee is confirmed'
+                  : 'Under review',
       state:
         application.status === 'admitted'
           ? ('done' as const)
@@ -105,13 +138,19 @@ export default async function AdmissionStatusPage({
               ? ('current' as const)
               : retakePendingReview
                 ? ('current' as const)
-                : ('todo' as const),
+                : requiresPayment && !paymentConfirmed
+                  ? ('todo' as const)
+                  : ('current' as const),
     },
     {
       title: 'Admission letter',
       detail: application.letter_issued_at
         ? `Issued ${formatDate(application.letter_issued_at)}`
-        : 'Issued automatically after admission',
+        : retakePendingReview
+          ? 'Issued if your retake is approved'
+          : requiresPayment && !paymentConfirmed
+            ? 'Issued as soon as the admission fee is confirmed'
+            : 'Issued automatically after admission',
       state: application.letter_issued_at ? ('done' as const) : ('todo' as const),
     },
     {
@@ -120,7 +159,9 @@ export default async function AdmissionStatusPage({
         ? 'Created — sign in to the student portal'
         : admitted
           ? 'Ready to create'
-          : 'Available after admission',
+          : requiresPayment && !paymentConfirmed
+            ? 'Available after payment and admission'
+            : 'Available after admission',
       state: hasAccount ? ('done' as const) : admitted ? ('current' as const) : ('todo' as const),
     },
   ];
@@ -294,15 +335,66 @@ export default async function AdmissionStatusPage({
         </div>
       )}
 
-      {!admitted && application.status === 'submitted' && !retakePendingReview && (
-        <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">Your application is being processed</h2>
-          <p className="mt-1 max-w-xl text-sm text-slate-600">
-            No admission fee is required. Your admission letter will be issued automatically once
-            your application is confirmed.
-          </p>
-        </div>
-      )}
+      {!admitted &&
+        requiresPayment &&
+        !paymentConfirmed &&
+        !['rejected', 'deferred', 'withdrawn'].includes(application.status) && (
+          <div className="mt-8 rounded-2xl border border-primary/20 bg-primary/5 p-6">
+            <div className="flex items-start gap-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-primary">
+                <Banknote className="h-6 w-6" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h2 className="text-lg font-semibold text-slate-900">
+                    {application.payment_status === 'pending'
+                      ? 'Admission fee payment — awaiting confirmation'
+                      : application.payment_status === 'failed'
+                        ? 'Admission fee payment not completed'
+                        : 'Pay the admission fee to confirm your place'}
+                  </h2>
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-primary">
+                    {ADMISSION_PAYMENT_LABELS[application.payment_status] ?? application.payment_status}
+                  </span>
+                </div>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-700">
+                  {application.payment_status === 'pending' ? (
+                    <>
+                      We have received your admission fee payment of{' '}
+                      <strong>{formatCurrency(admissionFee)}</strong>. It is verified automatically
+                      against our bank feed; once confirmed, your admission letter is issued and you
+                      can create your student account.
+                    </>
+                  ) : application.payment_status === 'failed' ? (
+                    <>
+                      Your admission fee payment of <strong>{formatCurrency(admissionFee)}</strong>{' '}
+                      was not completed
+                      {latestPayment?.result_desc ? ` (${latestPayment.result_desc})` : ''}. Retry the
+                      payment to confirm your place and receive your admission letter.
+                    </>
+                  ) : (
+                    <>
+                      First-time applicants pay a one-time admission/application fee of{' '}
+                      <strong>{formatCurrency(admissionFee)}</strong>. Once the payment is confirmed,
+                      your admission is finalised automatically and your admission letter is issued.
+                    </>
+                  )}
+                </p>
+                <Link
+                  href={payHref}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+                >
+                  {application.payment_status === 'pending'
+                    ? 'View payment options'
+                    : application.payment_status === 'failed'
+                      ? 'Retry payment'
+                      : 'Pay admission fee'}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6">
@@ -411,7 +503,11 @@ export default async function AdmissionStatusPage({
                 <dt className="text-slate-500">Application type</dt>
                 <dd className="font-medium text-slate-900">
                   {ADMISSION_APPLICANT_TYPE_LABELS[application.applicant_type ?? 'first_time']}
-                  {application.applicant_type === 'retake' ? ' — no admission fee' : ''}
+                  {application.applicant_type === 'retake'
+                    ? ' — no admission fee'
+                    : admissionFee > 0
+                      ? ` — ${formatCurrency(admissionFee)} admission fee`
+                      : ''}
                 </dd>
               </div>
               <div>

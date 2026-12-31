@@ -10,6 +10,7 @@ import {
   getPendingAdmissionPayments,
   getWaitingAdmissionStudents,
 } from '@/app/actions/admissions';
+import { ADMISSION_FEE } from '@/lib/admissions';
 import { getStudentRetakeRequests } from '@/app/actions/student-retake-review';
 import { getCurrentUserRole } from '@/lib/auth';
 import { isCoopPaymentsConfigured } from '@/lib/coop-payments';
@@ -66,7 +67,7 @@ export default async function AdmissionsAdminPage() {
     <div>
       <PageHeader
         title="Admissions"
-        description="Online applications from the public admissions website. First-time applications are admitted automatically with an admission letter. Retake applications wait in the retake review queue until staff verify the uploaded result slip and approve or decline them."
+        description={`Online applications from the public admissions website. First-time applicants pay the one-time KSh ${ADMISSION_FEE.toLocaleString('en-KE')} admission fee and are admitted automatically with an admission letter once the payment is confirmed. Retake applications pay no admission fee and wait in the retake review queue until staff verify the uploaded result slip and approve or decline them.`}
       />
 
       {error && (

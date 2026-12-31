@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AlertCircle, CheckCircle2, Loader2, RefreshCw, ThumbsDown, ThumbsUp, Clock } from 'lucide-react';
 import { reviewAdmissionApplication } from '@/app/actions/admissions';
 import {
+  ADMISSION_FEE,
   resolveRetakeReviewStatus,
   type AdmissionApplication,
 } from '@/lib/admissions-constants';
@@ -22,6 +23,8 @@ export function AdmissionReviewPanel({ application }: { application: AdmissionAp
   const retakeReviewStatus = resolveRetakeReviewStatus(application);
   const retakeDeclined = isRetake && retakeReviewStatus === 'declined';
   const retakeMissingSlip = isRetake && !application.retake_result_slip_path;
+  const admissionFee = Number(application.admission_fee ?? ADMISSION_FEE);
+  const firstTimeUnpaid = !isRetake && admissionFee > 0 && application.payment_status !== 'paid';
 
   async function run(action: 'approve' | 'reject' | 'defer' | 'regenerate_letter') {
     if (action === 'reject' && !notes.trim()) {
@@ -69,7 +72,7 @@ export function AdmissionReviewPanel({ application }: { application: AdmissionAp
       <p className="mt-1 text-sm text-slate-600">
         {isRetake
           ? 'Verify the uploaded result slip, then approve to admit the applicant and bill the configured retake fee, or decline with a reason.'
-          : 'Approve to issue the admission letter, or defer or reject with a note. Applying is free.'}
+          : 'First-time applicants are admitted automatically once the admission fee payment is confirmed. Approve once payment is verified to issue the letter, or defer/reject with a note. Legacy applications with no fee recorded can be approved directly.'}
       </p>
 
       {error && (
@@ -113,6 +116,14 @@ export function AdmissionReviewPanel({ application }: { application: AdmissionAp
         </div>
       )}
 
+      {firstTimeUnpaid && !admitted && !closed && (
+        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          The admission fee of KES {admissionFee.toLocaleString('en-KE')} has not been confirmed yet.
+          The admission letter is issued automatically once the payment is verified, so approval is
+          locked until then.
+        </div>
+      )}
+
       <div className="mt-5 flex flex-wrap gap-2">
         <button
           type="button"
@@ -120,6 +131,7 @@ export function AdmissionReviewPanel({ application }: { application: AdmissionAp
           disabled={
             busy !== null ||
             admitted ||
+            firstTimeUnpaid ||
             (isRetake && (retakeDeclined || retakeMissingSlip || closed))
           }
           className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
