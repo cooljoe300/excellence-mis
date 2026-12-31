@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { CheckCircle2, ExternalLink, Search, ShieldAlert } from 'lucide-react';
 import { PaymentActions } from '@/components/admissions/payment-actions';
 import { CoopSyncButton } from '@/components/payments/coop-sync-button';
+import { WhatsAppChatButton } from '@/components/ui/whatsapp-chat-button';
 import type { PendingAdmissionPayment } from '@/lib/admissions-constants';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 
@@ -152,11 +153,22 @@ export function PendingPaymentsQueue({
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-end gap-1.5">
-                        <PaymentActions
-                          applicationId={payment.application_id}
-                          paymentId={payment.id}
-                          reference={payment.claimed_reference}
-                        />
+                        <div className="flex items-center gap-1.5">
+                          <WhatsAppChatButton
+                            phone={application?.phone ?? payment.phone_number}
+                            name={
+                              application
+                                ? `${application.first_name} ${application.last_name ?? ''}`
+                                : null
+                            }
+                            variant="icon"
+                          />
+                          <PaymentActions
+                            applicationId={payment.application_id}
+                            paymentId={payment.id}
+                            reference={payment.claimed_reference}
+                          />
+                        </div>
                         {application && (
                           <Link
                             href={`/dashboard/admissions/${application.id}`}

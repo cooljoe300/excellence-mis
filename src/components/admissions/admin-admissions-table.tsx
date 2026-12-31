@@ -15,6 +15,7 @@ import {
 } from '@/lib/admissions-constants';
 import { deleteAdmissionApplication } from '@/app/actions/admissions';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { WhatsAppChatButton } from '@/components/ui/whatsapp-chat-button';
 import { formatCurrency, formatDate, cn } from '@/lib/utils';
 
 const statusOptions: { value: string; label: string }[] = [
@@ -261,7 +262,11 @@ export function AdminAdmissionsTable({
                   )}
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <div className="inline-flex items-center gap-2">
+                  <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                    <WhatsAppChatButton
+                      phone={application.phone}
+                      name={`${application.first_name} ${application.last_name ?? ''}`}
+                    />
                     <Link
                       href={`/dashboard/admissions/${application.id}`}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"

@@ -4,6 +4,7 @@ import { ArrowLeft, ExternalLink, FileText } from 'lucide-react';
 import { AdmissionReviewPanel } from '@/components/admissions/admission-review-panel';
 import { DeleteAdmissionButton } from '@/components/admissions/delete-admission-button';
 import { PaymentActions } from '@/components/admissions/payment-actions';
+import { WhatsAppChatButton } from '@/components/ui/whatsapp-chat-button';
 import { getAdmissionDetails } from '@/app/actions/admissions';
 import { getCurrentUserRole } from '@/lib/auth';
 import {
@@ -124,6 +125,7 @@ export default async function AdmissionDetailPage({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <WhatsAppChatButton phone={application.phone} name={applicantName} />
           {application.student_id && (
             <Link
               href={`/dashboard/admission-letter/${application.student_id}`}

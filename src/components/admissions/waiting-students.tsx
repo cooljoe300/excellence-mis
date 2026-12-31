@@ -3,6 +3,7 @@ import { ArrowRight, Clock3, ExternalLink, Wallet } from 'lucide-react';
 import type { WaitingAdmissionStudent } from '@/lib/admissions-constants';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { DeleteWaitingStudentButton } from '@/components/admissions/delete-waiting-student-button';
+import { WhatsAppChatButton } from '@/components/ui/whatsapp-chat-button';
 
 function applicantName(student: WaitingAdmissionStudent) {
   return [student.firstName, student.lastName].filter(Boolean).join(' ');
@@ -123,6 +124,7 @@ export function WaitingStudents({ students }: { students: WaitingAdmissionStuden
                 </td>
                 <td className="px-4 py-3 text-right">
                   <div className="flex flex-wrap items-center justify-end gap-2">
+                    <WhatsAppChatButton phone={student.phone} name={applicantName(student)} />
                     <Link
                       href={`/dashboard/fees?student=${student.studentId}`}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-primary hover:text-primary"

@@ -12,9 +12,11 @@ import { getStudentLastSeen, getStudentPresence } from '@/app/actions/students';
 import { setStudentRecordingAccess } from '@/app/actions/recording-access';
 import { formatCurrency, formatDate, getAdmissionNumber } from '@/lib/utils';
 import { StudentSearch } from '@/components/students/student-search';
+import { WhatsAppChatButton } from '@/components/ui/whatsapp-chat-button';
 import type { RecordingAccessOverride, RecordingAccessReason } from '@/lib/recording-access';
 import {
   MessageCircle,
+  KeyRound,
   Copy,
   CheckCircle2,
   Trash2,
@@ -823,6 +825,11 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                   </td>
                   <td className="px-2 py-2 text-right">
                     <div className="flex justify-end gap-0.5">
+                      <WhatsAppChatButton
+                        phone={student.phone}
+                        name={`${student.first_name} ${student.last_name ?? ''}`}
+                        variant="icon"
+                      />
                       {student.profile_id && (
                         <Button
                           variant="ghost"
@@ -830,9 +837,9 @@ VIRTUAL & LEADERSHIP EXCELLENCE PROFESSIONALS LIMITED`;
                           className="px-1.5"
                           onClick={() => handleSendWhatsApp(student.id)}
                           disabled={generating}
-                          title="Send login details via WhatsApp"
+                          title="Generate and send login details via WhatsApp"
                         >
-                          <MessageCircle className="h-4 w-4" />
+                          <KeyRound className="h-4 w-4" />
                         </Button>
                       )}
                       <Link href={`/dashboard/students/${student.id}`}>
