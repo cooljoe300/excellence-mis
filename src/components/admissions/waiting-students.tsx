@@ -4,6 +4,7 @@ import type { WaitingAdmissionStudent } from '@/lib/admissions-constants';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { DeleteWaitingStudentButton } from '@/components/admissions/delete-waiting-student-button';
 import { WhatsAppChatButton } from '@/components/ui/whatsapp-chat-button';
+import { Badge } from '@/components/ui/badge';
 
 function applicantName(student: WaitingAdmissionStudent) {
   return [student.firstName, student.lastName].filter(Boolean).join(' ');
@@ -40,13 +41,14 @@ export function WaitingStudents({ students }: { students: WaitingAdmissionStuden
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[980px] text-left text-sm">
+        <table className="w-full min-w-[1120px] text-left text-sm">
           <thead className="border-b border-slate-200 bg-white text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <th className="px-4 py-3 font-semibold">Admitted</th>
               <th className="px-4 py-3 font-semibold">Applicant</th>
               <th className="px-4 py-3 font-semibold">Offer</th>
               <th className="px-4 py-3 font-semibold">Programme</th>
+              <th className="px-4 py-3 font-semibold">Admission fees</th>
               <th className="px-4 py-3 font-semibold">Invoice</th>
               <th className="px-4 py-3 font-semibold">Balance</th>
               <th className="px-4 py-3 text-right font-semibold">Action</th>
@@ -89,6 +91,36 @@ export function WaitingStudents({ students }: { students: WaitingAdmissionStuden
                 <td className="px-4 py-3 text-slate-600">
                   <p>{student.programName ?? '—'}</p>
                   <p className="text-xs text-slate-500">{student.intakeName ?? 'No intake'}</p>
+                </td>
+                <td className="px-4 py-3 text-slate-600">
+                  {student.admissionFeeStatus ? (
+                    <>
+                      <p className="font-medium text-slate-900">
+                        {formatCurrency(student.admissionFeePaid)}
+                        {student.admissionFeeStatus === 'partial' &&
+                          student.admissionFeeBilled > 0 && (
+                            <span className="font-normal text-slate-500">
+                              {' '}
+                              / {formatCurrency(student.admissionFeeBilled)}
+                            </span>
+                          )}
+                      </p>
+                      <Badge status={student.admissionFeeStatus} className="mt-1">
+                        {student.admissionFeeStatus}
+                      </Badge>
+                      {student.admissionFeeReceiptId && (
+                        <Link
+                          href={`/dashboard/fees/fee-receipt/${student.admissionFeeReceiptId}`}
+                          target="_blank"
+                          className="mt-1 block text-xs font-medium text-blue-700 hover:underline"
+                        >
+                          Receipt
+                        </Link>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-xs text-slate-400">—</span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-slate-600">
                   {student.billed > 0 ? (

@@ -935,7 +935,7 @@ export async function getWaitingAdmissionStudents() {
         .order('created_at', { ascending: false }),
     ]);
 
-    const invoiceRows = ((invoices ?? []) as Array<{
+    const allInvoiceRows = (invoices ?? []) as Array<{
       id: string;
       student_id: string;
       amount: number;
@@ -944,7 +944,9 @@ export async function getWaitingAdmissionStudents() {
       description?: string | null;
       term?: { name?: string } | { name?: string }[] | null;
       items?: Array<{ id: string }> | null;
-    }>).filter((invoice) => !isAdmissionFeeInvoice(invoice));
+    }>;
+    const admissionFeeRows = allInvoiceRows.filter((invoice) => isAdmissionFeeInvoice(invoice));
+    const invoiceRows = allInvoiceRows.filter((invoice) => !isAdmissionFeeInvoice(invoice));
 
     const applicationRows = (applications ?? []) as Array<{
       id: string;
@@ -971,6 +973,31 @@ export async function getWaitingAdmissionStudents() {
       const program = Array.isArray(row.program) ? row.program[0] : row.program;
       const intake = Array.isArray(row.intake) ? row.intake[0] : row.intake;
 
+      const studentAdmissionFees = admissionFeeRows.filter(
+        (invoice) => invoice.student_id === row.id
+      );
+      const admissionFeeBilled = studentAdmissionFees.reduce(
+        (sum, invoice) => sum + Number(invoice.amount ?? 0),
+        0
+      );
+      const admissionFeePaid = studentAdmissionFees.reduce(
+        (sum, invoice) => sum + Number(invoice.amount_paid ?? 0),
+        0
+      );
+      const admissionFeeReceipt =
+        studentAdmissionFees.find((invoice) => Number(invoice.amount_paid ?? 0) > 0) ?? null;
+      const admissionFeeStatus: WaitingAdmissionStudent['admissionFeeStatus'] =
+        studentAdmissionFees.length === 0
+          ? null
+          : studentAdmissionFees.every((invoice) => invoice.status === 'waived') &&
+              admissionFeePaid <= 0.01
+            ? 'waived'
+            : admissionFeeBilled > 0 && admissionFeePaid >= admissionFeeBilled - 0.01
+              ? 'paid'
+              : admissionFeePaid > 0.01
+                ? 'partial'
+                : 'pending';
+
       return {
         studentId: row.id as string,
         admissionNumber: (row.admission_number as string | null) ?? null,
@@ -993,6 +1020,10 @@ export async function getWaitingAdmissionStudents() {
         billed,
         paid,
         balance: Math.max(billed - paid, 0),
+        admissionFeeBilled,
+        admissionFeePaid,
+        admissionFeeStatus,
+        admissionFeeReceiptId: admissionFeeReceipt?.id ?? null,
         hasAccount: Boolean(row.profile_id),
       } satisfies WaitingAdmissionStudent;
     });

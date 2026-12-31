@@ -201,6 +201,11 @@ export interface WaitingAdmissionStudent {
   billed: number;
   paid: number;
   balance: number;
+  /** Admission fee receipt totals (paid separately before the offer letter). */
+  admissionFeeBilled: number;
+  admissionFeePaid: number;
+  admissionFeeStatus: 'paid' | 'partial' | 'waived' | 'pending' | null;
+  admissionFeeReceiptId: string | null;
   /** True once the applicant has created and linked a portal account. */
   hasAccount: boolean;
 }
